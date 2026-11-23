@@ -57,10 +57,14 @@ namespace Fuse.Preview
 						+ (m is Ended e ? " success=" + e.Success : "")
 						+ (m is BuildLogged b ? " " + b.Text.Trim() : ""));
 
-					if (m is Ended)
+					if (m is Ended ended)
 					{
-						// The android backend unwinds with CilBackendEarlyOut after
-						// writing the APK, so the artifact decides success.
+						// The android backend unwinds with CilBackendEarlyOut after writing
+						// the APK, so there the artifact decides success. Elsewhere a failed
+						// build must not hand over the previous one.
+						if (!ended.Success && !_target.StartsWith("android"))
+							return;
+
 						var artifact = PreviewRunner.FindArtifact(_projectPath, _target);
 						if (artifact == null)
 							return;
