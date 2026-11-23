@@ -73,26 +73,26 @@ namespace FusePreview.Cli
 			Console.WriteLine("  launch  : " + (launch ? "yes" : "no"));
 			Console.WriteLine();
 
-			string artifact = null;
-			if (!host)
+			if (!host && launch && target.StartsWith("android"))
 			{
-				artifact = Fuse.Preview.PreviewRunner.Build(project, "dev", verbose: false, target);
-				if (artifact == null)
-					return 1;
+				// The server builds; the app is installed as soon as it has.
+				Console.WriteLine();
+				Fuse.Preview.PreviewRunner.StartHost(port, project, new string[0], target,
+					artifact => Fuse.Preview.PreviewRunner.LaunchAndroid(project, artifact, port));
+				return 0;
 			}
 
-			if (!host && launch && target.StartsWith("android") && artifact != null)
+			if (!host)
 			{
-				Console.WriteLine();
-				Fuse.Preview.PreviewRunner.StartHost(port, project, new string[0],
-					() => Fuse.Preview.PreviewRunner.LaunchAndroid(project, artifact, port));
-				return 0;
+				var artifact = Fuse.Preview.PreviewRunner.Build(project, "dev", verbose: false, target);
+				if (artifact == null)
+					return 1;
 			}
 
 			if (host)
 			{
 				Console.WriteLine();
-				Fuse.Preview.PreviewRunner.StartHost(port, project, new string[0]);
+				Fuse.Preview.PreviewRunner.StartHost(port, project, new string[0], target);
 				return 0;
 			}
 

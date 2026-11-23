@@ -133,7 +133,7 @@ namespace Fuse.Preview
 			}
 		}
 
-		static string FindArtifact(string projectPath, string target)
+		internal static string FindArtifact(string projectPath, string target)
 		{
 			var root = Path.Combine(Path.GetDirectoryName(projectPath), "build", "preview", "previewhost");
 			if (!Directory.Exists(root))
@@ -146,7 +146,7 @@ namespace Fuse.Preview
 				: found.OrderByDescending(f => new FileInfo(f).Length).First();
 		}
 
-		static Uno.Build.BuildTarget TargetFor(string target)
+		internal static Uno.Build.BuildTarget TargetFor(string target)
 		{
 			switch (target)
 			{
@@ -158,16 +158,13 @@ namespace Fuse.Preview
 
 		// Starts the proxy the preview app connects to, registers this project with
 		// it, and waits for Ctrl+C.
-		public static void StartHost(int port, string projectPath, string[] defines, Action onReady = null)
+		public static void StartHost(int port, string projectPath, string[] defines, string target, Action<string> onBuilt = null)
 		{
 			using (var proxy = ProxyServer.Start(msg => Console.WriteLine(msg)))
-			using (var server = new SimulatorServer(port + 1, projectPath, "dev", msg => Console.WriteLine(msg)))
+			using (var server = new SimulatorServer(port + 1, projectPath, "dev", target, onBuilt, msg => Console.WriteLine(msg)))
 			{
 				proxy.AddProject(port + 1, "", projectPath, defines);
 				Console.WriteLine("Proxy listening on port " + port + ", host on " + (port + 1) + " (Ctrl+C to stop)");
-
-				if (onReady != null)
-					onReady();
 
 				using (var stop = new ManualResetEventSlim())
 				{

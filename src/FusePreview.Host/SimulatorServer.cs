@@ -21,13 +21,18 @@ namespace Fuse.Preview
 		readonly Action<string> _log;
 		readonly string _projectPath;
 		readonly string _unoVersion;
+		readonly string _target;
+		readonly Action<string> _onBuilt;
 		bool _running = true;
 
-		public SimulatorServer(int port, string projectPath, string unoVersion, Action<string> log)
+		public SimulatorServer(int port, string projectPath, string unoVersion, string target,
+			Action<string> onBuilt, Action<string> log)
 		{
 			_log = log;
 			_projectPath = projectPath;
 			_unoVersion = unoVersion;
+			_target = target;
+			_onBuilt = onBuilt;
 			_listener = new TcpListener(IPAddress.Any, port);
 			_listener.Start();
 
@@ -93,7 +98,7 @@ namespace Fuse.Preview
 			FileSystemWatcher watcher = null;
 			try
 			{
-				var builder = new Builder(new UnoBuild(_unoVersion));
+				var builder = new Builder(new UnoBuild(_unoVersion, PreviewRunner.TargetFor(_target)));
 				var reifier = new Reifier(builder);
 				var requests = new Subject<GenerateBytecode>();
 
@@ -109,9 +114,19 @@ namespace Fuse.Preview
 
 				builder.Build(Observable.Return(
 						new BuildProject(_projectPath, ImmutableList<string>.Empty, false, false)))
-					.Subscribe(m => _log("build message: " + m.Type
-						+ (m is Ended e ? " success=" + e.Success : "")
-						+ (m is BuildLogged b ? " " + b.Text.Trim() : "")));
+					.Subscribe(m =>
+					{
+						_log("build message: " + m.Type
+							+ (m is Ended e ? " success=" + e.Success : "")
+							+ (m is BuildLogged b ? " " + b.Text.Trim() : ""));
+
+						if (m is Ended ended && ended.Success)
+						{
+							var artifact = PreviewRunner.FindArtifact(_projectPath, _target);
+							if (artifact != null && _onBuilt != null)
+								_onBuilt(artifact);
+						}
+					});
 
 				builder.Result
 					.Where(result => result.HasValue)
