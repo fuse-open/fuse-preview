@@ -13,16 +13,19 @@ using Uno.ProjectFormat;
 
 namespace Fuse.Preview
 {
-	// Accepts the preview client and speaks the simulator protocol: each message
-	// is a type string, a byte count and the payload (BinaryMessage).
+	// Hosts the preview: builds the project once, accepts preview clients and
+	// speaks the simulator protocol (type, byte count, payload).
 	public class SimulatorServer : IDisposable
 	{
 		readonly TcpListener _listener;
 		readonly Action<string> _log;
 		readonly string _projectPath;
-		readonly string _unoVersion;
 		readonly string _target;
 		readonly Action<string> _onBuilt;
+		readonly Builder _builder;
+		readonly Reifier _reifier;
+
+		volatile bool _built;
 		bool _running = true;
 
 		public SimulatorServer(int port, string projectPath, string unoVersion, string target,
@@ -30,14 +33,44 @@ namespace Fuse.Preview
 		{
 			_log = log;
 			_projectPath = projectPath;
-			_unoVersion = unoVersion;
 			_target = target;
 			_onBuilt = onBuilt;
+
+			_builder = new Builder(new UnoBuild(unoVersion, PreviewRunner.TargetFor(target)));
+			_reifier = new Reifier(_builder);
+
 			_listener = new TcpListener(IPAddress.Any, port);
 			_listener.Start();
-
 			new Thread(AcceptLoop) { IsBackground = true }.Start();
+
 			_log("Simulator host listening on port " + port);
+			StartBuild();
+		}
+
+		void StartBuild()
+		{
+			_builder.Build(Observable.Return(
+					new BuildProject(_projectPath, ImmutableList<string>.Empty, false, false)))
+				.Subscribe(m =>
+				{
+					_log("build message: " + m.Type
+						+ (m is Ended e ? " success=" + e.Success : "")
+						+ (m is BuildLogged b ? " " + b.Text.Trim() : ""));
+
+					if (m is Ended)
+					{
+						// The android backend unwinds with CilBackendEarlyOut after
+						// writing the APK, so the artifact decides success.
+						var artifact = PreviewRunner.FindArtifact(_projectPath, _target);
+						if (artifact == null)
+							return;
+
+						_built = true;
+
+						if (_onBuilt != null)
+							_onBuilt(artifact);
+					}
+				});
 		}
 
 		void AcceptLoop()
@@ -49,14 +82,8 @@ namespace Fuse.Preview
 				{
 					client = _listener.AcceptTcpClient();
 				}
-				catch (SocketException)
-				{
-					return;
-				}
-				catch (InvalidOperationException)
-				{
-					return;
-				}
+				catch (SocketException) { return; }
+				catch (InvalidOperationException) { return; }
 
 				new Thread(() => Serve(client)) { IsBackground = true }.Start();
 			}
@@ -73,85 +100,59 @@ namespace Fuse.Preview
 				BinaryMessage.WriteTo(new DebugLog("host", "host", "connected"), writer);
 				writer.Flush();
 
-				SendBytecode(writer);
+				var requests = new Subject<GenerateBytecode>();
+				var subscription = _reifier.Reify(requests).Subscribe(m =>
+				{
+					m.WriteTo(writer);
+					writer.Flush();
+					_log("host message: " + m.Type);
+				});
 
+				FileSystemWatcher watcher = null;
 				try
 				{
-					while (_running)
+					SendWhenBuilt(requests);
+
+					watcher = new FileSystemWatcher(Path.GetDirectoryName(_projectPath), "*.ux")
 					{
-						var message = BinaryMessage.ReadFrom(reader);
-						_log("client message: " + message.Type);
-					}
+						IncludeSubdirectories = true,
+						EnableRaisingEvents = true
+					};
+
+					Observable.FromEventPattern<FileSystemEventHandler, FileSystemEventArgs>(
+							h => watcher.Changed += h, h => watcher.Changed -= h)
+						.Throttle(TimeSpan.FromMilliseconds(300))
+						.Subscribe(_ =>
+						{
+							_log("UX changed, recompiling");
+							requests.OnNext(NewRequest());
+						});
+
+					while (_running)
+						_log("client message: " + BinaryMessage.ReadFrom(reader).Type);
 				}
 				catch (EndOfStreamException) { }
 				catch (IOException) { }
 				catch (ObjectDisposedException) { }
 
+				if (watcher != null)
+					watcher.Dispose();
+
+				subscription.Dispose();
 				_log("Preview client disconnected");
 			}
 		}
 
-		// Compiles the project's UX into bytecode, sends it, and recompiles whenever
-		// a UX file changes.
-		void SendBytecode(BinaryWriter writer)
+		void SendWhenBuilt(Subject<GenerateBytecode> requests)
 		{
-			FileSystemWatcher watcher = null;
-			try
+			if (_built)
 			{
-				var builder = new Builder(new UnoBuild(_unoVersion, PreviewRunner.TargetFor(_target)));
-				var reifier = new Reifier(builder);
-				var requests = new Subject<GenerateBytecode>();
-
-				// Reify answers RebuildRequired until a build is available, so the
-				// request is only pushed once the builder has a result.
-				reifier.Reify(requests)
-					.Subscribe(m =>
-					{
-						m.WriteTo(writer);
-						writer.Flush();
-						_log("host message: " + m.Type);
-					});
-
-				builder.Build(Observable.Return(
-						new BuildProject(_projectPath, ImmutableList<string>.Empty, false, false)))
-					.Subscribe(m =>
-					{
-						_log("build message: " + m.Type
-							+ (m is Ended e ? " success=" + e.Success : "")
-							+ (m is BuildLogged b ? " " + b.Text.Trim() : ""));
-
-						if (m is Ended ended && ended.Success)
-						{
-							var artifact = PreviewRunner.FindArtifact(_projectPath, _target);
-							if (artifact != null && _onBuilt != null)
-								_onBuilt(artifact);
-						}
-					});
-
-				builder.Result
-					.Where(result => result.HasValue)
-					.Take(1)
-					.Subscribe(_ => requests.OnNext(NewRequest()));
-
-				watcher = new FileSystemWatcher(Path.GetDirectoryName(_projectPath), "*.ux")
-				{
-					IncludeSubdirectories = true,
-					EnableRaisingEvents = true
-				};
-
-				Observable.FromEventPattern<FileSystemEventHandler, FileSystemEventArgs>(
-						h => watcher.Changed += h, h => watcher.Changed -= h)
-					.Throttle(TimeSpan.FromMilliseconds(300))
-					.Subscribe(_ =>
-					{
-						_log("UX changed, recompiling");
-						requests.OnNext(NewRequest());
-					});
+				requests.OnNext(NewRequest());
+				return;
 			}
-			catch (Exception e)
-			{
-				_log("Failed to generate bytecode: " + e.Message);
-			}
+
+			_builder.Result.Where(result => result.HasValue).Take(1)
+				.Subscribe(_ => requests.OnNext(NewRequest()));
 		}
 
 		GenerateBytecode NewRequest()
