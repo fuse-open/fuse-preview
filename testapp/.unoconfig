@@ -1,0 +1,4 @@
+Packages.SourcePaths += /Users/hassan/Projects/Fuse/fuselibs/Source
+Packages.SourcePaths += /Users/hassan/Projects/Fuse/fuse-preview/packages
+Packages.SourcePaths += /Users/hassan/Projects/Fuse/uno/lib
+uno.command: /Users/hassan/Projects/Fuse/uno/bin/uno

@@ -48,7 +48,8 @@ namespace Fuse.Preview
 			_stream = File.OpenWrite("/tmp/" + name + Environment.UserDomainName + "_" + Environment.UserName);
 			try
 			{
-				_stream.Lock(0, _stream.Length);
+				try { _stream.Lock(0, _stream.Length); }
+		catch (PlatformNotSupportedException) { }
 				_report.Info("Successfully locked");
 			}
 			catch (IOException e)
@@ -68,7 +69,8 @@ namespace Fuse.Preview
 		public void Dispose()
 		{
 			_report.Info("Disposing lock");
-			_stream.Unlock(0, _stream.Length);
+			try { _stream.Unlock(0, _stream.Length); }
+		catch (PlatformNotSupportedException) { }
 			_stream.Dispose();
 		}
 	}

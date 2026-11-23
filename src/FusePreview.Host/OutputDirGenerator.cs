@@ -18,7 +18,8 @@ namespace Fuse.Preview
 				_handle.WriteByte((byte)'f');
 				_handle.Flush();
 			}
-			_handle.Lock(0, 1); // Actually lock a portion of the file
+			try { _handle.Lock(0, 1); } // File locking is not supported on macOS
+			catch (PlatformNotSupportedException) { }
 		}
 
 		public void Dispose()

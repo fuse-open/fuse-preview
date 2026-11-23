@@ -14,7 +14,7 @@ using LogLevel = Uno.Logging.LogLevel;
 
 namespace Fuse.Preview
 {
-	class UnoBuild : ISimulatorBuilder
+	public class UnoBuild : ISimulatorBuilder
 	{
 		#pragma warning disable 0414
 		LockFile lockFile = null;

@@ -47,7 +47,17 @@ namespace FusePreview.Cli
 			}
 
 			project = project ?? Directory.GetCurrentDirectory();
-			if (!File.Exists(project) && !Directory.Exists(project))
+			if (Directory.Exists(project))
+			{
+				var projects = Directory.GetFiles(project, "*.unoproj");
+				if (projects.Length != 1)
+				{
+					Console.Error.WriteLine("Expected exactly one .unoproj in '" + project + "', found " + projects.Length + ".");
+					return 1;
+				}
+				project = projects[0];
+			}
+			else if (!File.Exists(project))
 			{
 				Console.Error.WriteLine("'" + project + "' does not exist.");
 				return 1;
@@ -58,7 +68,12 @@ namespace FusePreview.Cli
 			Console.WriteLine("  port    : " + port);
 			Console.WriteLine("  launch  : " + (launch ? "yes" : "no"));
 			Console.WriteLine();
-			Console.WriteLine("TODO: build the preview app, start the host, " +
+
+			if (!Fuse.Preview.PreviewRunner.Build(project, "dev", verbose: false))
+				return 1;
+
+			Console.WriteLine();
+			Console.WriteLine("TODO: start the host, " +
 				(launch ? "install and launch on the device, " : "") + "then watch for changes.");
 			return 0;
 		}

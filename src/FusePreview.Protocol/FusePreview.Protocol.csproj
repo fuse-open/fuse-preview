@@ -10,7 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="$(UnoLib)/*.dll" />
-    <PackageReference Include="System.Reactive" Version="4.4.0" />
+    <PackageReference Include="System.Reactive" Version="4.4.1" />
     <Reference Include="$(UnoBin)/*.dll" />
   </ItemGroup>
   <ItemGroup>
