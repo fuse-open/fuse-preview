@@ -30,7 +30,7 @@
 		"Fuse.Drawing"
 	],
 	"Projects": [
-		"../../simulator/common/Outracks.Simulator.unoproj",
+		"../Outracks.Simulator/Outracks.Simulator.unoproj",
 	],
 	"Includes": [
 		"fight.png:Bundle",

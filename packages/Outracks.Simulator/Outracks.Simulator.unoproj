@@ -12,6 +12,5 @@
 		"Common/*.cs:SourceFile",
 		"Common/Optionals/*.cs:SourceFile",
 		"Common/Optionals/Operators/*.cs:SourceFile",
-		"Client/*.cs:SourceFile"
 	]
 }

@@ -1,0 +1,5 @@
+<App>
+	<ClientPanel>
+		<Text Value="preview" Alignment="Center" />
+	</ClientPanel>
+</App>
