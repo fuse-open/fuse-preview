@@ -73,7 +73,7 @@ namespace FusePreview.Cli
 			Console.WriteLine("  launch  : " + (launch ? "yes" : "no"));
 			Console.WriteLine();
 
-			if (!host && !Fuse.Preview.PreviewRunner.Build(project, "dev", verbose: false))
+			if (!host && !Fuse.Preview.PreviewRunner.Build(project, "dev", verbose: false, target))
 				return 1;
 
 			if (host)
@@ -89,7 +89,7 @@ namespace FusePreview.Cli
 		}
 
 		static bool IsTarget(string t) =>
-			t == "dotnet" || t == "android" || t == "ios" || t == "ios-sim";
+			t == "dotnet" || t == "android" || t == "android-emu" || t == "ios" || t == "ios-sim";
 
 		static void Usage()
 		{

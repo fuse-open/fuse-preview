@@ -9,10 +9,10 @@ namespace Fuse.Preview
 	// Public entry point for the CLI: build a preview app in-process.
 	public static class PreviewRunner
 	{
-		public static bool Build(string projectPath, string unoVersion, bool verbose)
+		public static bool Build(string projectPath, string unoVersion, bool verbose, string target = "dotnet")
 		{
 			var log = new Log(Console.Out, Console.Error);
-			var builder = new UnoBuild(unoVersion);
+			var builder = new UnoBuild(unoVersion, TargetFor(target));
 
 			var result = builder.TryBuild(
 				new BuildProject(projectPath, ImmutableList<string>.Empty, false, verbose),
@@ -26,6 +26,16 @@ namespace Fuse.Preview
 
 			Console.WriteLine("Preview build: " + result.Value.Assembly);
 			return true;
+		}
+
+		static Uno.Build.BuildTarget TargetFor(string target)
+		{
+			switch (target)
+			{
+				case "android": return PreviewTarget.Android;
+				case "android-emu": return PreviewTarget.AndroidEmu;
+				default: return PreviewTarget.DotNet;
+			}
 		}
 
 		// Starts the proxy the preview app connects to, registers this project with

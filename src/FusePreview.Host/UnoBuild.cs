@@ -19,8 +19,13 @@ namespace Fuse.Preview
 		#pragma warning disable 0414
 		LockFile lockFile = null;
 		#pragma warning restore 0414
-		public UnoBuild(string version)
+		readonly BuildTarget _target;
+
+		public UnoBuild(string version) : this(version, PreviewTarget.DotNet) { }
+
+		public UnoBuild(string version, BuildTarget target)
 		{
+			_target = target;
 			_fileSystem = new Shell();
 			var cacheCleaner = new CacheCleaner(_fileSystem, version);
 			_simulatorBuilder = new SimulatorBuilder(_fileSystem, cacheCleaner, isHost: true, registerLock: (e) => lockFile = e);
@@ -35,7 +40,7 @@ namespace Fuse.Preview
 			{
 				var project = _simulatorBuilder.CreateSimulatorProject(args);
 
-				var projectBuilder = new ProjectBuilder(logger, PreviewTarget.DotNet, project.Options);
+				var projectBuilder = new ProjectBuilder(logger, _target, project.Options);
 
 				if (project.IsVerboseBuild)
 					logger.Level = LogLevel.Verbose;
