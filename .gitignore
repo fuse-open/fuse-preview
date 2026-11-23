@@ -4,3 +4,5 @@ external/
 *.user
 .unoconfig
 .DS_Store
+build/
+.uno/
