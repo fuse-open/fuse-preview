@@ -86,20 +86,13 @@ namespace Fuse.Preview
 			}
 		}
 
-		// Compiles the project's UX into bytecode and writes it to the client.
+		// Compiles the project's UX into bytecode, sends it, and recompiles whenever
+		// a UX file changes.
 		void SendBytecode(BinaryWriter writer)
 		{
+			FileSystemWatcher watcher = null;
 			try
 			{
-				var project = Project.Load(_projectPath);
-				var files = project.UXFiles
-					.Select(f => new UxFileContents
-					{
-						Path = Path.Combine(project.RootDirectory, f.NativePath),
-						Contents = File.ReadAllText(Path.Combine(project.RootDirectory, f.NativePath))
-					})
-					.ToImmutableList();
-
 				var builder = new Builder(new UnoBuild(_unoVersion));
 				var reifier = new Reifier(builder);
 				var requests = new Subject<GenerateBytecode>();
@@ -118,18 +111,46 @@ namespace Fuse.Preview
 						new BuildProject(_projectPath, ImmutableList<string>.Empty, false, false)))
 					.Subscribe(m => _log("build message: " + m.Type
 						+ (m is Ended e ? " success=" + e.Success : "")
-						+ (m is DebugLog d ? " " + d.Message.Trim() : "")
 						+ (m is BuildLogged b ? " " + b.Text.Trim() : "")));
 
 				builder.Result
 					.Where(result => result.HasValue)
 					.Take(1)
-					.Subscribe(_ => requests.OnNext(new GenerateBytecode(Guid.NewGuid(), files)));
+					.Subscribe(_ => requests.OnNext(NewRequest()));
+
+				watcher = new FileSystemWatcher(Path.GetDirectoryName(_projectPath), "*.ux")
+				{
+					IncludeSubdirectories = true,
+					EnableRaisingEvents = true
+				};
+
+				Observable.FromEventPattern<FileSystemEventHandler, FileSystemEventArgs>(
+						h => watcher.Changed += h, h => watcher.Changed -= h)
+					.Throttle(TimeSpan.FromMilliseconds(300))
+					.Subscribe(_ =>
+					{
+						_log("UX changed, recompiling");
+						requests.OnNext(NewRequest());
+					});
 			}
 			catch (Exception e)
 			{
 				_log("Failed to generate bytecode: " + e.Message);
 			}
+		}
+
+		GenerateBytecode NewRequest()
+		{
+			var project = Project.Load(_projectPath);
+			var files = project.UXFiles
+				.Select(f => new UxFileContents
+				{
+					Path = Path.Combine(project.RootDirectory, f.NativePath),
+					Contents = File.ReadAllText(Path.Combine(project.RootDirectory, f.NativePath))
+				})
+				.ToImmutableList();
+
+			return new GenerateBytecode(Guid.NewGuid(), files);
 		}
 
 		public void Dispose()
