@@ -28,12 +28,14 @@ namespace Fuse.Preview
 			return true;
 		}
 
-		// Starts the proxy the preview app connects to, and waits for Ctrl+C.
-		public static void StartHost(int port)
+		// Starts the proxy the preview app connects to, registers this project with
+		// it, and waits for Ctrl+C.
+		public static void StartHost(int port, string projectPath, string[] defines)
 		{
 			using (var proxy = ProxyServer.Start(msg => Console.WriteLine(msg)))
 			{
-				Console.WriteLine("Proxy listening on port " + port + " (Ctrl+C to stop)");
+				proxy.AddProject(port + 1, "", projectPath, defines);
+				Console.WriteLine("Proxy listening on port " + port + ", host on " + (port + 1) + " (Ctrl+C to stop)");
 
 				using (var stop = new ManualResetEventSlim())
 				{

@@ -79,7 +79,7 @@ namespace FusePreview.Cli
 			if (host)
 			{
 				Console.WriteLine();
-				Fuse.Preview.PreviewRunner.StartHost(port);
+				Fuse.Preview.PreviewRunner.StartHost(port, project, new string[0]);
 				return 0;
 			}
 
