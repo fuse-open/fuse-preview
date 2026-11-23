@@ -23,10 +23,10 @@ namespace Fuse.Preview
 
 		public static TextPosition ToLocation(this Source src)
 		{
-			var from = new TextPosition(new LineNumber(Math.Max(src.Line, 1)), new CharacterNumber(Math.Max(src.Column + 1, 1)));
+			var from = new TextPosition(new LineNumber(System.Math.Max(src.Line, 1)), new CharacterNumber(System.Math.Max(src.Column + 1, 1)));
 
 			// TODO: (needs TextRegion in uno, or maybe i can just remove this? maybe change to optional end in SourceReference
-			//var to = new TextPosition(new LineNumber(Math.Max(src.EndLine, 1)), new CharacterNumber(Math.Max(src.EndColumn + 1, 1)));
+			//var to = new TextPosition(new LineNumber(System.Math.Max(src.EndLine, 1)), new CharacterNumber(System.Math.Max(src.EndColumn + 1, 1)));
 			//if (to > from)
 			//	return new TextRegion(from, to);
 

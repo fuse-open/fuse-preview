@@ -107,11 +107,11 @@ namespace Fuse.Preview
 							streamWriter.Write(entry.Project.Name);
 
 							streamWriter.WriteArray(
-								entry.Project.PackageReferences,
+								System.Linq.Enumerable.Empty<Uno.Build.Packages.PackageReference>(),
 								(writer, data) =>
 								{
-									writer.Write(data.PackageName);
-									writer.Write(data.PackageVersion ?? "0.0.0");
+									writer.Write("");
+									writer.Write("0.0.0");
 								});
 
 							streamWriter.WriteArray(

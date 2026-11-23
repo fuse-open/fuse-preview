@@ -71,9 +71,6 @@ namespace Fuse.Preview
 					if (project.IsVerboseBuild)
 						logger.Level = LogLevel.Verbose;
 
-					if (project.BuildLibraries)
-						new LibraryBuilder(logger).Build();
-
 					_buildEvents.Report(
 						new Started
 						{

@@ -35,14 +35,10 @@ namespace Fuse.Preview
 			{
 				var project = _simulatorBuilder.CreateSimulatorProject(args);
 
-				var libraryBuilder = new LibraryBuilder(logger);
 				var projectBuilder = new ProjectBuilder(logger, PreviewTarget.DotNet, project.Options);
 
 				if (project.IsVerboseBuild)
 					logger.Level = LogLevel.Verbose;
-
-				if (project.BuildLibraries)
-					libraryBuilder.Build();
 
 				var buildResult = projectBuilder.Build(project.Project);
 

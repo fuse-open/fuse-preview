@@ -1,4 +1,5 @@
 using Uno.Compiler.API;
+using Uno.Build.FuseJS;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -12,6 +13,7 @@ using Outracks;
 using Outracks.IO;
 using Outracks.Simulator.Bytecode;
 using Uno.Compiler.API;
+using Uno.Build.FuseJS;
 using Uno.Configuration;
 
 namespace Fuse.Preview
@@ -41,7 +43,7 @@ namespace Fuse.Preview
 			_scheduler = scheduler;
 			_dependencyFileSender = FileSourceSender.Create(fileSystem);
 			_bundleFileSender = BundleFileSender.Create(fileSystem, projectRootDirectory);
-			_transpiler = new Lazy<ITranspiler>(() => new Transpiler(_logAdapter.Log, UnoConfig.Current));
+			_transpiler = new Lazy<ITranspiler>(() => new LazyTranspiler(_logAdapter.Log, UnoConfig.Current));
 		}
 
 		public IObservable<CoalesceEntry> UpdateChangedDependencies(IObservable<IImmutableSet<ProjectDependency>> dependencies)

@@ -227,7 +227,7 @@ namespace Fuse.Preview
 									}
 								})
 							.Throttle(TimeSpan.FromSeconds(1.0 / 20.0), scheduler)
-							.ObserveOn(Application.MainThread)
+							.ObserveOn(System.Reactive.Concurrency.TaskPoolScheduler.Default)
 							.Select(docs => (IBinaryMessage)new GenerateBytecode(Guid.NewGuid(), List.ToImmutableList(docs.Select(doc => doc.FileContents)))))
 						.Merge(_rebuild.StartWith(new object())
 							.CombineLatest(buildArgs, (_, t) => t)

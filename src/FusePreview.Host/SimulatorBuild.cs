@@ -134,8 +134,7 @@ namespace Fuse.Preview
 
 		void AddPreamble(Project buildProject, AbsoluteDirectoryPath preambleDir, AbsoluteDirectoryPath projectDir, string preamble, IEnumerable<string> dependencies)
 		{
-			foreach (var dependency in dependencies)
-				buildProject.MutablePackageReferences.Add(PackageReference.FromString(dependency));
+			// uno no longer exposes package references on Project; dependencies are resolved by the project file.
 
 			var preambleCode = preamble;
 			var preambleCodeFile = preambleDir / new FileName("$.uno");

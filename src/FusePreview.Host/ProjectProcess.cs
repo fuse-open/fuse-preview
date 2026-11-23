@@ -65,7 +65,7 @@ namespace Fuse.Preview
 
 			var input = ReadInput(inputPipe);
 
-			var output = Run(input, SystemInfoFactory.GetBuildVersion(typeof(FuseApi).Assembly));
+			var output = Run(input, SystemInfoFactory.GetBuildVersion(typeof(ProjectProcess).Assembly));
 
 			using (output.WriteOutput(outputPipe))
 			using (input.Connect())
