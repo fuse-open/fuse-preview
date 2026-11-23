@@ -53,7 +53,14 @@ namespace Fuse.Preview
 				}
 
 				var b = new LocalBuild(buildResult, AbsoluteFilePath.Parse(args.ProjectPath));
-				return new ProjectBuild(b.Path.NativePath, b.SaveSimulatorMetadata(_fileSystem).NativePath, b.GetTypeInformation());
+
+				// Simulator metadata only exists for the CIL backend; device builds
+				// do not run the app locally, so the assembly path stands in.
+				var metadata = _target.Identifier == PreviewTarget.DotNet.Identifier
+					? b.SaveSimulatorMetadata(_fileSystem).NativePath
+					: b.Path.NativePath;
+
+				return new ProjectBuild(b.Path.NativePath, metadata, b.GetTypeInformation());
 			}
 			catch (ThreadAbortException)
 			{
