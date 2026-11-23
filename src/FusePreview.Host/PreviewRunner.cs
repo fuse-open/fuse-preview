@@ -33,6 +33,7 @@ namespace Fuse.Preview
 		public static void StartHost(int port, string projectPath, string[] defines)
 		{
 			using (var proxy = ProxyServer.Start(msg => Console.WriteLine(msg)))
+			using (var server = new SimulatorServer(port + 1, msg => Console.WriteLine(msg)))
 			{
 				proxy.AddProject(port + 1, "", projectPath, defines);
 				Console.WriteLine("Proxy listening on port " + port + ", host on " + (port + 1) + " (Ctrl+C to stop)");
