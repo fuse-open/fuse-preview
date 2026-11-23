@@ -81,13 +81,18 @@ namespace FusePreview.Cli
 			Console.WriteLine("  launch  : " + (launch ? "yes" : "no"));
 			Console.WriteLine();
 
-			if (!host && launch && target.StartsWith("android"))
+			if (!host && launch && (target.StartsWith("android") || target.StartsWith("ios")))
 			{
 				// The server builds; the app is installed as soon as it has.
 				Console.WriteLine();
-				Fuse.Preview.PreviewRunner.StartHost(port, project, new string[0], target,
-					artifact => Fuse.Preview.PreviewRunner.LaunchAndroid(
-						project, artifact, port, device, target == "android-emu", avd));
+				Fuse.Preview.PreviewRunner.StartHost(port, project, new string[0], target, artifact =>
+				{
+					if (target.StartsWith("android"))
+						Fuse.Preview.PreviewRunner.LaunchAndroid(
+							project, artifact, port, device, target == "android-emu", avd);
+					else
+						Fuse.Preview.PreviewRunner.LaunchIos(artifact, device, target == "ios-sim");
+				});
 				return 0;
 			}
 
@@ -126,7 +131,7 @@ namespace FusePreview.Cli
 			Console.WriteLine();
 			Console.WriteLine("Options:");
 			Console.WriteLine("  --port <n>    host port (default " + DefaultPort + ")");
-			Console.WriteLine("  --device <serial>  device to install on (default: the only one connected)");
+			Console.WriteLine("  --device <serial|name>  install on this device or simulator (default: the only one)");
 			Console.WriteLine("  --avd <name>  emulator to start for android-emu (default: the first AVD)");
 			Console.WriteLine("  --no-launch   build and host, but do not install the app");
 			Console.WriteLine("  -v            verbose");
