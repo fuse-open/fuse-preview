@@ -5,7 +5,7 @@ namespace FusePreview.Cli
 {
 	static class Program
 	{
-		const int DefaultPort = 12124;
+		const int DefaultPort = Fuse.Preview.ProxyServer.DefaultPort;
 
 		static int Main(string[] args)
 		{

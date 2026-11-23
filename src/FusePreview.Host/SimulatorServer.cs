@@ -28,7 +28,7 @@ namespace Fuse.Preview
 		volatile bool _built;
 		bool _running = true;
 
-		public SimulatorServer(int port, string projectPath, string unoVersion, string target,
+		public SimulatorServer(int port, int proxyPort, string projectPath, string unoVersion, string target,
 			Action<string> onBuilt, Action<string> log)
 		{
 			_log = log;
@@ -36,7 +36,7 @@ namespace Fuse.Preview
 			_target = target;
 			_onBuilt = onBuilt;
 
-			_builder = new Builder(new UnoBuild(unoVersion, PreviewRunner.TargetFor(target)));
+			_builder = new Builder(new UnoBuild(unoVersion, PreviewRunner.TargetFor(target), proxyPort));
 			_reifier = new Reifier(_builder);
 
 			_listener = new TcpListener(IPAddress.Any, port);

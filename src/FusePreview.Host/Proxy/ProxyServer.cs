@@ -14,12 +14,14 @@ namespace Fuse.Preview
 {
 	public class ProxyServer : IDisposable
 	{
-		public static ProxyServer Start(Action<string> log)
+		public const int DefaultPort = 12124;
+
+		public static ProxyServer Start(Action<string> log, int port = DefaultPort)
 		{
 			return new ProxyServer(
 				log,
 				new AndroidPortReverser(),
-				port: 12124);
+				port: port);
 		}
 
 		readonly Dictionary<int, ProxyProjectEntry> _projects = new Dictionary<int, ProxyProjectEntry>();

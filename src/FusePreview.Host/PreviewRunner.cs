@@ -105,6 +105,9 @@ namespace Fuse.Preview
 
 			Console.WriteLine("Reversing port " + port + " and launching " + package + " on " + device);
 			Run(adb, device, "reverse tcp:" + port + " tcp:" + port, false);
+			// The device reaches the host one port above the proxy; reverse that too so
+			// the loopback endpoint works on USB, without the device being on Wi-Fi.
+			Run(adb, device, "reverse tcp:" + (port + 1) + " tcp:" + (port + 1), false);
 			Run(adb, device, "install -r \"" + apk + "\"", true);
 			Run(adb, device, "shell am start -n " + activity, true);
 		}
@@ -231,8 +234,8 @@ namespace Fuse.Preview
 		// it, and waits for Ctrl+C.
 		public static void StartHost(int port, string projectPath, string[] defines, string target, Action<string> onBuilt = null)
 		{
-			using (var proxy = ProxyServer.Start(msg => Console.WriteLine(msg)))
-			using (var server = new SimulatorServer(port + 1, projectPath, "dev", target, onBuilt, msg => Console.WriteLine(msg)))
+			using (var proxy = ProxyServer.Start(msg => Console.WriteLine(msg), port))
+			using (var server = new SimulatorServer(port + 1, port, projectPath, "dev", target, onBuilt, msg => Console.WriteLine(msg)))
 			{
 				proxy.AddProject(port + 1, "", projectPath, defines);
 				Console.WriteLine("Proxy listening on port " + port + ", host on " + (port + 1) + " (Ctrl+C to stop)");
