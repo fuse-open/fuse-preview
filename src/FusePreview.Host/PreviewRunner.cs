@@ -11,7 +11,7 @@ namespace Fuse.Preview
 	// Public entry point for the CLI: build a preview app in-process.
 	public static class PreviewRunner
 	{
-		public static bool Build(string projectPath, string unoVersion, bool verbose, string target = "dotnet")
+		public static string Build(string projectPath, string unoVersion, bool verbose, string target = "dotnet")
 		{
 			if (target.StartsWith("android"))
 				EnsureAndroidEnvironment();
@@ -31,15 +31,15 @@ namespace Fuse.Preview
 				if (artifact != null)
 				{
 					Console.WriteLine("Preview build: " + artifact);
-					return true;
+					return artifact;
 				}
 
 				Console.Error.WriteLine("Preview build failed.");
-				return false;
+				return null;
 			}
 
 			Console.WriteLine("Preview build: " + result.Value.Assembly);
-			return true;
+			return result.Value.Assembly;
 		}
 
 		// The toolchain resolves these from the config first, then the environment.
@@ -80,6 +80,59 @@ namespace Fuse.Preview
 				Console.Error.WriteLine("android sdk=" + sdk + " jdk=" + jdk);
 		}
 
+		// Installs and starts the preview app on the connected device, reversing the
+		// proxy port so 127.0.0.1:<port> on the device reaches this machine.
+		public static void LaunchAndroid(string projectPath, string apk, int port)
+		{
+			var adb = AdbPath();
+			if (adb == null)
+			{
+				Console.Error.WriteLine("adb not found; skipping launch.");
+				return;
+			}
+
+			var project = Uno.ProjectFormat.Project.Load(projectPath);
+			var package = project.GetString("Android.Package") ?? ("com.apps." + project.Name.ToLowerInvariant());
+			var activity = package + "/." + project.Name;
+
+			Console.WriteLine("Reversing port " + port + " and launching " + package);
+			Run(adb, "reverse tcp:" + port + " tcp:" + port, false);
+			Run(adb, "install -r \"" + apk + "\"", true);
+			Run(adb, "shell am start -n " + activity, true);
+		}
+
+		static string AdbPath()
+		{
+			var sdk = Environment.GetEnvironmentVariable("ANDROID_SDK");
+			if (!string.IsNullOrEmpty(sdk))
+			{
+				var adb = Path.Combine(sdk, "platform-tools", "adb");
+				if (File.Exists(adb))
+					return adb;
+			}
+
+			return File.Exists("/usr/bin/adb") ? "/usr/bin/adb" : "adb";
+		}
+
+		static void Run(string exe, string args, bool echo)
+		{
+			var info = new System.Diagnostics.ProcessStartInfo(exe, args)
+			{
+				RedirectStandardOutput = true,
+				RedirectStandardError = true,
+				UseShellExecute = false
+			};
+
+			using (var p = System.Diagnostics.Process.Start(info))
+			{
+				var output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+				p.WaitForExit();
+
+				if (echo)
+					Console.WriteLine(output.Trim());
+			}
+		}
+
 		static string FindArtifact(string projectPath, string target)
 		{
 			var root = Path.Combine(Path.GetDirectoryName(projectPath), "build", "preview", "previewhost");
@@ -105,13 +158,16 @@ namespace Fuse.Preview
 
 		// Starts the proxy the preview app connects to, registers this project with
 		// it, and waits for Ctrl+C.
-		public static void StartHost(int port, string projectPath, string[] defines)
+		public static void StartHost(int port, string projectPath, string[] defines, Action onReady = null)
 		{
 			using (var proxy = ProxyServer.Start(msg => Console.WriteLine(msg)))
 			using (var server = new SimulatorServer(port + 1, projectPath, "dev", msg => Console.WriteLine(msg)))
 			{
 				proxy.AddProject(port + 1, "", projectPath, defines);
 				Console.WriteLine("Proxy listening on port " + port + ", host on " + (port + 1) + " (Ctrl+C to stop)");
+
+				if (onReady != null)
+					onReady();
 
 				using (var stop = new ManualResetEventSlim())
 				{
