@@ -42,28 +42,42 @@ namespace Fuse.Preview
 			return true;
 		}
 
-		// The android toolchain falls back to ANDROID_SDK / JAVA_HOME when the
-		// config has no paths, which is what an in-process build needs.
+		// The toolchain resolves these from the config first, then the environment.
+		// An in-process build has no shell environment to inherit, so mirror the
+		// same order here and log what was used.
 		static void EnsureAndroidEnvironment()
 		{
-			var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+			var config = Uno.Configuration.UnoConfig.Current;
 
-			if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANDROID_SDK")))
-			{
-				var sdk = Environment.GetEnvironmentVariable("ANDROID_HOME")
-					?? Path.Combine(home, "Library", "Android", "sdk");
+			var sdk = config.GetFullPathArray("android.sdk", "android.sdk.directory").FirstOrDefault();
+			var jdk = config.GetFullPathArray("java.jdk", "java.jdk.directory").FirstOrDefault();
 
-				if (Directory.Exists(sdk))
-					Environment.SetEnvironmentVariable("ANDROID_SDK", sdk);
-			}
+			if (string.IsNullOrEmpty(sdk))
+				sdk = Environment.GetEnvironmentVariable("ANDROID_SDK")
+					?? Environment.GetEnvironmentVariable("ANDROID_HOME");
 
-			if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("JAVA_HOME")))
-			{
-				var jdk = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
+			if (string.IsNullOrEmpty(sdk))
+				sdk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+					"Library", "Android", "sdk");
 
-				if (Directory.Exists(jdk))
-					Environment.SetEnvironmentVariable("JAVA_HOME", jdk);
-			}
+			if (string.IsNullOrEmpty(jdk))
+				jdk = Environment.GetEnvironmentVariable("JAVA_HOME");
+
+			if (string.IsNullOrEmpty(jdk))
+				jdk = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
+
+			if (Directory.Exists(sdk))
+				Environment.SetEnvironmentVariable("ANDROID_SDK", sdk);
+			else
+				sdk = "(not found)";
+
+			if (Directory.Exists(jdk))
+				Environment.SetEnvironmentVariable("JAVA_HOME", jdk);
+			else
+				jdk = "(not found)";
+
+			if (Environment.GetEnvironmentVariable("FUSE_PREVIEW_DEBUG") == "1")
+				Console.Error.WriteLine("android sdk=" + sdk + " jdk=" + jdk);
 		}
 
 		static string FindArtifact(string projectPath, string target)
