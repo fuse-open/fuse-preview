@@ -73,7 +73,7 @@ namespace FusePreview.Cli
 			Console.WriteLine("  launch  : " + (launch ? "yes" : "no"));
 			Console.WriteLine();
 
-			if (!Fuse.Preview.PreviewRunner.Build(project, "dev", verbose: false))
+			if (!host && !Fuse.Preview.PreviewRunner.Build(project, "dev", verbose: false))
 				return 1;
 
 			if (host)

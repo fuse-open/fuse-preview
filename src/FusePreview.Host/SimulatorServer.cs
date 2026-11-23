@@ -116,7 +116,10 @@ namespace Fuse.Preview
 
 				builder.Build(Observable.Return(
 						new BuildProject(_projectPath, ImmutableList<string>.Empty, false, false)))
-					.Subscribe(m => _log("build message: " + m.Type + (m is Ended e ? " success=" + e.Success : "")));
+					.Subscribe(m => _log("build message: " + m.Type
+						+ (m is Ended e ? " success=" + e.Success : "")
+						+ (m is DebugLog d ? " " + d.Message.Trim() : "")
+						+ (m is BuildLogged b ? " " + b.Text.Trim() : "")));
 
 				builder.Result
 					.Where(result => result.HasValue)
