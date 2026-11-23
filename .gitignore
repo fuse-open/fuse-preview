@@ -3,3 +3,4 @@ obj/
 external/
 *.user
 .unoconfig
+.DS_Store
