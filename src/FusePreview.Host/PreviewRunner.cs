@@ -82,9 +82,10 @@ namespace Fuse.Preview
 
 		// Installs and starts the preview app on the connected device, reversing the
 		// proxy port so 127.0.0.1:<port> on the device reaches this machine.
-		public static void LaunchAndroid(string projectPath, string apk, int port)
+		public static void LaunchAndroid(string projectPath, string apk, int port, string device = null)
 		{
 			EnsureAndroidEnvironment();
+
 			var adb = AdbPath();
 			if (adb == null)
 			{
@@ -92,14 +93,49 @@ namespace Fuse.Preview
 				return;
 			}
 
+			device = device ?? SingleDevice(adb);
+			if (device == null)
+				return;
+
 			var project = Uno.ProjectFormat.Project.Load(projectPath);
-			var package = project.GetString("Android.Package") ?? ("com.apps." + project.Name.ToLowerInvariant());
+			var package = project.GetString("Android.PreviewPackage")
+				?? project.GetString("Android.Package")
+				?? ("com.apps." + project.Name.ToLowerInvariant());
 			var activity = package + "/." + project.Name;
 
-			Console.WriteLine("Reversing port " + port + " and launching " + package);
-			Run(adb, "reverse tcp:" + port + " tcp:" + port, false);
-			Run(adb, "install -r \"" + apk + "\"", true);
-			Run(adb, "shell am start -n " + activity, true);
+			Console.WriteLine("Reversing port " + port + " and launching " + package + " on " + device);
+			Run(adb, device, "reverse tcp:" + port + " tcp:" + port, false);
+			Run(adb, device, "install -r \"" + apk + "\"", true);
+			Run(adb, device, "shell am start -n " + activity, true);
+		}
+
+		// With exactly one device attached there is nothing to choose; with more the
+		// caller has to say which, since adb refuses to guess.
+		static string SingleDevice(string adb)
+		{
+			var output = Capture(adb, null, "devices");
+
+			var devices = output.Split('\n')
+				.Skip(1)
+				.Select(line => line.Trim().Split('\t'))
+				.Where(parts => parts.Length == 2 && parts[1] == "device")
+				.Select(parts => parts[0])
+				.ToArray();
+
+			if (devices.Length == 1)
+				return devices[0];
+
+			if (devices.Length == 0)
+			{
+				Console.Error.WriteLine("No device connected; skipping launch.");
+				return null;
+			}
+
+			Console.Error.WriteLine("More than one device connected, pass --device <serial>:");
+			foreach (var device in devices)
+				Console.Error.WriteLine("  " + device);
+
+			return null;
 		}
 
 		static string AdbPath()
@@ -115,14 +151,41 @@ namespace Fuse.Preview
 			return File.Exists("/usr/bin/adb") ? "/usr/bin/adb" : "adb";
 		}
 
-		static void Run(string exe, string args, bool echo)
+		static string Capture(string exe, string device, string args)
 		{
-			var info = new System.Diagnostics.ProcessStartInfo(exe, args)
+			var info = MakeInfo(exe, device, args);
+			info.RedirectStandardOutput = true;
+			info.RedirectStandardError = true;
+
+			try
+			{
+				using (var p = System.Diagnostics.Process.Start(info))
+				{
+					var output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+					p.WaitForExit();
+					return output;
+				}
+			}
+			catch (Exception e)
+			{
+				return e.Message;
+			}
+		}
+
+		static System.Diagnostics.ProcessStartInfo MakeInfo(string exe, string device, string args)
+		{
+			return new System.Diagnostics.ProcessStartInfo(exe,
+				(string.IsNullOrEmpty(device) ? "" : "-s " + device + " ") + args)
 			{
 				RedirectStandardOutput = true,
 				RedirectStandardError = true,
 				UseShellExecute = false
 			};
+		}
+
+		static void Run(string exe, string device, string args, bool echo)
+		{
+			var info = MakeInfo(exe, device, args);
 
 			try
 			{
