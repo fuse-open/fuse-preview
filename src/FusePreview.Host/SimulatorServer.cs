@@ -1,10 +1,15 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Reactive.Linq;
+using System.Reactive.Subjects;
 using System.Threading;
 using Outracks;
+using Outracks.Simulator;
 using Outracks.Simulator.Protocol;
+using Uno.ProjectFormat;
 
 namespace Fuse.Preview
 {
@@ -14,11 +19,15 @@ namespace Fuse.Preview
 	{
 		readonly TcpListener _listener;
 		readonly Action<string> _log;
+		readonly string _projectPath;
+		readonly string _unoVersion;
 		bool _running = true;
 
-		public SimulatorServer(int port, Action<string> log)
+		public SimulatorServer(int port, string projectPath, string unoVersion, Action<string> log)
 		{
 			_log = log;
+			_projectPath = projectPath;
+			_unoVersion = unoVersion;
 			_listener = new TcpListener(IPAddress.Any, port);
 			_listener.Start();
 
@@ -59,6 +68,8 @@ namespace Fuse.Preview
 				BinaryMessage.WriteTo(new DebugLog("host", "host", "connected"), writer);
 				writer.Flush();
 
+				SendBytecode(writer);
+
 				try
 				{
 					while (_running)
@@ -72,6 +83,49 @@ namespace Fuse.Preview
 				catch (ObjectDisposedException) { }
 
 				_log("Preview client disconnected");
+			}
+		}
+
+		// Compiles the project's UX into bytecode and writes it to the client.
+		void SendBytecode(BinaryWriter writer)
+		{
+			try
+			{
+				var project = Project.Load(_projectPath);
+				var files = project.UXFiles
+					.Select(f => new UxFileContents
+					{
+						Path = Path.Combine(project.RootDirectory, f.NativePath),
+						Contents = File.ReadAllText(Path.Combine(project.RootDirectory, f.NativePath))
+					})
+					.ToImmutableList();
+
+				var builder = new Builder(new UnoBuild(_unoVersion));
+				var reifier = new Reifier(builder);
+				var requests = new Subject<GenerateBytecode>();
+
+				// Reify answers RebuildRequired until a build is available, so the
+				// request is only pushed once the builder has a result.
+				reifier.Reify(requests)
+					.Subscribe(m =>
+					{
+						m.WriteTo(writer);
+						writer.Flush();
+						_log("host message: " + m.Type);
+					});
+
+				builder.Build(Observable.Return(
+						new BuildProject(_projectPath, ImmutableList<string>.Empty, false, false)))
+					.Subscribe(m => _log("build message: " + m.Type + (m is Ended e ? " success=" + e.Success : "")));
+
+				builder.Result
+					.Where(result => result.HasValue)
+					.Take(1)
+					.Subscribe(_ => requests.OnNext(new GenerateBytecode(Guid.NewGuid(), files)));
+			}
+			catch (Exception e)
+			{
+				_log("Failed to generate bytecode: " + e.Message);
 			}
 		}
 
