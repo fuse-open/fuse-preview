@@ -93,6 +93,11 @@ namespace Fuse.Preview
 			if (quitAfterApkLaunch)
 				buildOptions.RunArguments += " -L";
 
+			if (Environment.GetEnvironmentVariable("FUSE_PREVIEW_DEBUG") == "1")
+				Console.Error.WriteLine("preview build: outputType=" + buildProject.OutputType +
+					" defines=[" + string.Join(" ", buildOptions.Defines) + "]" +
+					" target=" + target.Identifier);
+
 			return new SimulatorUnoProject(buildProject, buildOptions, "", args.Verbose, args.BuildLibraries);
 		}
 

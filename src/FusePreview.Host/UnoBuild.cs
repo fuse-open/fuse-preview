@@ -38,7 +38,7 @@ namespace Fuse.Preview
 		{
 			try
 			{
-				var project = _simulatorBuilder.CreateSimulatorProject(args);
+				var project = _simulatorBuilder.CreateSimulatorProject(args, _target, false, false);
 
 				var projectBuilder = new ProjectBuilder(logger, _target, project.Options);
 
