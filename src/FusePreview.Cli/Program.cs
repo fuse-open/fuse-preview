@@ -1,0 +1,85 @@
+using System;
+using System.IO;
+
+namespace FusePreview.Cli
+{
+	static class Program
+	{
+		const int DefaultPort = 12124;
+
+		static int Main(string[] args)
+		{
+			if (args.Length == 0 || args[0] == "-h" || args[0] == "--help")
+			{
+				Usage();
+				return args.Length == 0 ? 1 : 0;
+			}
+
+			var target = args[0];
+			if (!IsTarget(target))
+			{
+				Console.Error.WriteLine("Unknown preview target '" + target + "'.");
+				Usage();
+				return 1;
+			}
+
+			string project = null;
+			var port = DefaultPort;
+			var launch = true;
+
+			for (var i = 1; i < args.Length; ++i)
+			{
+				switch (args[i])
+				{
+					case "--port":
+						port = int.Parse(args[++i]);
+						break;
+					case "--no-launch":
+						launch = false;
+						break;
+					case "-v":
+					case "--verbose":
+						break;
+					default:
+						project = args[i];
+						break;
+				}
+			}
+
+			project = project ?? Directory.GetCurrentDirectory();
+			if (!File.Exists(project) && !Directory.Exists(project))
+			{
+				Console.Error.WriteLine("'" + project + "' does not exist.");
+				return 1;
+			}
+
+			Console.WriteLine("fuse-preview " + target);
+			Console.WriteLine("  project : " + project);
+			Console.WriteLine("  port    : " + port);
+			Console.WriteLine("  launch  : " + (launch ? "yes" : "no"));
+			Console.WriteLine();
+			Console.WriteLine("TODO: build the preview app, start the host, " +
+				(launch ? "install and launch on the device, " : "") + "then watch for changes.");
+			return 0;
+		}
+
+		static bool IsTarget(string t) =>
+			t == "dotnet" || t == "android" || t == "ios" || t == "ios-sim";
+
+		static void Usage()
+		{
+			Console.WriteLine("Usage: fuse-preview <target> [project] [options]");
+			Console.WriteLine();
+			Console.WriteLine("Targets:");
+			Console.WriteLine("  dotnet     preview locally");
+			Console.WriteLine("  android    preview on an Android device or emulator");
+			Console.WriteLine("  ios        preview on an iOS device");
+			Console.WriteLine("  ios-sim    preview on the iOS simulator");
+			Console.WriteLine();
+			Console.WriteLine("Options:");
+			Console.WriteLine("  --port <n>    host port (default " + DefaultPort + ")");
+			Console.WriteLine("  --no-launch   build and host, but do not install the app");
+			Console.WriteLine("  -v            verbose");
+		}
+	}
+}
