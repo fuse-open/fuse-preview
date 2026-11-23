@@ -1,5 +1,0 @@
-{
-	"RootNamespace": "",
-	"Packages": ["Fuse", "FuseJS", "Outracks.Simulator"],
-	"Includes": ["MainView.ux:UX"]
-}
