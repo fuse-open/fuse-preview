@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -82,7 +83,9 @@ namespace Fuse.Preview
 
 		// Installs and starts the preview app on the connected device, reversing the
 		// proxy port so 127.0.0.1:<port> on the device reaches this machine.
-		public static void LaunchAndroid(string projectPath, string apk, int port, string device = null)
+		public static void LaunchAndroid(
+			string projectPath, string apk, int port, string device = null,
+			bool emulator = false, string avd = null)
 		{
 			EnsureAndroidEnvironment();
 
@@ -93,9 +96,19 @@ namespace Fuse.Preview
 				return;
 			}
 
-			device = device ?? SingleDevice(adb);
+			device = ResolveDevice(adb, device, emulator, avd);
 			if (device == null)
 				return;
+
+			// adb reports a missing ABI as a bare install failure, so say what is wrong.
+			var architectures = ApkArchitectures(apk);
+			var abi = Capture(adb, device, "shell getprop ro.product.cpu.abi").Trim();
+			if (architectures.Count > 0 && abi != "" && !architectures.Contains(abi))
+			{
+				Console.Error.WriteLine("The APK only has native code for " + string.Join(", ", architectures) + ", but " + device + " runs " + abi + ".");
+				Console.Error.WriteLine("Add " + abi + " to the project's Android architectures.");
+				return;
+			}
 
 			var project = Uno.ProjectFormat.Project.Load(projectPath);
 			var package = project.GetString("Android.PreviewPackage")
@@ -112,33 +125,151 @@ namespace Fuse.Preview
 			Run(adb, device, "shell am start -n " + activity, true);
 		}
 
-		// With exactly one device attached there is nothing to choose; with more the
-		// caller has to say which, since adb refuses to guess.
-		static string SingleDevice(string adb)
+		// --device wins. Otherwise android-emu wants an emulator and starts one when
+		// none is running, while android takes whatever is attached, preferring a
+		// real device when both kinds are.
+		static string ResolveDevice(string adb, string device, bool emulator, string avd)
 		{
-			var output = Capture(adb, null, "devices");
+			if (!string.IsNullOrEmpty(device))
+				return device;
 
-			var devices = output.Split('\n')
-				.Skip(1)
-				.Select(line => line.Trim().Split('\t'))
-				.Where(parts => parts.Length == 2 && parts[1] == "device")
-				.Select(parts => parts[0])
-				.ToArray();
+			var devices = AttachedDevices(adb);
+			var emulators = devices.Where(IsEmulator).ToArray();
+			var hardware = devices.Where(d => !IsEmulator(d)).ToArray();
 
+			if (emulator)
+			{
+				if (emulators.Length == 1)
+					return emulators[0];
+				if (emulators.Length > 1)
+					return Ambiguous(emulators);
+				return StartEmulator(adb, avd);
+			}
+
+			if (hardware.Length == 1)
+				return hardware[0];
+			if (hardware.Length > 1)
+				return Ambiguous(hardware);
 			if (devices.Length == 1)
 				return devices[0];
-
 			if (devices.Length == 0)
 			{
 				Console.Error.WriteLine("No device connected; skipping launch.");
 				return null;
 			}
 
+			return Ambiguous(devices);
+		}
+
+		static string[] AttachedDevices(string adb)
+		{
+			var output = Capture(adb, null, "devices");
+
+			return output.Split('\n')
+				.Skip(1)
+				.Select(line => line.Trim().Split('\t'))
+				.Where(parts => parts.Length == 2 && parts[1] == "device")
+				.Select(parts => parts[0])
+				.ToArray();
+		}
+
+		static bool IsEmulator(string serial)
+		{
+			return serial.StartsWith("emulator-");
+		}
+
+		static string Ambiguous(string[] devices)
+		{
 			Console.Error.WriteLine("More than one device connected, pass --device <serial>:");
 			foreach (var device in devices)
 				Console.Error.WriteLine("  " + device);
 
 			return null;
+		}
+
+		// Boots an AVD and waits for it, since not needing a device plugged in is the
+		// point of the emulator target.
+		static string StartEmulator(string adb, string avd)
+		{
+			var sdk = Environment.GetEnvironmentVariable("ANDROID_SDK");
+			var exe = string.IsNullOrEmpty(sdk) ? "" : Path.Combine(sdk, "emulator", "emulator");
+			if (!File.Exists(exe))
+			{
+				Console.Error.WriteLine("No emulator is running and the emulator binary was not found under $ANDROID_SDK.");
+				return null;
+			}
+
+			if (string.IsNullOrEmpty(avd))
+			{
+				var avds = Capture(exe, null, "-list-avds")
+					.Split('\n')
+					.Select(line => line.Trim())
+					.Where(line => line != "" && !line.StartsWith("INFO"))
+					.ToArray();
+
+				if (avds.Length == 0)
+				{
+					Console.Error.WriteLine("No emulator is running and no AVD exists, create one in Android Studio or pass --avd <name>.");
+					return null;
+				}
+
+				avd = avds[0];
+			}
+
+			Console.WriteLine("Starting emulator " + avd + ", this takes a minute or two");
+			// A normal child, so stopping the preview (Ctrl+C) stops the emulator too.
+			// Start one yourself to keep it between runs.
+			System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "-avd " + avd)
+			{
+				UseShellExecute = true
+			});
+
+			string serial = null;
+			for (var i = 0; i < 90 && serial == null; ++i)
+			{
+				serial = AttachedDevices(adb).FirstOrDefault(IsEmulator);
+				if (serial == null)
+					Thread.Sleep(2000);
+			}
+
+			if (serial == null)
+			{
+				Console.Error.WriteLine("The emulator did not start.");
+				return null;
+			}
+
+			for (var i = 0; i < 90; ++i)
+			{
+				if (Capture(adb, serial, "shell getprop sys.boot_completed").Trim() == "1")
+					return serial;
+				Thread.Sleep(2000);
+			}
+
+			Console.Error.WriteLine("The emulator did not finish booting.");
+			return null;
+		}
+
+		// The ABIs the APK carries native code for, read straight from the archive.
+		static HashSet<string> ApkArchitectures(string apk)
+		{
+			var result = new HashSet<string>();
+
+			try
+			{
+				using (var zip = System.IO.Compression.ZipFile.OpenRead(apk))
+					foreach (var entry in zip.Entries)
+					{
+						var parts = entry.FullName.Split('/');
+						if (parts.Length == 3 && parts[0] == "lib" && parts[2].EndsWith(".so"))
+							result.Add(parts[1]);
+					}
+			}
+			catch (Exception e)
+			{
+				Console.Error.WriteLine("Could not read the APK: " + e.Message);
+			}
+
+			return result;
 		}
 
 		static string AdbPath()
@@ -224,8 +355,11 @@ namespace Fuse.Preview
 		{
 			switch (target)
 			{
+				// android-emu differs only in which device it installs to: uno's emulator
+				// target pins the APK to x86_64, which is wrong on ARM hosts, and Fuse
+				// does not use the ANDROID_EMU define.
+				case "android-emu":
 				case "android": return PreviewTarget.Android;
-				case "android-emu": return PreviewTarget.AndroidEmu;
 				default: return PreviewTarget.DotNet;
 			}
 		}
