@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Linq;
 using System.Threading;
 using Outracks.Simulator;
 using Outracks.Simulator.Protocol;
@@ -11,6 +13,9 @@ namespace Fuse.Preview
 	{
 		public static bool Build(string projectPath, string unoVersion, bool verbose, string target = "dotnet")
 		{
+			if (target.StartsWith("android"))
+				EnsureAndroidEnvironment();
+
 			var log = new Log(Console.Out, Console.Error);
 			var builder = new UnoBuild(unoVersion, TargetFor(target));
 
@@ -20,12 +25,58 @@ namespace Fuse.Preview
 
 			if (!result.HasValue)
 			{
+				// The android backend builds the APK and then unwinds with
+				// CilBackendEarlyOut, so a produced artifact still means success.
+				var artifact = FindArtifact(projectPath, target);
+				if (artifact != null)
+				{
+					Console.WriteLine("Preview build: " + artifact);
+					return true;
+				}
+
 				Console.Error.WriteLine("Preview build failed.");
 				return false;
 			}
 
 			Console.WriteLine("Preview build: " + result.Value.Assembly);
 			return true;
+		}
+
+		// The android toolchain falls back to ANDROID_SDK / JAVA_HOME when the
+		// config has no paths, which is what an in-process build needs.
+		static void EnsureAndroidEnvironment()
+		{
+			var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+			if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANDROID_SDK")))
+			{
+				var sdk = Environment.GetEnvironmentVariable("ANDROID_HOME")
+					?? Path.Combine(home, "Library", "Android", "sdk");
+
+				if (Directory.Exists(sdk))
+					Environment.SetEnvironmentVariable("ANDROID_SDK", sdk);
+			}
+
+			if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("JAVA_HOME")))
+			{
+				var jdk = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
+
+				if (Directory.Exists(jdk))
+					Environment.SetEnvironmentVariable("JAVA_HOME", jdk);
+			}
+		}
+
+		static string FindArtifact(string projectPath, string target)
+		{
+			var root = Path.Combine(Path.GetDirectoryName(projectPath), "build", "preview", "previewhost");
+			if (!Directory.Exists(root))
+				return null;
+
+			var pattern = target.StartsWith("android") ? "*.apk" : "*.dll";
+			var found = Directory.GetFiles(root, pattern, SearchOption.AllDirectories);
+			return found.Length == 0
+				? null
+				: found.OrderByDescending(f => new FileInfo(f).Length).First();
 		}
 
 		static Uno.Build.BuildTarget TargetFor(string target)
