@@ -101,12 +101,21 @@ namespace Fuse.Preview
 				writer.Flush();
 
 				var requests = new Subject<GenerateBytecode>();
-				var subscription = _reifier.Reify(requests).Subscribe(m =>
-				{
-					m.WriteTo(writer);
-					writer.Flush();
-					_log("host message: " + m.Type);
-				});
+				var subscription = _reifier.Reify(requests).Subscribe(
+					m =>
+					{
+						try
+						{
+							m.WriteTo(writer);
+							writer.Flush();
+							_log("host message: " + m.Type);
+						}
+						catch (Exception e)
+						{
+							_log("failed to send " + m.Type + ": " + e.Message);
+						}
+					},
+					e => _log("reify failed: " + e.Message));
 
 				FileSystemWatcher watcher = null;
 				try
@@ -129,7 +138,23 @@ namespace Fuse.Preview
 						});
 
 					while (_running)
-						_log("client message: " + BinaryMessage.ReadFrom(reader).Type);
+					{
+						IBinaryMessage message;
+						try
+						{
+							message = BinaryMessage.ReadFrom(reader);
+						}
+						catch (EndOfStreamException) { break; }
+						catch (IOException) { break; }
+						catch (ObjectDisposedException) { break; }
+						catch (Exception e)
+						{
+							_log("failed to read a client message: " + e.Message);
+							break;
+						}
+
+						_log("client message: " + message.Type);
+					}
 				}
 				catch (EndOfStreamException) { }
 				catch (IOException) { }

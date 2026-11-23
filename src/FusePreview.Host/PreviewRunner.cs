@@ -84,6 +84,7 @@ namespace Fuse.Preview
 		// proxy port so 127.0.0.1:<port> on the device reaches this machine.
 		public static void LaunchAndroid(string projectPath, string apk, int port)
 		{
+			EnsureAndroidEnvironment();
 			var adb = AdbPath();
 			if (adb == null)
 			{
@@ -123,13 +124,20 @@ namespace Fuse.Preview
 				UseShellExecute = false
 			};
 
-			using (var p = System.Diagnostics.Process.Start(info))
+			try
 			{
-				var output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
-				p.WaitForExit();
+				using (var p = System.Diagnostics.Process.Start(info))
+				{
+					var output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+					p.WaitForExit();
 
-				if (echo)
-					Console.WriteLine(output.Trim());
+					if (echo)
+						Console.WriteLine(output.Trim());
+				}
+			}
+			catch (Exception e)
+			{
+				Console.Error.WriteLine("Failed to run " + exe + ": " + e.Message);
 			}
 		}
 
