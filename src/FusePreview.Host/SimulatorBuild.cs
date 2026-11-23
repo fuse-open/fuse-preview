@@ -36,18 +36,7 @@ namespace Fuse.Preview
 
 		/// <exception cref="Exception"></exception>
 		/// <exception cref="FailedToCreateOutputDir"></exception>
-		public SimulatorUnoProject CreateSimulatorProject(BuildProject args)
-		{
-			return CreateSimulatorProject(
-				args,
-				PreviewTarget.DotNet,
-				false,
-				false);
-		}
-
-		/// <exception cref="Exception"></exception>
-		/// <exception cref="FailedToCreateOutputDir"></exception>
-		public SimulatorUnoProject CreateSimulatorProject(BuildProject args, BuildTarget target, bool directToDevice, bool quitAfterApkLaunch)
+		public SimulatorUnoProject CreateSimulatorProject(BuildProject args, BuildTarget target, bool directToDevice)
 		{
 			var project = AbsoluteFilePath.Parse(args.ProjectPath);
 			var buildProject = Project.Load(project.NativePath);
@@ -92,9 +81,6 @@ namespace Fuse.Preview
 				buildOptions.RunArguments = "debug";
 				buildOptions.NativeBuild = false;
 			}
-
-			if (quitAfterApkLaunch)
-				buildOptions.RunArguments += " -L";
 
 			if (Environment.GetEnvironmentVariable("FUSE_PREVIEW_DEBUG") == "1")
 				Console.Error.WriteLine("preview build: outputType=" + buildProject.OutputType +

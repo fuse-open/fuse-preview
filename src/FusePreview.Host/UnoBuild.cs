@@ -40,7 +40,7 @@ namespace Fuse.Preview
 			{
 				// Without directToDevice the iOS target defers to Xcode instead of
 				// producing a bundle we can install.
-				var project = _simulatorBuilder.CreateSimulatorProject(args, _target, true, false);
+				var project = _simulatorBuilder.CreateSimulatorProject(args, _target, true);
 
 				var projectBuilder = new ProjectBuilder(logger, _target, project.Options);
 
