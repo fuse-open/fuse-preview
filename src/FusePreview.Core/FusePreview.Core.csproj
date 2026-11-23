@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <DefineConstants>$(DefineConstants);HOST</DefineConstants>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0618</NoWarn>
+    <UnoBin>/Users/hassan/Projects/Fuse/uno/bin</UnoBin>
+    <UnoLib>$(MSBuildThisFileDirectory)../../external/uno</UnoLib>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(UnoLib)/*.dll" />
+    <Reference Include="$(UnoBin)/*.dll" />
+    <PackageReference Include="System.Reactive" Version="4.4.0" />
+    <PackageReference Include="Mono.Posix.NETStandard" Version="1.0.0" />
+    <PackageReference Include="log4net" Version="2.0.15" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <DefineConstants>$(DefineConstants);HOST</DefineConstants>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0618</NoWarn>
+    <UnoBin>/Users/hassan/Projects/Fuse/uno/bin</UnoBin>
+    <UnoLib>$(MSBuildThisFileDirectory)../../external/uno</UnoLib>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(UnoLib)/*.dll" />
+    <PackageReference Include="System.Reactive" Version="4.4.0" />
+    <Reference Include="$(UnoBin)/*.dll" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FusePreview.Core/FusePreview.Core.csproj" />
+    <ProjectReference Include="../FusePreview.Protocol/FusePreview.Protocol.csproj" Condition="'$(MSBuildProjectName)' != 'FusePreview.Protocol'" />
+    <ProjectReference Include="../FusePreview.Simulator/FusePreview.Simulator.csproj" Condition="'$(MSBuildProjectName)' == 'FusePreview.Host'" />
+  </ItemGroup>
+</Project>

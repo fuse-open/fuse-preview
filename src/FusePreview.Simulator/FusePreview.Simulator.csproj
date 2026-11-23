@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0618</NoWarn>
+    <UnoBin>/Users/hassan/Projects/Fuse/uno/bin</UnoBin>
+    <UnoLib>$(MSBuildThisFileDirectory)../../external/uno</UnoLib>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(UnoLib)/*.dll" />
+    <Reference Include="$(UnoBin)/*.dll" />
+    <PackageReference Include="System.Reactive" Version="4.4.0" />
+    <ProjectReference Include="../FusePreview.Core/FusePreview.Core.csproj" />
+  </ItemGroup>
+</Project>
