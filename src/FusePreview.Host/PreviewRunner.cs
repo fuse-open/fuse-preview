@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using Outracks.Simulator;
 using Outracks.Simulator.Protocol;
 using Uno.Logging;
@@ -25,6 +26,21 @@ namespace Fuse.Preview
 
 			Console.WriteLine("Preview build: " + result.Value.Assembly);
 			return true;
+		}
+
+		// Starts the proxy the preview app connects to, and waits for Ctrl+C.
+		public static void StartHost(int port)
+		{
+			using (var proxy = ProxyServer.Start(msg => Console.WriteLine(msg)))
+			{
+				Console.WriteLine("Proxy listening on port " + port + " (Ctrl+C to stop)");
+
+				using (var stop = new ManualResetEventSlim())
+				{
+					Console.CancelKeyPress += (s, e) => { e.Cancel = true; stop.Set(); };
+					stop.Wait();
+				}
+			}
 		}
 	}
 }

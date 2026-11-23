@@ -26,6 +26,7 @@ namespace FusePreview.Cli
 			string project = null;
 			var port = DefaultPort;
 			var launch = true;
+			var host = false;
 
 			for (var i = 1; i < args.Length; ++i)
 			{
@@ -33,6 +34,9 @@ namespace FusePreview.Cli
 				{
 					case "--port":
 						port = int.Parse(args[++i]);
+						break;
+					case "--host":
+						host = true;
 						break;
 					case "--no-launch":
 						launch = false;
@@ -72,9 +76,15 @@ namespace FusePreview.Cli
 			if (!Fuse.Preview.PreviewRunner.Build(project, "dev", verbose: false))
 				return 1;
 
+			if (host)
+			{
+				Console.WriteLine();
+				Fuse.Preview.PreviewRunner.StartHost(port);
+				return 0;
+			}
+
 			Console.WriteLine();
-			Console.WriteLine("TODO: start the host, " +
-				(launch ? "install and launch on the device, " : "") + "then watch for changes.");
+			Console.WriteLine("TODO: install and launch the app, then watch for changes.");
 			return 0;
 		}
 
