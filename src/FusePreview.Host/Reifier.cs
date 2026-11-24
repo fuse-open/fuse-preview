@@ -21,6 +21,10 @@ namespace Fuse.Preview
 		readonly ISubject<Optional<ProjectMarkup>> _result = new ReplaySubject<Optional<ProjectMarkup>>(1);
 		readonly Builder _builder;
 
+		// The parser and code generator keep caches that assume single-threaded use, and a
+		// device reaches us over every endpoint it can resolve, so reifies do overlap.
+		readonly object _reifyLock = new object();
+
 		public Reifier(Builder builder)
 		{
 			_builder = builder;
@@ -59,14 +63,17 @@ namespace Fuse.Preview
 								{
 									observer.OnNext(new Started { Command = a });
 
-									var markup = markupParser.TryParseDocuments(a, observer, a.Id);
-									_result.OnNext(markup);
+									lock (_reifyLock)
+									{
+										var markup = markupParser.TryParseDocuments(a, observer, a.Id);
+										_result.OnNext(markup);
 
-									var bytecode = TryCompile(markup, observer, a.Id);
-									if (bytecode.HasValue)
-										observer.OnNext(new BytecodeGenerated(bytecode.Value));
+										var bytecode = TryCompile(markup, observer, a.Id);
+										if (bytecode.HasValue)
+											observer.OnNext(new BytecodeGenerated(bytecode.Value));
 
-									observer.OnNext(new Ended { Command = a, Success = bytecode.HasValue, BuildDirectory = AbsoluteFilePath.Parse(build.Assembly).ContainingDirectory });
+										observer.OnNext(new Ended { Command = a, Success = bytecode.HasValue, BuildDirectory = AbsoluteFilePath.Parse(build.Assembly).ContainingDirectory });
+									}
 
 									observer.OnCompleted();
 
@@ -113,7 +120,9 @@ namespace Fuse.Preview
 			}
 			catch (Exception e)
 			{
-				buildEvents.OnNext(new BuildIssueDetected(BuildIssueType.Error, "", e.Message, Optional.None(), buildId));
+				buildEvents.OnNext(new BuildIssueDetected(BuildIssueType.Error, "",
+					Environment.GetEnvironmentVariable("FUSE_PREVIEW_DEBUG") == "1" ? e.ToString() : e.Message,
+					Optional.None(), buildId));
 				return Optional.None();
 			}
 		}
