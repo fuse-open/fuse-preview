@@ -33,12 +33,28 @@ namespace Outracks.Simulator.Parser
 					Console.Error.WriteLine("[types] " + name + " -> " + (res == null
 						? "not found"
 						: res.FullName + " uxctor=" + res.HasUXConstructor
-							+ " props=[" + string.Join(",", res.Properties.Select(p => p.Name)) + "]"));
+							+ " props=[" + string.Join(",", res.Properties.Select(p => p.Name)) + "]"
+							+ DescribeConstructors(res)));
 			}
 			return res;
 		}
 
 		static readonly bool DebugEnabled = Environment.GetEnvironmentVariable("FUSE_PREVIEW_DEBUG") == "1";
+
+		// The UX compiler looks for [UXConstructor], so show what the IL actually carries.
+		static string DescribeConstructors(IDataType type)
+		{
+			var property = type.GetType().GetProperty("UnoDataType",
+				System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+			var dataType = property == null ? null : property.GetValue(type) as Uno.Compiler.API.Domain.IL.DataType;
+			if (dataType == null)
+				return " ctors=? ";
+
+			var attributes = dataType.Constructors
+				.SelectMany(c => c.Attributes.Select(a => a.Constructor.DeclaringType.Name));
+
+			return " ctors=" + dataType.Constructors.Count + " attrs=[" + string.Join(",", attributes) + "]";
+		}
 
 		public IDataType GetTypeByGenericAlias(string alias)
 		{
