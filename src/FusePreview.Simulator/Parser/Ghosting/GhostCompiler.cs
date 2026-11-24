@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Uno.UX.Markup.Reflection;
@@ -27,9 +28,17 @@ namespace Outracks.Simulator.Parser
 				if (!_ghostTypeDict.TryGetValue(name, out res))
 					res = _baseCompiler.TryGetTypeByName(name);
 				if (res != null) _nameToTypeCache.Add(name, res);
+
+				if (DebugEnabled && name != null && (name.IndexOf("Binding", StringComparison.Ordinal) >= 0 || name == "Fuse.Controls.Text"))
+					Console.Error.WriteLine("[types] " + name + " -> " + (res == null
+						? "not found"
+						: res.FullName + " uxctor=" + res.HasUXConstructor
+							+ " props=[" + string.Join(",", res.Properties.Select(p => p.Name)) + "]"));
 			}
 			return res;
 		}
+
+		static readonly bool DebugEnabled = Environment.GetEnvironmentVariable("FUSE_PREVIEW_DEBUG") == "1";
 
 		public IDataType GetTypeByGenericAlias(string alias)
 		{
