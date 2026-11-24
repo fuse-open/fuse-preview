@@ -441,9 +441,9 @@ namespace Fuse.Preview
 			if (architectures.Split(' ').Contains(host))
 				return true;
 
-			Console.Error.WriteLine(app + " has " + architectures + " code, but this Mac and its simulators run " + host + ".");
-			Console.Error.WriteLine("The prebuilt iOS simulator libraries in uno/lib/UnoCore/prebuilt have no " + host + " slice;");
-			Console.Error.WriteLine("they have to be rebuilt from fuse-open/uno-base before ios-sim can run here.");
+			Console.Error.WriteLine(app + " has " + architectures + " code, but this Mac's simulators run " + host + ".");
+			Console.Error.WriteLine("uno pins simulator builds with EXCLUDED_ARCHS in lib/UnoCore/ios, and the");
+			Console.Error.WriteLine("prebuilt simulator libraries need an " + host + " slice of their own.");
 			return false;
 		}
 
