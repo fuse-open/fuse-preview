@@ -68,11 +68,17 @@ parent folder, so you can run it from anywhere inside the app.
 | `--port <n>`              | use ports n and n+1, which must both be free (default 12124 and 12125) |
 | `--no-launch`             | build and serve the preview, but do not install the app        |
 | `--build-only`            | build every target, then exit (non-zero if a build failed)     |
+| `-D<NAME>`                | build with this define, as with `uno build -D` (see below)     |
 | `-v`, `--verbose`         | show tool commands, messages between host and app, and stack traces |
 | `--version`               | show the fuse-preview version and the uno version it was built with |
 | `-h`, `--help`            | show help                                                      |
 
 Stop fuse-preview with Ctrl+C.
+
+Like apps built with fuselibs 3, the preview renders with native iOS and Android
+views. If your app is built with `-DENABLE_IMPLICIT_GRAPHICSVIEW` to render with
+OpenGL instead, preview it the same way:
+`fuse-preview ios-sim -DENABLE_IMPLICIT_GRAPHICSVIEW`.
 
 ### While it runs
 

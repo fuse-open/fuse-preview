@@ -53,6 +53,8 @@ namespace FusePreview.Cli
 			Console.WriteLine("  project : " + project);
 			Console.WriteLine("  port    : " + options.Port);
 			Console.WriteLine("  launch  : " + (options.BuildOnly ? "no (build only)" : options.Launch ? "yes" : "no"));
+			if (options.Defines.Count > 0)
+				Console.WriteLine("  defines : " + string.Join(" ", options.Defines));
 			Console.WriteLine();
 
 			UnoVersionCheck.WarnIfDifferent(Path.GetDirectoryName(project));
@@ -71,7 +73,7 @@ namespace FusePreview.Cli
 				};
 
 			// The server builds each target; each app is installed as soon as its build is done.
-			return PreviewRunner.StartHost(options.Port, project, options.Targets, launch, options.BuildOnly);
+			return PreviewRunner.StartHost(options.Port, project, options.Targets, launch, options.BuildOnly, options.Defines);
 		}
 
 		static string Version =>
@@ -100,6 +102,8 @@ namespace FusePreview.Cli
 			Console.WriteLine("  --avd <name>            emulator to start for android-emu (default: the first AVD)");
 			Console.WriteLine("  --no-launch             build and host, but do not install the app");
 			Console.WriteLine("  --build-only            build each target, then exit (non-zero if a build failed)");
+			Console.WriteLine("  -D<NAME>                build with this define, like 'uno build -D', e.g.");
+			Console.WriteLine("                          -DENABLE_IMPLICIT_GRAPHICSVIEW to render with OpenGL");
 			Console.WriteLine("  -v, --verbose           show tool commands, protocol messages and stack traces");
 			Console.WriteLine("  --version               show the fuse-preview and uno versions");
 			Console.WriteLine("  -h, --help              show this help");

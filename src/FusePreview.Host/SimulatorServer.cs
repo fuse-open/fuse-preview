@@ -25,6 +25,7 @@ namespace Fuse.Preview
 		readonly string _projectPath;
 		readonly IReadOnlyList<TargetBuild> _builds;
 		readonly Action<string, string> _onBuilt;
+		readonly ImmutableList<string> _defines;
 		readonly ReplaySubject<Optional<ProjectBuild>> _uxBuild = new ReplaySubject<Optional<ProjectBuild>>(1);
 		readonly Reifier _reifier;
 		readonly List<LockFile> _locks = new List<LockFile>();
@@ -49,9 +50,10 @@ namespace Fuse.Preview
 
 		/// <param name="onBuilt">Called with each target and the app built for it.</param>
 		public SimulatorServer(int port, int proxyPort, string projectPath, string unoVersion,
-			IReadOnlyList<string> targets, Action<string, string> onBuilt)
+			IReadOnlyList<string> targets, Action<string, string> onBuilt, IReadOnlyList<string> defines = null)
 		{
 			_projectPath = projectPath;
+			_defines = (defines ?? new string[0]).ToImmutableList();
 			_onBuilt = onBuilt;
 
 			var previewDir = Path.Combine(Path.GetDirectoryName(projectPath), "build", "preview");
@@ -165,7 +167,7 @@ namespace Fuse.Preview
 			using (var ended = new ManualResetEventSlim())
 			using (build.Builder
 				.Build(Observable.Return(new BuildProject(
-					_projectPath, ImmutableList<string>.Empty, false, false, build.OutputDir)))
+					_projectPath, _defines, false, false, build.OutputDir)))
 				.Subscribe(m =>
 				{
 					// Show the build output as uno writes it; issues are part of that output.

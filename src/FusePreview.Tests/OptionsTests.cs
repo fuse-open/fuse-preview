@@ -100,6 +100,23 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void Defines()
+		{
+			var o = Parse("ios-sim", "-DENABLE_IMPLICIT_GRAPHICSVIEW", "-D", "MY_FLAG", "-DMY_FLAG");
+			Assert.Equal(new[] { "ENABLE_IMPLICIT_GRAPHICSVIEW", "MY_FLAG" }, o.Defines);
+		}
+
+		[Theory]
+		[InlineData("-D")]
+		[InlineData("-D1ABC")]
+		[InlineData("-DA-B")]
+		public void InvalidDefines(string arg)
+		{
+			var message = ParseError("ios-sim", arg);
+			Assert.True(message.Contains("-D expects") || message == "-D expects a value.", message);
+		}
+
+		[Fact]
 		public void BuildOnlyDoesNotLaunch()
 		{
 			var o = Parse("android", "--build-only");

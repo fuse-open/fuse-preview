@@ -21,6 +21,8 @@ fuse X Studio.
   `m` opens the developer menu in every app.
 - A clearer developer menu (three-finger hold, or `m`) with Restart app and a
   Back button for iPhones.
+- `-D<NAME>` passes defines to the preview build, e.g.
+  `-DENABLE_IMPLICIT_GRAPHICSVIEW` to preview with OpenGL rendering like the app.
 - Published as the npm package `@fuse-open/fuse-preview`; uno and fuselibs come
   from the app's `node_modules`.
 

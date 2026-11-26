@@ -19,8 +19,10 @@ namespace Fuse.Preview
 		// for each target, and waits for Ctrl+C. onBuilt gets each target and its app. With
 		// buildOnly it returns once every target is built instead. Returns the exit code.
 		public static int StartHost(int port, string projectPath, IReadOnlyList<string> targets,
-			Action<string, string> onBuilt = null, bool buildOnly = false)
+			Action<string, string> onBuilt = null, bool buildOnly = false, IReadOnlyList<string> defines = null)
 		{
+			defines = defines ?? new string[0];
+
 			// The builds run before anything is launched, so the toolchain paths have to be
 			// in place already.
 			foreach (var target in targets)
@@ -33,7 +35,7 @@ namespace Fuse.Preview
 				EnsureLoopbackFree(port);
 				EnsureLoopbackFree(port + 1);
 				proxy = ProxyServer.Start(PreviewLog.Info, port);
-				server = new SimulatorServer(port + 1, port, projectPath, "dev", targets, onBuilt);
+				server = new SimulatorServer(port + 1, port, projectPath, "dev", targets, onBuilt, defines);
 			}
 			catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse)
 			{
@@ -47,7 +49,7 @@ namespace Fuse.Preview
 			using (proxy)
 			using (server)
 			{
-				proxy.AddProject(port + 1, "", projectPath, new string[0]);
+				proxy.AddProject(port + 1, "", projectPath, defines.ToArray());
 
 				if (buildOnly)
 					return server.AllBuilt.Result ? 0 : 1;

@@ -17,6 +17,7 @@ namespace FusePreview.Cli
 		public const int DefaultPort = ProxyServer.DefaultPort;
 
 		public readonly List<string> Targets = new List<string>();
+		public readonly List<string> Defines = new List<string>();
 		public string Project;
 		public int Port = DefaultPort;
 		public string Avd;
@@ -89,7 +90,15 @@ namespace FusePreview.Cli
 					case "--verbose":
 						options.Verbose = true;
 						break;
+					case "-D":
+						AddDefine(options, Value(args, ref i));
+						break;
 					default:
+						if (arg.StartsWith("-D"))
+						{
+							AddDefine(options, arg.Substring(2));
+							break;
+						}
 						if (arg.StartsWith("-"))
 							throw new UsageException("Unknown option '" + arg + "'.");
 						if (options.Project != null)
@@ -107,6 +116,15 @@ namespace FusePreview.Cli
 			}
 
 			return options;
+		}
+
+		// -DNAME, as with 'uno build', e.g. -DENABLE_IMPLICIT_GRAPHICSVIEW.
+		static void AddDefine(Options options, string name)
+		{
+			if (name.Length == 0 || !(char.IsLetter(name[0]) || name[0] == '_') || !name.All(c => char.IsLetterOrDigit(c) || c == '_'))
+				throw new UsageException("-D expects a define name such as -DENABLE_IMPLICIT_GRAPHICSVIEW, got '" + name + "'.");
+			if (!options.Defines.Contains(name))
+				options.Defines.Add(name);
 		}
 
 		static string Value(string[] args, ref int i)
