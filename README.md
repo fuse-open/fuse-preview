@@ -309,6 +309,11 @@ each other.
 ```
 src/FusePreview.Cli/          the fuse-preview command
 src/FusePreview.Host/         the host: proxy, build, file watching, asset sync
+                                PreviewRunner     starts the proxy and host, terminal keys
+                                SimulatorServer   accepts apps, broadcasts commands
+                                TargetBuilds      builds each target, starts installs
+                                AppSession        one connected app: hello, UX, assets
+                                AppOutput         what the terminal shows
 src/FusePreview.Host/Launch/  installing and starting the app (Android, iOS)
 src/FusePreview.Simulator/    the UX compiler: parser, UXIL, code generation
 src/FusePreview.Core/         common code from Studio (paths, optionals, ...)
