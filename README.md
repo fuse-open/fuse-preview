@@ -1,72 +1,136 @@
 # fuse-preview
 
-Preview and hot reload for Fuse apps on Android and iOS: devices, emulators and
-the iOS simulator. It is the preview from fuse X Studio, taken out of Studio so it
-runs without Xamarin.Mac and natively on Apple Silicon.
+Live preview for Fuse apps. fuse-preview builds your app, installs it on an
+Android or iOS device, emulator or simulator, and updates it as you edit: save a
+`.ux` file and the running app changes.
+
+It is the live preview from fuse X Studio, packaged as a command line tool: you
+do not need Studio installed, and it runs natively on Apple Silicon.
 
 ```
-cd my-app
+cd my-app                    # the folder with your .unoproj
 npm install --save-dev @fuse-open/uno @fuse-open/fuselibs @fuse-open/fuse-preview
-npx fuse-preview ios-sim
+npx fuse-preview ios-sim     # or: android, android-emu
 ```
 
-fuse-preview builds a preview version of the app, installs and starts it, and
-then keeps running. Saving a `.ux` file updates the running app; saving an image, font or other bundle file sends the new file over.
+See [Requirements](#requirements) for what each platform needs.
 
-Changes to `.uno` code and to the `.unoproj` packages are not hot reloaded: stop
-fuse-preview (Ctrl+C) and start it again to rebuild.
+---
 
-## Usage
+## Using fuse-preview
+
+### Requirements
+
+- Node.js and npm.
+- The .NET 6 runtime. If it is missing, fuse-preview offers to install it the
+  first time it runs.
+- For Android: the Android SDK and a JDK (the one bundled with Android Studio
+  works).
+- For iOS: Xcode.
+
+### Install
+
+Install fuse-preview in your app together with uno and fuselibs, as in the
+example above, and run it with `npx fuse-preview`. You can also install it
+globally (`npm install -g @fuse-open/fuse-preview`) and run `fuse-preview`;
+uno and fuselibs then still come from the app's `node_modules`.
+
+No other setup is needed: uno finds uno and fuselibs in the app's
+`node_modules`. (`.unoconfig` is uno's optional settings file; you only need one
+to point at tools fuse-preview cannot find, see below.)
+
+### Run
 
 ```
 fuse-preview <target> [project] [options]
 ```
 
-| Target        | Runs the preview on                                                     |
-|---------------|-------------------------------------------------------------------------|
-| `android`     | the connected Android device, or the only emulator running              |
-| `android-emu` | an Android emulator, starting the first AVD if none is running          |
-| `ios`         | an iOS device over USB (needs `--device <udid>`)                         |
-| `ios-sim`     | the booted iOS simulator, or boots the first iPhone simulator            |
+| Target        | Previews on                                                         |
+|---------------|---------------------------------------------------------------------|
+| `android`     | the connected Android device, or the only running emulator          |
+| `android-emu` | an Android emulator; starts the first AVD if none is running        |
+| `ios`         | an iOS device connected by USB (needs `--device <udid>`, see [iOS devices](#ios-devices)) |
+| `ios-sim`     | the booted iOS simulator; boots the first iPhone simulator if none is |
 
-`project` is a `.unoproj` or the directory that holds one. Without it,
-fuse-preview uses the `.unoproj` in the current directory or the closest parent
-directory, so it can be started from anywhere inside the project.
+`project` is a `.unoproj` file or the folder that contains one. If you leave it
+out, fuse-preview looks for a `.unoproj` in the current folder, then in each
+parent folder, so you can run it from anywhere inside the app.
 
-| Option                   | Meaning                                                           |
-|--------------------------|-------------------------------------------------------------------|
-| `--device <serial\|name>` | install on this device or simulator (adb serial, UDID or name)    |
-| `--avd <name>`           | the emulator `android-emu` starts                                 |
-| `--port <n>`             | the port the app connects to; the host uses the next one (default 12124) |
-| `--no-launch`            | build and host, but do not install the app                        |
-| `-v`, `--verbose`        | show tool commands, protocol messages and stack traces            |
+| Option                    | Effect                                                         |
+|---------------------------|----------------------------------------------------------------|
+| `--device <serial\|name>` | use this device or simulator (adb serial, UDID or name)        |
+| `--avd <name>`            | the emulator `android-emu` starts                              |
+| `--port <n>`              | use ports n and n+1, which must both be free (default 12124 and 12125) |
+| `--no-launch`             | build and serve the preview, but do not install the app        |
+| `-v`, `--verbose`         | show tool commands, messages between host and app, and stack traces |
+| `-h`, `--help`            | show help                                                      |
 
-## Install with npm
+Stop fuse-preview with Ctrl+C.
 
-fuse-preview is an npm package, like uno and fuselibs. In the app's directory:
+### iOS devices
+
+List connected devices and their UDIDs with `xcrun devicectl list devices`.
+Installing on a device needs code signing: fuse-preview uses the development
+team set as `iOS.DevelopmentTeam` in the `.unoproj` or `ios.developmentTeam` in
+`.unoconfig`, or else the first one it finds among your signing certificates.
+
+### What updates live
+
+| You change                                       | What happens                          |
+|--------------------------------------------------|---------------------------------------|
+| `.ux` files, or the `.unoproj`                   | the app updates in place              |
+| JavaScript, images, fonts and other bundle files | the new file is sent to the app       |
+| `.uno` code, or the `Packages` list in `.unoproj` | stop and restart fuse-preview to rebuild the app |
+
+### Finding Android and iOS tools
+
+fuse-preview looks for each tool in this order:
+
+- **Android SDK:** `android.sdk.directory` in `.unoconfig`, `$ANDROID_SDK`,
+  `$ANDROID_HOME`, then `~/Library/Android/sdk`.
+- **JDK:** `java.jdk.directory` in `.unoconfig`, `$JAVA_HOME`, then Android
+  Studio's bundled JDK.
+- **Xcode:** `$DEVELOPER_DIR`, then `xcode-select -p` if it points at an Xcode,
+  then `/Applications/Xcode*.app`. It does not matter if `xcode-select` points
+  at the Command Line Tools.
+
+You only need to set these when they are not found. Put them in the app's
+`.unoconfig` or in `~/.unoconfig`:
 
 ```
-npm install --save-dev @fuse-open/uno @fuse-open/fuselibs @fuse-open/fuse-preview
-npx fuse-preview android
+android.sdk.directory: /path/to/android/sdk
+java.jdk.directory: "/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ```
 
-Or install it globally (`npm install -g @fuse-open/fuse-preview`) and run
-`fuse-preview` anywhere; uno and fuselibs still come from the app's
-`node_modules`. It needs the .NET 6 runtime, and offers to install it on first
-run if it is missing.
+### Troubleshooting
 
-uno finds `@fuse-open/uno` and `@fuse-open/fuselibs` by itself in the app's
-`node_modules`, so the app needs no `.unoconfig`. They are optional peer
-dependencies: an app that points its `.unoconfig` at checkouts instead (see
-below) does not get npm copies that would clash with them.
+**The app starts but stays blank, or shows an error.** Run again with `-v` to
+see every message between fuse-preview and the app, and the full stack trace of
+UX errors. Errors and log output from the app are always printed, starting with
+`App:`.
 
-The package carries its own build of the uno compiler (the one fuse-preview was
-built against), and uses `@fuse-open/uno` only for the standard library, so
-keep the two at the same uno version.
+**"Address already in use" when fuse-preview starts.** Another fuse-preview, or
+another program, is using the port or the one after it. Stop it, or use
+`--port` with a different number.
 
-## Setup from source
+**Android: the app cannot connect.** fuse-preview runs `adb reverse` so that the
+app reaches your computer over USB. That only happens when fuse-preview installs
+the app, so if you started the app yourself, run fuse-preview again.
 
-fuse-preview can also build against source checkouts of uno and fuselibs, next to it:
+**iOS simulator: "has x86_64 code, but this Mac's simulators run arm64".** One
+of the prebuilt libraries the app links (such as HarfBuzz or ICU) has no Apple
+Silicon simulator build. With fuselibs from npm, use a fuselibs release that
+includes them, or preview on a device with `ios`. With a fuselibs checkout, run
+`scripts/build-ios-simulator.sh` in `fuselibs/` once.
+
+---
+
+## Working on fuse-preview
+
+### Building from source
+
+fuse-preview builds against source checkouts of uno and fuselibs, placed next
+to it:
 
 ```
 Fuse/
@@ -75,159 +139,156 @@ Fuse/
   fuse-preview/
 ```
 
-1. **Tools.** .NET 6 SDK. Xcode for iOS. The Android SDK and a JDK for Android
-   (Android Studio's bundled JDK works).
-2. **uno.** Build it (`make` in `uno/`, see its README). fuse-preview compiles
-   against `uno/bin`.
-3. **fuselibs.** Build the libraries once (`npm install && npm run build` in
-   `fuselibs/`). After that, fuse-preview rebuilds the ones that change.
-4. **Uno runtime assemblies.** `external/uno/` (git-ignored) holds the Uno CIL
-   assemblies (`UnoCore.dll`, `Uno.Collections.dll`, ...). Copy them from the
-   `MonoBundle` folder of any app built with `uno build -t=dotnet`.
-5. **fuse-preview.**
+1. **Tools.** The .NET 6 SDK, plus Xcode and the Android SDK as above.
+2. **uno.** Build it: run `make` in `uno/` (see uno's README).
+3. **fuselibs.** Build the libraries once: `npm install && npm run build` in
+   `fuselibs/`. After that, fuse-preview rebuilds only the libraries that
+   change.
+4. **Uno runtime assemblies.** Run `scripts/update-uno-runtime.sh`. It fills
+   `external/uno/` with the Uno standard libraries compiled for .NET
+   (`UnoCore.dll`, `Uno.Collections.dll`, ...), which fuse-preview compiles
+   against. uno's own build does not produce them. Run the script again after
+   you update uno; `external/uno/SOURCE.txt` records which uno they came from.
+5. **fuse-preview.** Build it:
    ```
    dotnet build src/FusePreview.Cli
    ```
-   The executable is `src/FusePreview.Cli/bin/Debug/net6.0/fuse-preview`; put
-   that directory on your `PATH`. If uno is not at `../uno`, pass its location:
-   `dotnet build src/FusePreview.Cli -p:UnoRoot=/path/to/uno`.
-6. **iOS simulator on Apple Silicon.** fuselibs links prebuilt HarfBuzz and ICU,
-   which ship without an arm64 simulator build. Build them once with
+   The program is `src/FusePreview.Cli/bin/Debug/net6.0/fuse-preview`; add that
+   folder to your `PATH`. If uno is not at `../uno`, give its location with
+   `-p:UnoRoot=/path/to/uno`.
+6. **iOS simulator on Apple Silicon.** fuselibs links prebuilt HarfBuzz and ICU
+   libraries that have no Apple Silicon simulator build. Build them once with
    `fuselibs/scripts/build-ios-simulator.sh`.
 
-### The app's `.unoconfig`
+**After updating uno:** rebuild uno, run `scripts/update-uno-runtime.sh`, then
+rebuild fuse-preview. fuse-preview keeps its own copy of uno's compiler, so
+skipping the last step makes every library rebuild on each run.
 
-Each app needs a `.unoconfig` next to its `.unoproj` that points at the
-checkouts. `testapp/unoconfig.example` is a template:
+Try your changes with the small app in `testapp/`: `fuse-preview ios-sim testapp`
+(or `android`).
+
+### Configuration (`.unoconfig`)
+
+fuse-preview's own `.unoconfig` points at `../uno` and `../fuselibs`. uno reads
+it whenever fuse-preview runs from this checkout, so with the folder layout above,
+apps need no `.unoconfig` of their own.
+
+If your checkouts are somewhere else, give the app a `.unoconfig` next to its
+`.unoproj` (`testapp/unoconfig.example` is a template):
 
 ```
-Packages.SourcePaths += /path/to/fuselibs/Source
-Packages.SourcePaths += /path/to/fuse-preview/packages
-Packages.SourcePaths += /path/to/uno/lib
+searchPaths.sources += /path/to/uno/lib
+searchPaths.sources += /path/to/fuselibs/Source
+searchPaths.sources += /path/to/fuse-preview/packages
 uno.command: /path/to/uno/bin/uno
-
-// Only needed when they are not found by themselves (see below).
-android.sdk.directory: /path/to/android/sdk
-java.jdk.directory: "/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ```
 
-fuse-preview finds the toolchains in this order:
-
-- **Android SDK:** `android.sdk.directory`, `$ANDROID_SDK`, `$ANDROID_HOME`, `~/Library/Android/sdk`.
-- **JDK:** `java.jdk.directory`, `$JAVA_HOME`, Android Studio's bundled JDK.
-- **Xcode:** `$DEVELOPER_DIR`, `xcode-select -p` if it points at an Xcode,
-  then `/Applications/Xcode*.app`. Pointing `xcode-select` at the Command Line
-  Tools is fine; fuse-preview does not use them.
-
-## Troubleshooting
-
-**Every library rebuilds on each run** ("Found 90 projects, 90 are out of
-date"). fuse-preview copies uno's assemblies into its own `bin` when it is
-built, so after changing or updating uno, rebuild fuse-preview too.
-
-**`Killed: 9` when starting fuse-preview.** macOS caches code signatures per
-file, and rebuilding can rewrite the executable in place. The build now replaces
-the file instead; if it still happens, rebuild, or run
-`cp fuse-preview fuse-preview.tmp && mv fuse-preview.tmp fuse-preview` in the
-output directory.
-
-**"has x86_64 code, but this Mac's simulators run arm64".** A prebuilt library
-has no arm64 simulator build; see setup step 6.
-
-**The port is in use.** Another fuse-preview is running. Stop it, or pass a
-different `--port`.
-
-**The app starts but stays blank, or shows an error.** Run with `-v`: it prints
-every message between the host and the app and the full stack trace of UX
-compile errors. Exceptions and log output from the app are always printed,
-prefixed with `App:`.
-
-**Android: the app cannot connect.** fuse-preview runs `adb reverse` for the
-port and the one above it, so the device reaches this machine over USB. If the
-app was started by hand, start it through fuse-preview again.
-
-## How it works
+### How it works
 
 ```
-fuse-preview ──► proxy (port)       ◄── preview app asks where the host is
-             └─► host  (port + 1)   ◄── preview app connects, gets bytecode
+fuse-preview ──► proxy (port)       ◄── the app asks where the host is
+             └─► host  (port + 1)   ◄── the app connects and receives bytecode
 ```
 
-1. The host builds a preview version of the app with uno, in-process. It adds
-   `Fuse.Preview.Core` (the preview client) and replaces the app class, so the
-   app starts as an empty shell that connects back to the host.
-2. The launcher installs and starts it (`adb`, `simctl` or `devicectl`).
-3. The host compiles the project's UX into bytecode and sends it. The app
+1. **Build.** The host builds a preview version of the app with uno. It adds
+   the preview client (`Fuse.Preview.Core`) and replaces the app's main class, so
+   the app starts empty and connects back to the host.
+2. **Install.** fuse-preview installs and starts the app (`adb`, `simctl` or
+   `devicectl`).
+3. **Run.** The host compiles the app's UX into bytecode and sends it. The app
    runs the bytecode in a small virtual machine instead of compiled code, which
-   is what makes reloading fast.
-4. On a change, the host compiles again and sends the new bytecode, or sends
-   the changed bundle files.
+   is why updates are fast.
+4. **Update.** When a file changes, the host sends new bytecode, or the changed
+   bundle file.
 
-### Layout
+### Project layout
 
 ```
 src/FusePreview.Cli/          the fuse-preview command
-src/FusePreview.Host/         host: proxy, build, file watching, asset sync
+src/FusePreview.Host/         the host: proxy, build, file watching, asset sync
 src/FusePreview.Host/Launch/  installing and starting the app (Android, iOS)
-src/FusePreview.Simulator/    UX compiler: parser, UXIL, code generation, bytecode
-src/FusePreview.Protocol/     message types shared with the build
-src/FusePreview.Core/         common code ported from Studio (paths, optionals, ...)
-packages/Fuse.Preview.Core/   the preview client in the app (Uno)
-packages/Outracks.Simulator/  the bytecode, messages and virtual machine (Uno)
-testapp/                      a minimal app for trying changes
+src/FusePreview.Simulator/    the UX compiler: parser, UXIL, code generation
+src/FusePreview.Protocol/     build messages
+src/FusePreview.Core/         common code from Studio (paths, optionals, ...)
+packages/Fuse.Preview.Core/   the preview client inside the app (Uno)
+packages/Outracks.Simulator/  bytecode, messages and the virtual machine (Uno)
 bin/fuse-preview.js           the npm launcher
-scripts/                      npm packaging (pack.sh, the packed .unoconfig)
+scripts/                      runtime and npm packaging scripts
+testapp/                      a small app for trying changes
 ```
 
 ### Code shared between host and app
 
-The bytecode and the messages are written by the host and read by the app, so
-both compile the same files: the host project includes `Bytecode/`,
-`Messages/`, `ObjectIdentifier.cs`, most of `Runtime/` and most of `Common/` from
-`packages/Outracks.Simulator`. There is one copy; edit it there.
+The host writes bytecode and messages, and the app reads them, so both compile
+the same source files from `packages/Outracks.Simulator`: `Bytecode/`,
+`Messages/`, `ObjectIdentifier.cs`, and most of `Runtime/` and `Common/`. There
+is one copy of each; edit it there.
 
-Three files are the exception and exist twice, a device version in
-`packages/Outracks.Simulator/Common` and a host version in `src/FusePreview.Core`:
-`BinaryMessage.cs` and `Tasks.cs` (the device versions use Uno streams and
-threading) and `Optionals/Optional.cs` (C# needs a non-generic
-`GetEnumerator`, Uno has no type for it, and Uno does not allow `partial` on a
-struct). Change both versions together; `BinaryMessage` is the wire framing.
+These files must compile as both C# and Uno:
 
-These files must be valid C# and valid Uno:
-
-- No `#if`: Uno ignores it and compiles both branches.
-- No Uno-only syntax such as `debug_log` or `extern(...)`. Call
+- **No `#if`.** Uno ignores it and compiles both branches.
+- **No Uno-only syntax**, such as `debug_log` or `extern(...)`. Use
   `Uno.Diagnostics.Log.Debug(...)` instead of `debug_log`.
-- Import Uno namespaces (`Uno.Collections`, `Uno.IO`, ...) as usual. The host
-  project adds `System`, `System.Collections.Generic`, `System.IO` and
-  `System.Text` as global usings, so unqualified names (`List`, `Stream`,
-  `StringBuilder`) resolve on both sides. Do not qualify them with `Uno.`.
+- **Do not qualify common types with `Uno.`.** Import Uno namespaces
+  (`Uno.Collections`, `Uno.IO`, ...) as usual and write `List`, `Stream` or
+  `StringBuilder`. On the host, global usings for `System`,
+  `System.Collections.Generic`, `System.IO` and `System.Text` make the same names
+  resolve to .NET types.
 
 Building fuse-preview checks the C# side; previewing any app checks the Uno side.
 
-## Packaging
+Three files cannot be shared, so each has a device copy in
+`packages/Outracks.Simulator/Common` and a host copy in `src/FusePreview.Core`.
+Change both copies together:
 
-`npm pack` (and `npm publish`) runs `scripts/pack.sh` first, which builds what
-the package ships:
+| File                     | Why it has two copies                                         |
+|--------------------------|---------------------------------------------------------------|
+| `BinaryMessage.cs`       | the device version uses Uno streams. This is the wire format. |
+| `Tasks.cs`               | the device version uses Uno threading                         |
+| `Optionals/Optional.cs`  | C# needs a method Uno has no type for, and Uno cannot split a struct with `partial` |
 
-- `bin/`: fuse-preview in Release, started by `bin/fuse-preview.js` through
-  `dotnet-run`, and `bin/.unoconfig` (from `scripts/unoconfig`), which points uno at
-  `packages/`.
-- `packages/build/`: Release builds of the preview packages, which carry their
-  sources, so the package does not need the `packages/` sources.
+### Debugging
 
-It uses the `uno` on `PATH`, or `../uno/bin/uno` (set `UNO` to choose another),
-and needs uno and fuselibs built, as for running from source. The files that
-are packed are listed under `files` in `package.json`; `.npmignore` replaces
-`.gitignore` for npm, so the local `.unoconfig` is never packed.
-
-## Debugging
-
-- `-v` turns on debug output. Without the CLI, `FUSE_PREVIEW_DEBUG=1` does the
-  same, and `FUSE_PREVIEW_TRACE=1` adds only the stack traces.
-- `--no-launch` builds and hosts without installing, so you can start the
-  installed app by hand or attach a debugger first. On Android, also run
-  `adb reverse tcp:12124 tcp:12124` and `adb reverse tcp:12125 tcp:12125`
-  (or your `--port` and the one above it); fuse-preview only does that when it
-  launches the app.
+- `-v` turns on debug output. If you run the host directly (for example from an
+  IDE, without `fuse-preview`), set `FUSE_PREVIEW_DEBUG=1` for the same output,
+  or `FUSE_PREVIEW_TRACE=1` for stack traces only.
+- `--no-launch` builds and serves the preview without installing the app, so you
+  can start the app yourself or attach a debugger first. On Android, then also run
+  `adb reverse tcp:12124 tcp:12124` and `adb reverse tcp:12125 tcp:12125` (your
+  `--port` and the port after it).
 - The generated preview project is in `<app>/build/preview/previewhost`.
+
+### Troubleshooting
+
+**Every library rebuilds on each run** ("Found 90 projects, 90 are out of
+date"). fuse-preview is using an older copy of uno's compiler. Rebuild
+fuse-preview after changing or updating uno.
+
+**`Killed: 9` when starting fuse-preview.** macOS cached the old code signature
+for the file. In the output folder, run
+`cp fuse-preview fuse-preview.tmp && mv fuse-preview.tmp fuse-preview`.
+
+### Packaging for npm
+
+`npm pack` and `npm publish` first run `scripts/pack.sh`, which builds what the
+package contains:
+
+- `bin/`: fuse-preview built in Release, the launcher `bin/fuse-preview.js`
+  (which starts it through `dotnet-run`), and `bin/.unoconfig` (copied from
+  `scripts/unoconfig`), which tells uno where the preview packages are.
+- `packages/build/`: Release builds of the preview packages. They include their
+  sources, so the package does not need `packages/` itself.
+
+The script uses `uno` from your `PATH`, or `../uno/bin/uno`; set `UNO` to use
+another. uno and fuselibs must be built, as for building from source. Only the
+files listed under `files` in `package.json` are packed, so the checkout's own
+`.unoconfig` stays out.
+
+About the published package:
+
+- **It brings its own uno compiler**, the one fuse-preview was built against.
+  It uses the app's `@fuse-open/uno` only for the standard library, so keep the
+  two at the same uno version.
+- **uno and fuselibs are optional peer dependencies.** npm does not install them
+  automatically, so an app that uses checkouts through `.unoconfig` does not get
+  npm copies that would conflict with them.
