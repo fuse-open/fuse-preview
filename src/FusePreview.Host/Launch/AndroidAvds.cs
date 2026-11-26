@@ -74,7 +74,7 @@ namespace Fuse.Preview.Launch
 			return Math.Min(width, height) * 160.0 / density;
 		}
 
-		// Makes a tablet AVD like a Pixel Tablet, with the system image of an AVD that exists.
+		// Makes a tablet AVD with the system image of an AVD that exists.
 		// Returns its name, or null with the reason logged.
 		public static string CreateTablet(string home, string sdk)
 		{
@@ -115,8 +115,10 @@ namespace Fuse.Preview.Launch
 			return TabletName;
 		}
 
-		// The source AVD's settings, with a Pixel Tablet's screen (2560x1600 at 320 dpi, so
-		// 800dp on its short side) instead of its own, and without what belongs to that device.
+		// The source AVD's settings, with a 10" tablet screen instead of its own, and without
+		// what belongs to that device. 1920x1200 at 240 dpi is 800dp on its short side, like a
+		// Pixel Tablet, with no more pixels than a phone: recent system images render in
+		// software, and a Pixel Tablet's 2560x1600 makes the emulator too slow to use.
 		public static Dictionary<string, string> TabletConfig(IReadOnlyDictionary<string, string> source)
 		{
 			var dropped = new[] { "AvdId", "avd.ini.displayname", "hw.device.", "hw.lcd.", "hw.initialOrientation",
@@ -130,9 +132,9 @@ namespace Fuse.Preview.Launch
 			config["avd.ini.displayname"] = "Fuse Preview Tablet";
 			config["hw.device.manufacturer"] = "Google";
 			config["hw.device.name"] = "pixel_tablet";
-			config["hw.lcd.width"] = "2560";
-			config["hw.lcd.height"] = "1600";
-			config["hw.lcd.density"] = "320";
+			config["hw.lcd.width"] = "1920";
+			config["hw.lcd.height"] = "1200";
+			config["hw.lcd.density"] = "240";
 			config["hw.initialOrientation"] = "landscape";
 			config["showDeviceFrame"] = "no";
 			config["hw.sdCard"] = "no";

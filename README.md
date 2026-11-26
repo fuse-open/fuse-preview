@@ -84,8 +84,8 @@ Stop fuse-preview with Ctrl+C.
 
 **Tablets.** With `--tablet`, `ios-sim` uses a booted iPad simulator, or boots
 the first one, and `android-emu` uses a running tablet emulator, or starts one.
-If no tablet AVD exists, fuse-preview creates *Fuse Preview Tablet* (a Pixel
-Tablet screen) from the system image of an AVD you have; it takes a few GB once
+If no tablet AVD exists, fuse-preview creates *Fuse Preview Tablet* (a 10"
+tablet screen, 1920x1200) from the system image of an AVD you have; it takes a few GB once
 used. `--device` and `--avd` still pick a specific one, e.g.
 `--device "iPad mini"`.
 
