@@ -4,7 +4,7 @@ Packages.SourcePaths += /path/to/fuselibs/Source
 Packages.SourcePaths += /path/to/fuse-preview/packages
 Packages.SourcePaths += /path/to/uno/lib
 uno.command: /path/to/uno/bin/uno
-fuse.simulator: /path/to/fuse-preview/src/FusePreview.Simulator/bin/Debug/net6.0/FusePreview.Simulator.dll
 
+// Only needed when they are not found by themselves (see the README).
 android.sdk.directory: /path/to/android/sdk
 java.jdk.directory: "/Applications/Android Studio.app/Contents/jbr/Contents/Home"
