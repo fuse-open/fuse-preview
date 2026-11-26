@@ -1,0 +1,175 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Fuse.Preview;
+
+namespace FusePreview.Cli
+{
+	class UsageException : Exception
+	{
+		public UsageException(string message) : base(message) { }
+	}
+
+	// The parsed command line. Parse throws UsageException with a message for the user.
+	class Options
+	{
+		public const int DefaultPort = ProxyServer.DefaultPort;
+
+		public readonly List<string> Targets = new List<string>();
+		public string Project;
+		public int Port = DefaultPort;
+		public string Avd;
+		public bool Launch = true;
+		public bool BuildOnly;
+		public bool Verbose;
+
+		// --device values by target.
+		readonly Dictionary<string, string> _devices = new Dictionary<string, string>();
+
+		public string DeviceFor(string target)
+		{
+			return _devices.TryGetValue(target, out var device) ? device : null;
+		}
+
+		public static Options Parse(string[] args)
+		{
+			var options = new Options();
+
+			// Targets come first; the first argument that is not one is the project or an option.
+			var i = 0;
+			for (; i < args.Length && PreviewRunner.Targets.Contains(args[i]); ++i)
+			{
+				// 'fuse-preview ios-sim ios' used to mean the project in ./ios.
+				if (i > 0 && Directory.Exists(args[i]))
+					throw new UsageException("'" + args[i] + "' is both a target and a folder here; to preview the folder, write ./" + args[i] + ".");
+				if (!options.Targets.Contains(args[i]))
+					options.Targets.Add(args[i]);
+			}
+
+			if (options.Targets.Count == 0)
+				throw new UsageException("Unknown preview target '" + (args.Length > 0 ? args[0] : "") + "', expected one of: " + string.Join(", ", PreviewRunner.Targets) + ".");
+
+			string plainDevice = null;
+
+			for (; i < args.Length; ++i)
+			{
+				var arg = args[i];
+				switch (arg)
+				{
+					case "--port":
+						var port = Value(args, ref i);
+						if (!int.TryParse(port, out options.Port) || options.Port < 1 || options.Port > 65534)
+							throw new UsageException("--port expects a number from 1 to 65534, got '" + port + "'.");
+						break;
+					case "--device":
+						var device = Value(args, ref i);
+						var eq = device.IndexOf('=');
+						var forTarget = eq > 0 ? device.Substring(0, eq) : null;
+						if (forTarget != null && PreviewRunner.Targets.Contains(forTarget))
+						{
+							if (!options.Targets.Contains(forTarget))
+								throw new UsageException("--device " + device + " names " + forTarget + ", which is not being previewed.");
+							options._devices[forTarget] = device.Substring(eq + 1);
+						}
+						else
+							plainDevice = device;
+						break;
+					case "--avd":
+						options.Avd = Value(args, ref i);
+						break;
+					case "--no-launch":
+						options.Launch = false;
+						break;
+					case "--build-only":
+						options.BuildOnly = true;
+						options.Launch = false;
+						break;
+					case "-v":
+					case "--verbose":
+						options.Verbose = true;
+						break;
+					default:
+						if (arg.StartsWith("-"))
+							throw new UsageException("Unknown option '" + arg + "'.");
+						if (options.Project != null)
+							throw new UsageException("Only one project can be previewed, got '" + options.Project + "' and '" + arg + "'.");
+						options.Project = arg;
+						break;
+				}
+			}
+
+			if (plainDevice != null)
+			{
+				if (options.Targets.Count > 1)
+					throw new UsageException("With several targets, say which one a device is for: --device <target>=" + plainDevice + ".");
+				options._devices[options.Targets[0]] = plainDevice;
+			}
+
+			return options;
+		}
+
+		static string Value(string[] args, ref int i)
+		{
+			// No option value starts with '-', so a flag here means the value was left out.
+			if (i + 1 >= args.Length || args[i + 1].StartsWith("-"))
+				throw new UsageException(args[i] + " expects a value.");
+			return args[++i];
+		}
+	}
+
+	static class ProjectLocator
+	{
+		// A path names a .unoproj or the directory holding one. Without one, the project is
+		// the one in the current directory, or the closest parent that has one, so the
+		// preview can be started from anywhere inside the project. Returns an absolute path,
+		// which the host needs to make file paths relative to the project.
+		public static string Find(string path, string currentDirectory, out string error)
+		{
+			error = null;
+
+			if (path != null)
+			{
+				path = Path.GetFullPath(path, currentDirectory);
+
+				if (File.Exists(path))
+					return path;
+
+				if (!Directory.Exists(path))
+				{
+					error = "'" + path + "' does not exist.";
+					return null;
+				}
+
+				return SingleProjectIn(path, null, out error);
+			}
+
+			for (var dir = new DirectoryInfo(currentDirectory); dir != null; dir = dir.Parent)
+			{
+				if (dir.GetFiles("*.unoproj").Length > 0)
+					return SingleProjectIn(dir.FullName, currentDirectory, out error);
+			}
+
+			error = "No .unoproj found in '" + currentDirectory + "' or its parents.";
+			return null;
+		}
+
+		static string SingleProjectIn(string dir, string searchedFrom, out string error)
+		{
+			error = null;
+			var projects = Directory.GetFiles(dir, "*.unoproj");
+			if (projects.Length == 1)
+				return projects[0];
+
+			error = projects.Length == 0
+				? "No .unoproj found in '" + dir + "'."
+				: "More than one .unoproj in '" + dir + "', pass the one to preview:"
+					+ string.Concat(projects.Select(p => Environment.NewLine + "  " + Path.GetFileName(p)));
+
+			if (searchedFrom != null)
+				error += Environment.NewLine + "(found while looking for a project from '" + searchedFrom + "')";
+
+			return null;
+		}
+	}
+}

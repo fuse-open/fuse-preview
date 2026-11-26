@@ -30,6 +30,10 @@ namespace Fuse.Preview
 		readonly List<LockFile> _locks = new List<LockFile>();
 
 		volatile bool _hasUxBuild;
+		readonly System.Threading.Tasks.TaskCompletionSource<bool> _allBuilt = new System.Threading.Tasks.TaskCompletionSource<bool>();
+
+		// Completes when every target has been built or given up on: true if all succeeded.
+		public System.Threading.Tasks.Task<bool> AllBuilt => _allBuilt.Task;
 		volatile IReadOnlyDictionary<string, string> _bundleBaseline = new Dictionary<string, string>();
 		bool _running = true;
 
@@ -75,16 +79,42 @@ namespace Fuse.Preview
 		// soon as possible; each app is installed while the next one builds.
 		void BuildAll()
 		{
+			var allSucceeded = true;
+			try
+			{
+				allSucceeded = BuildEach();
+			}
+			catch (Exception e)
+			{
+				PreviewLog.Error("Building failed: " + e.Message);
+				allSucceeded = false;
+			}
+			finally
+			{
+				// Without any build, apps that connect are told to rebuild instead of getting nothing.
+				if (!_hasUxBuild)
+					_uxBuild.OnNext(Optional.None());
+
+				_allBuilt.TrySetResult(allSucceeded);
+			}
+		}
+
+		bool BuildEach()
+		{
 			_bundleBaseline = PreviewAssets.SnapshotBundle(_projectPath, PreviewLog.Info);
 			var several = _builds.Count > 1;
+			var allSucceeded = true;
 
 			foreach (var build in _builds)
 			{
 				if (!_running)
-					return;
+					return false;
 
 				if (!TryLock(build))
+				{
+					allSucceeded = false;
 					continue;
+				}
 
 				if (several)
 					PreviewLog.Info("Building " + build.Name);
@@ -95,6 +125,7 @@ namespace Fuse.Preview
 					PreviewLog.Error(several
 						? build.Name + " build failed, not launching it."
 						: "Build failed, not launching the preview app.");
+					allSucceeded = false;
 					continue;
 				}
 
@@ -113,6 +144,7 @@ namespace Fuse.Preview
 				if (artifact == null)
 				{
 					PreviewLog.Error("The " + build.Name + " build left no app to install in " + build.OutputDir + ".");
+					allSucceeded = false;
 					continue;
 				}
 
@@ -124,9 +156,7 @@ namespace Fuse.Preview
 					}
 			}
 
-			// Without any build, apps that connect are told to rebuild instead of getting nothing.
-			if (!_hasUxBuild)
-				_uxBuild.OnNext(Optional.None());
+			return allSucceeded;
 		}
 
 		Optional<ProjectBuild> Build(TargetBuild build)

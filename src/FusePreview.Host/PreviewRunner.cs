@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using System.Threading;
 
 namespace Fuse.Preview
@@ -13,18 +15,42 @@ namespace Fuse.Preview
 		public static readonly string[] Targets = { "android", "android-emu", "ios", "ios-sim" };
 
 		// Starts the proxy the preview apps connect to, registers this project with it, builds
-		// for each target, and waits for Ctrl+C. onBuilt gets each target and its app.
-		public static void StartHost(int port, string projectPath, IReadOnlyList<string> targets, Action<string, string> onBuilt = null)
+		// for each target, and waits for Ctrl+C. onBuilt gets each target and its app. With
+		// buildOnly it returns once every target is built instead. Returns the exit code.
+		public static int StartHost(int port, string projectPath, IReadOnlyList<string> targets,
+			Action<string, string> onBuilt = null, bool buildOnly = false)
 		{
 			// The builds run before anything is launched, so the toolchain paths have to be
 			// in place already.
 			foreach (var target in targets)
 				EnsureEnvironment(target);
 
-			using (var proxy = ProxyServer.Start(PreviewLog.Info, port))
-			using (var server = new SimulatorServer(port + 1, port, projectPath, "dev", targets, onBuilt))
+			ProxyServer proxy = null;
+			SimulatorServer server = null;
+			try
+			{
+				EnsureLoopbackFree(port);
+				EnsureLoopbackFree(port + 1);
+				proxy = ProxyServer.Start(PreviewLog.Info, port);
+				server = new SimulatorServer(port + 1, port, projectPath, "dev", targets, onBuilt);
+			}
+			catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse)
+			{
+				PreviewLog.Error("Port " + port + " or " + (port + 1) + " is already in use, probably by another fuse-preview.");
+				PreviewLog.Error("Stop it, or pass --port with a different number.");
+				server?.Dispose();
+				proxy?.Dispose();
+				return 1;
+			}
+
+			using (proxy)
+			using (server)
 			{
 				proxy.AddProject(port + 1, "", projectPath, new string[0]);
+
+				if (buildOnly)
+					return server.AllBuilt.Result ? 0 : 1;
+
 				PreviewLog.Info("Proxy listening on port " + port + ", host on " + (port + 1) + " (Ctrl+C to stop)");
 
 				using (var stop = new ManualResetEventSlim())
@@ -33,6 +59,18 @@ namespace Fuse.Preview
 					stop.Wait();
 				}
 			}
+
+			return 0;
+		}
+
+		// The servers listen on every address, which macOS allows even when another program
+		// listens on 127.0.0.1 alone. The apps connect through loopback and would reach that
+		// program instead, so make sure loopback is free too.
+		static void EnsureLoopbackFree(int port)
+		{
+			var listener = new TcpListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true };
+			listener.Start();
+			listener.Stop();
 		}
 
 		static void EnsureEnvironment(string target)

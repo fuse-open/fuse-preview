@@ -16,6 +16,13 @@
     <DeviceSimulator>$(MSBuildThisFileDirectory)../packages/Outracks.Simulator</DeviceSimulator>
   </PropertyGroup>
 
+  <!-- The version is package.json's, so npm and the version fuse-preview reports agree. -->
+  <PropertyGroup>
+    <!-- Newer SDKs append the git commit to the reported version; keep it equal to npm's. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../package.json')), '(?&lt;="version":\s*").*?(?=")'))</Version>
+  </PropertyGroup>
+
   <!--
     The files shared with the device import Uno namespaces (Uno.Collections, Uno.Text, Uno.IO)
     in place of these; unqualified names such as List, Stream and StringBuilder resolve to .NET.
