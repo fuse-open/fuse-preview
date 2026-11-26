@@ -62,6 +62,25 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void UxCompileFailedKeepsEveryIssue()
+		{
+			var issues = new[] { "MainView.ux:3: error: 'Text' does not have a property called 'Colr'.", "error: second" };
+			var parsed = RoundTrip(new UxCompileFailed(issues).WriteDataTo, UxCompileFailed.ReadDataFrom);
+			Assert.Equal(issues, parsed.Issues);
+		}
+
+		[Fact]
+		public void UnhandledExceptionKeepsTheExceptionType()
+		{
+			var parsed = RoundTrip(
+				new UnhandledException("id", "iPhone", "Can't find variable: x", null, "Fuse.Scripting.ScriptException").WriteDataTo,
+				UnhandledException.ReadDataFrom);
+			Assert.Equal("Fuse.Scripting.ScriptException", parsed.ExceptionType);
+			Assert.Equal("Can't find variable: x", parsed.Message);
+			Assert.Equal("", parsed.StackTrace);
+		}
+
+		[Fact]
 		public void PreviewCommands()
 		{
 			using (var stream = new MemoryStream())

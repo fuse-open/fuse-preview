@@ -253,6 +253,11 @@ namespace Fuse.Preview
 						}
 						PreviewLog.Debug("host message: " + Describe(m));
 					}
+					catch (IOException e)
+					{
+						// The app went away; its connection closing says so.
+						PreviewLog.Debug("Failed to send " + m.Type + " to the app: " + e.Message);
+					}
 					catch (Exception e)
 					{
 						PreviewLog.Error("Failed to send " + m.Type + " to the app: " + e.Message);
@@ -264,9 +269,15 @@ namespace Fuse.Preview
 					_clients.Add(send);
 
 				var requests = new Subject<GenerateBytecode>();
+				var issues = new List<BuildIssueDetected>();
 				var subscription = _reifier.Reify(requests).Subscribe(
 					m =>
 					{
+						if (m is Started)
+							issues.Clear();
+						else if (m is BuildIssueDetected issue)
+							issues.Add(issue);
+
 						// The bytecode reads the files UX refers to as soon as it runs.
 						if (m is BytecodeGenerated generated)
 							lock (assets)
@@ -277,6 +288,9 @@ namespace Fuse.Preview
 
 						if (m is BytecodeGenerated)
 							PreviewLog.Info("Preview updated");
+
+						if (m is Ended ended)
+							ReportBuild(ended.Success, issues, send);
 					},
 					e => PreviewLog.Error("Compiling the UX failed: " + e.Message));
 
@@ -325,6 +339,7 @@ namespace Fuse.Preview
 									send(update);
 						});
 
+					string lastLog = null;
 					while (_running)
 					{
 						IBinaryMessage message;
@@ -341,7 +356,7 @@ namespace Fuse.Preview
 							break;
 						}
 
-						Report(message);
+						Report(message, ref lastLog);
 					}
 				}
 				catch (EndOfStreamException) { }
@@ -393,21 +408,107 @@ namespace Fuse.Preview
 				|| relative.Split('/').Any(part => part.StartsWith(".") || part == "node_modules");
 		}
 
+		// Prints what the UX compiler found and tells the apps when the UX does not compile, so
+		// they can show it. Apps that do not know UxCompileFailed ignore it.
+		void ReportBuild(bool success, List<BuildIssueDetected> issues, Action<IBinaryMessage> send)
+		{
+			var projectDir = Path.GetDirectoryName(_projectPath);
+			var lines = issues
+				.Where(i => i.Severity != BuildIssueType.Message)
+				.Select(i => FormatIssue(i, projectDir))
+				.Distinct()
+				.ToArray();
+
+			if (success)
+			{
+				if (lines.Length > 0)
+					ReportOnce(string.Join(Environment.NewLine, lines), error: false);
+				return;
+			}
+
+			if (lines.Length == 0)
+				lines = new[] { "The UX did not compile, and the compiler gave no reason. Run with -v for details." };
+
+			ReportOnce("The UX did not compile:" + Environment.NewLine + "  "
+				+ string.Join(Environment.NewLine + "  ", lines), error: true);
+			send(new UxCompileFailed(lines));
+		}
+
+		// "MainView.ux:12: error: ...", with the path relative to the project.
+		static string FormatIssue(BuildIssueDetected issue, string projectDir)
+		{
+			var severity = issue.Severity == BuildIssueType.Warning ? "warning" : "error";
+			if (!issue.Source.HasValue || string.IsNullOrEmpty(issue.Source.Value.File))
+				return severity + ": " + issue.Message;
+
+			var source = issue.Source.Value;
+			var file = source.File;
+			var relative = Path.GetRelativePath(projectDir, file);
+			if (!relative.StartsWith(".."))
+				file = relative;
+
+			var line = source.Location.HasValue ? ":" + source.Location.Value.Line : "";
+			return file + line + ": " + severity + ": " + issue.Message;
+		}
+
+		// Every connected app compiles the same UX, so with several apps the same issues come
+		// in once per app; print them once.
+		readonly object _reportLock = new object();
+		string _lastReport;
+		DateTime _lastReportTime;
+
+		void ReportOnce(string text, bool error)
+		{
+			lock (_reportLock)
+			{
+				var now = DateTime.UtcNow;
+				if (text == _lastReport && now - _lastReportTime < TimeSpan.FromSeconds(3))
+					return;
+				_lastReport = text;
+				_lastReportTime = now;
+			}
+
+			if (error)
+				PreviewLog.Error(text);
+			else
+				PreviewLog.Info(text);
+		}
+
 		// Messages read off the wire are still raw, so parse the ones worth showing: what the app
-		// logs and what it throws are the app's output, the rest is protocol.
-		static void Report(IBinaryMessage message)
+		// logs, reports and throws are the app's output, the rest is protocol.
+		// Fuse logs an unhandled exception (with more detail, e.g. where in the JavaScript) just
+		// before the app reports it, so a report repeating the last log line is not printed.
+		static void Report(IBinaryMessage message, ref string lastLog)
 		{
 			var unhandled = message.TryParse(UnhandledException.MessageType, UnhandledException.ReadDataFrom);
 			if (unhandled.HasValue)
 			{
-				PreviewLog.Error("App: " + Describe(unhandled.Value));
+				var e = unhandled.Value;
+				var alreadyLogged = lastLog != null && lastLog.StartsWith(e.ExceptionType + ": " + e.Message);
+				lastLog = null;
+				if (!alreadyLogged)
+					PreviewLog.Error("App: " + Describe(e));
+				return;
+			}
+
+			// Fuse.Diagnostics reports, e.g. a failed binding or a JavaScript error. Details is
+			// the whole report, starting with its kind ("Error: ...", "Warning: ...").
+			var diagnostic = message.TryParse(Diagnostic.MessageType, Diagnostic.ReadDataFrom);
+			if (diagnostic.HasValue)
+			{
+				var text = "App: " + (diagnostic.Value.Details ?? diagnostic.Value.Message).Replace("\t", "  ").TrimEnd();
+				if (text.StartsWith("App: Error") || text.StartsWith("App: InternalError"))
+					PreviewLog.Error(text);
+				else
+					PreviewLog.Info(text);
 				return;
 			}
 
 			var log = message.TryParse(DebugLog.MessageType, DebugLog.ReadDataFrom);
 			if (log.HasValue)
 			{
-				PreviewLog.Info("App: " + Describe(log.Value));
+				lastLog = Describe(log.Value);
+				PreviewLog.Info("App: " + lastLog);
 				return;
 			}
 

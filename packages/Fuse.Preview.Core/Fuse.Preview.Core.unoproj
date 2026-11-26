@@ -19,6 +19,7 @@
 		"Fuse.Marshal",
 		"Fuse.Reactive.Bindings",
 		"Fuse.Reactive.Expressions",
+		"Fuse.Scripting",
 		"Fuse.Scripting.JavaScript",
 		"Fuse.Nodes",
 		"Uno.Collections",

@@ -50,6 +50,7 @@ namespace Outracks.Simulator.Client
 			}
 
 			_developerMenu = new Outracks.Simulator.DeveloperMenu();
+			_errorOverlay = new Outracks.Simulator.ErrorOverlay();
 		}
 
 		public void ResetEverything(bool initial, object overlay = null)
@@ -57,6 +58,9 @@ namespace Outracks.Simulator.Client
 			// The menu is one of the children cleared below, and must not be taken for the overlay.
 			if (_developerMenu != null && Children.Contains(_developerMenu))
 				Children.Remove(_developerMenu);
+			// So is the error overlay, which outlives the reset (it may be showing why the app was reset).
+			if (_errorOverlay != null && Children.Contains(_errorOverlay))
+				Children.Remove(_errorOverlay);
 
 			var fakeApp = new FakeApp(this);
 
@@ -84,6 +88,61 @@ namespace Outracks.Simulator.Client
 
 			p.Children.Add(fakeApp);
 			Children.Add(p);
+
+			if (_errorOverlay != null)
+				UpdateErrorOverlay();
+		}
+
+		Outracks.Simulator.ErrorOverlay _errorOverlay;
+
+		// What went wrong: UX that does not compile, an exception, errors the app reports.
+		public Outracks.Simulator.ErrorOverlay Errors
+		{
+			get { return _errorOverlay; }
+		}
+
+		// Shows the error overlay in front of the app, but behind the developer menu.
+		public void UpdateErrorOverlay()
+		{
+			var shown = Children.Contains(_errorOverlay);
+			if (_errorOverlay.HasSomethingToShow && !shown)
+				Children.Insert(Children.Contains(_developerMenu) ? 1 : 0, _errorOverlay);
+			else if (!_errorOverlay.HasSomethingToShow && shown)
+				Children.Remove(_errorOverlay);
+		}
+
+		// Diagnostics are reported from any thread; they reach the overlay in OnUpdate.
+		// A change without a diagnostic clears them all.
+		sealed class DiagnosticChange
+		{
+			public Fuse.Diagnostic Diagnostic;
+			public bool Reported;
+		}
+
+		readonly ConcurrentQueue<DiagnosticChange> _diagnosticChanges = new ConcurrentQueue<DiagnosticChange>();
+
+		public void PostDiagnostic(Fuse.Diagnostic diagnostic, bool reported)
+		{
+			_diagnosticChanges.Enqueue(new DiagnosticChange { Diagnostic = diagnostic, Reported = reported });
+		}
+
+		public void PostClearDiagnostics()
+		{
+			_diagnosticChanges.Enqueue(new DiagnosticChange());
+		}
+
+		void ApplyDiagnosticChanges()
+		{
+			DiagnosticChange change;
+			while (_diagnosticChanges.TryDequeue(out change))
+			{
+				if (change.Diagnostic == null)
+					_errorOverlay.ClearDiagnostics();
+				else if (change.Reported)
+					_errorOverlay.AddDiagnostic(change.Diagnostic);
+				else
+					_errorOverlay.RemoveDiagnostic(change.Diagnostic);
+			}
 		}
 
 
@@ -193,7 +252,7 @@ namespace Outracks.Simulator.Client
 			if (exception != null)
 			{
 				//A quick fix, a more proper fix would be https://github.com/fusetools/Fuse/issues/2174
-				if (_state is Faulted)
+				if (_state is Faulted || _state is Crashed)
 				{
 					//debug_log exception.Message;
 					//debug_log "Failure state within a failed state. Simply ignoring that.";
@@ -208,6 +267,8 @@ namespace Outracks.Simulator.Client
 			Action action;
 			while (_dispatcher.TryDequeue(out action))
 				action();
+
+			ApplyDiagnosticChanges();
 
 			SetState(_state.OnUpdate());
 			base.OnUpdate();

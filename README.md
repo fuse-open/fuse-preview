@@ -98,6 +98,24 @@ the screen for a second. It shows which app and device you are on, and has:
 - **Back button**: send the app a hardware back button press, to test back
   navigation on iPhones, which have no back button.
 
+### When something goes wrong
+
+Errors show in the app, over what you are previewing, and in the terminal:
+
+- **UX that does not compile**: the file, line and message, e.g.
+  `MainView.ux:3: error: 'Text' does not have a property called 'Colr'`. The
+  app keeps running the last UX that compiled; the error goes away when you save
+  a fix.
+- **An exception, or a JavaScript error, that stops the app**: the message and
+  where it happened (the JavaScript file and line for JavaScript errors). Save a
+  file to reload, or tap **Restart app**. The whole stack trace is in the
+  terminal.
+- **Errors the app reports while running**, such as a binding that cannot be
+  resolved. Warnings only go to the terminal.
+
+**Dismiss** hides the error until a new one comes. Run with `-v` to also see
+the protocol messages between fuse-preview and the app.
+
 ### iOS devices
 
 List connected devices and their UDIDs with `xcrun devicectl list devices`.

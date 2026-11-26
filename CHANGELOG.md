@@ -23,6 +23,10 @@ fuse X Studio.
   Back button for iPhones.
 - `-D<NAME>` passes defines to the preview build, e.g.
   `-DENABLE_IMPLICIT_GRAPHICSVIEW` to preview with OpenGL rendering like the app.
+- Errors show in the app and the terminal: UX that does not compile (with
+  file and line), exceptions and JavaScript errors that stop the app (with
+  where they happened, and Restart app), and errors the app reports while
+  running. Saving a fix recovers without reconnecting.
 - Published as the npm package `@fuse-open/fuse-preview`; uno and fuselibs come
   from the app's `node_modules`.
 
@@ -31,4 +35,6 @@ fuse X Studio.
 - Taps and scrolling reach the previewed app on iOS and Android.
 - Bundle files (images, fonts) are synced to the app when they change.
 - A failed build no longer launches a stale app.
+- UX compile errors and app diagnostics are printed without `-v`, and an
+  exception is printed once with its real type.
 - Clear errors for a busy port, unknown options and missing option values.

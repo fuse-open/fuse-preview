@@ -37,9 +37,9 @@ namespace Outracks.Simulator.Protocol
 		{
 			writer.Write(DeviceId);
 			writer.Write(DeviceName);
-			writer.Write(Message);
-			writer.Write(StackTrace);
-			writer.Write(Type);
+			writer.Write(Message ?? "");
+			writer.Write(StackTrace ?? "");
+			writer.Write(ExceptionType ?? "");
 		}
 
 		public static UnhandledException ReadDataFrom(BinaryReader reader)

@@ -194,7 +194,17 @@ namespace Outracks.Simulator.Client
 			var bcg = message.TryParse(BytecodeGenerated.MessageType, (Func<System.IO.BinaryReader, BytecodeGenerated>)BytecodeGenerated.ReadDataFrom);
 
 			if (bcg.HasValue)
+			{
+				PreviewApp.Errors.ClearUxErrors();
 				return OnReify(bcg.Value);
+			}
+
+			var failed = message.TryParse(UxCompileFailed.MessageType, (Func<System.IO.BinaryReader, UxCompileFailed>)UxCompileFailed.ReadDataFrom);
+			if (failed.HasValue)
+			{
+				PreviewApp.Errors.ShowUxErrors(failed.Value.Issues);
+				return this;
+			}
 
 			var bu = message.TryParse(BytecodeUpdated.MessageType, (Func<System.IO.BinaryReader, BytecodeUpdated>)BytecodeUpdated.ReadDataFrom);
 			if (bu.HasValue)
@@ -213,9 +223,14 @@ namespace Outracks.Simulator.Client
 
 		// Commands typed in the fuse-preview terminal. Unknown ones are ignored, so a newer
 		// fuse-preview can talk to an older app.
+		protected static Application PreviewApp
+		{
+			get { return (Application)Uno.Application.Current; }
+		}
+
 		State OnCommand(PreviewCommand command)
 		{
-			var app = (Application)Uno.Application.Current;
+			var app = PreviewApp;
 
 			if (command.Name == PreviewCommand.OpenMenu)
 				app.OpenDeveloperMenu();
@@ -247,14 +262,27 @@ namespace Outracks.Simulator.Client
 		static Dictionary<Fuse.Diagnostic, Protocol.Diagnostic> _activeDiagnostics = new Dictionary<Fuse.Diagnostic, Protocol.Diagnostic>();
 		static object _mutex = new object();
 
+		// Some diagnostics (JavaScript errors) are logged as well as reported; the host prints
+		// the report, so the log line repeating it is not sent.
+		static string _lastDiagnosticText;
+
 		private void OnDiagnosticReported(Fuse.Diagnostic d)
 		{
 			lock(_mutex)
 			{
-				var diag = new Protocol.Diagnostic(DeviceInfo.GUID, DeviceInfo.Name, d.Message, d.ToString(), d.FilePath, d.LineNumber, 0);
+				var text = d.ToString();
+				_lastDiagnosticText = text;
+
+				// Where in the UX it happened, if known; otherwise where in Fuse.
+				var file = d.NearFileName != null ? d.NearFileName.ToString() : d.FilePath;
+				var line = d.NearLineNumber != null ? (int)d.NearLineNumber : d.LineNumber;
+
+				var diag = new Protocol.Diagnostic(DeviceInfo.GUID, DeviceInfo.Name, d.Message, text, file, line, 0);
 				Client.Send(diag);
-				_activeDiagnostics.Add(d, diag);
+				if (!_activeDiagnostics.ContainsKey(d))
+					_activeDiagnostics.Add(d, diag);
 			}
+			PreviewApp.PostDiagnostic(d, true);
 		}
 
 		private void OnDiagnosticDismissed(Fuse.Diagnostic d)
@@ -268,6 +296,7 @@ namespace Outracks.Simulator.Client
 					_activeDiagnostics.Remove(d);
 				}
 			}
+			PreviewApp.PostDiagnostic(d, false);
 		}
 
 		public void DismissAllActiveDiagnostics()
@@ -280,10 +309,16 @@ namespace Outracks.Simulator.Client
 				}
 				_activeDiagnostics.Clear();
 			}
+			PreviewApp.PostClearDiagnostics();
 		}
 
 		private void SendDebugLog(Uno.Diagnostics.LogLevel level, string text)
 		{
+			if (text == _lastDiagnosticText)
+			{
+				_lastDiagnosticText = null;
+				return;
+			}
 			Client.Send(new DebugLog(DeviceInfo.GUID, DeviceInfo.Name, text));
 		}
 	}
@@ -303,7 +338,7 @@ namespace Outracks.Simulator.Client
 
 		protected override State OnFaulted(Exception e)
 		{
-			return new Faulted(Client.IsOnline, e, new DialogButton("Try again", this));
+			return new Crashed(Client, null, e);
 		}
 
 	}
@@ -346,7 +381,7 @@ namespace Outracks.Simulator.Client
 
 		protected override State OnFaulted(Exception e)
 		{
-			return new Faulted(Client.IsOnline, e, new DialogButton("Try again", new ConnectingToProxy()));
+			return new Crashed(Client, _reify, e);
 		}
 	}
 
@@ -411,7 +446,7 @@ namespace Outracks.Simulator.Client
 
 		protected override State OnFaulted(Exception e)
 		{
-			return new Faulted(Client.IsOnline, e, new DialogButton("Restart", new ConnectingToProxy()));
+			return new Crashed(Client, _runningReify, e);
 		}
 
 		public override State Restart()
@@ -422,6 +457,46 @@ namespace Outracks.Simulator.Client
 		static float QueryDensity()
 		{
 			return Uno.Platform.Displays.MainDisplay.Density;
+		}
+	}
+
+	// An exception stopped the app; the error overlay says which. Still connected, so saving
+	// a file runs the new UX, and the overlay's Restart button runs the last one again.
+	sealed class Crashed : Connected
+	{
+		readonly BytecodeGenerated _lastReify;
+		readonly Exception _exception;
+
+		public Crashed(ISimulatorClient client, BytecodeGenerated lastReify, Exception exception)
+			: base(client)
+		{
+			_lastReify = lastReify;
+			_exception = exception;
+		}
+
+		public override State OnEnterState()
+		{
+			base.OnEnterState();
+			PreviewApp.Errors.ShowCrash(_exception);
+			return this;
+		}
+
+		public override void OnLeaveState()
+		{
+			base.OnLeaveState();
+			PreviewApp.Errors.ClearCrash();
+		}
+
+		protected override State OnFaulted(Exception e)
+		{
+			return new Crashed(Client, _lastReify, e);
+		}
+
+		public override State Restart()
+		{
+			if (_lastReify == null)
+				return this;
+			return new Reifying(Client, _lastReify, true);
 		}
 	}
 
@@ -464,8 +539,9 @@ namespace Outracks.Simulator.Client
 	{
 		public Faulted(bool isOnline, Exception exception, params DialogButton[] buttons)
 			: base(
-				"Oops! Something went wrong here.",
-				exception.Message + (isOnline ? "\n\nPlease refer to the log for details." : ""),
+				"The preview stopped with an exception",
+				exception.GetType().ToString() + ": " + exception.Message
+					+ (isOnline ? "\n\nThe stack trace is in the fuse-preview terminal." : ""),
 				"",
 				buttons)
 		{ }
@@ -492,7 +568,7 @@ namespace Outracks.Simulator.Client
 		public FailedToConnect(Exception exception)
 			: base(
 				"Failed to connect",
-				"Please check that this device is connected to the same network as your computer.",
+				"Check that fuse-preview is running on your computer, and that this device is on the same network as it.",
 				exception.Message,
 				new DialogButton("Change IP", new ChangeIp()),
 				new DialogButton("Try again", new ConnectingToProxy()))
@@ -503,8 +579,8 @@ namespace Outracks.Simulator.Client
 	{
 		public DesignerNotRunning()
 			: base(
-				"Fuse not running",
-				"Please check that this project is open in Fuse on your computer.",
+				"fuse-preview is not running",
+				"Start it on your computer from the project folder, e.g. 'fuse-preview android' or 'fuse-preview ios-sim', then try again.",
 				"",
 				new DialogButton("Change IP", new ChangeIp()),
 				new DialogButton("Try again", new ConnectingToProxy()))
