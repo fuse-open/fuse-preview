@@ -74,6 +74,24 @@ parent folder, so you can run it from anywhere inside the app.
 
 Stop fuse-preview with Ctrl+C.
 
+### While it runs
+
+Press a key in the terminal where fuse-preview runs:
+
+| Key | Does                                                                 |
+|-----|----------------------------------------------------------------------|
+| `r` | restart every app from a clean state, without rebuilding             |
+| `m` | open the developer menu in every app                                 |
+| `h` | show these keys                                                      |
+
+The **developer menu** in the app can also be opened by holding three fingers on
+the screen for a second. It shows which app and device you are on, and has:
+
+- **Restart app**: run the current UX again from a clean state, for example to
+  test what the app does at startup.
+- **Back button**: send the app a hardware back button press, to test back
+  navigation on iPhones, which have no back button.
+
 ### iOS devices
 
 List connected devices and their UDIDs with `xcrun devicectl list devices`.

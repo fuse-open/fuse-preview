@@ -205,6 +205,27 @@ namespace Outracks.Simulator.Client
 			if (e.HasValue)
 				return OnConnectionError(e.Value);
 
+			var command = message.TryParse(PreviewCommand.MessageType, (Func<System.IO.BinaryReader, PreviewCommand>)PreviewCommand.ReadDataFrom);
+			if (command.HasValue)
+				return OnCommand(command.Value);
+
+			return this;
+		}
+
+		// Commands typed in the fuse-preview terminal. Unknown ones are ignored, so a newer
+		// fuse-preview can talk to an older app.
+		State OnCommand(PreviewCommand command)
+		{
+			var app = (Application)Uno.Application.Current;
+
+			if (command.Name == PreviewCommand.OpenMenu)
+				app.OpenDeveloperMenu();
+			else if (command.Name == PreviewCommand.Restart)
+			{
+				app.CloseDeveloperMenu();
+				return Restart();
+			}
+
 			return this;
 		}
 
@@ -291,11 +312,14 @@ namespace Outracks.Simulator.Client
 	sealed class Reifying : Connected
 	{
 		readonly BytecodeGenerated _reify;
+		readonly bool _fresh;
 
-		public Reifying(ISimulatorClient client, BytecodeGenerated reify)
+		// A fresh reify starts the app over; otherwise state such as the current page is kept.
+		public Reifying(ISimulatorClient client, BytecodeGenerated reify, bool fresh = false)
 			: base(client)
 		{
 			_reify = reify;
+			_fresh = fresh;
 		}
 
 		public override State OnEnterState()
@@ -303,13 +327,16 @@ namespace Outracks.Simulator.Client
 			base.OnEnterState();
 			DismissAllActiveDiagnostics();
 
+			if (_fresh)
+				((Application)Uno.Application.Current).ResetEverything(false);
+
 			object previousState = null;
-			if (Context.App.RootViewport != null)
+			if (!_fresh && Context.App.RootViewport != null)
 				previousState = Context.App.RootViewport.SavePreviewState();
 
 			//prepare for new nodes
 			UserAppState.Default.ApplyTo(Context.App);
-			if (Context.App.RootViewport != null)
+			if (previousState != null && Context.App.RootViewport != null)
 				Context.App.RootViewport.RestorePreviewState(previousState);
 
 			VirtualMachine.Execute(_reify.Bytecode.Reify, Context.App);
@@ -386,6 +413,11 @@ namespace Outracks.Simulator.Client
 		protected override State OnFaulted(Exception e)
 		{
 			return new Faulted(Client.IsOnline, e, new DialogButton("Restart", new ConnectingToProxy()));
+		}
+
+		public override State Restart()
+		{
+			return new Reifying(Client, _runningReify, true);
 		}
 
 		static float QueryDensity()

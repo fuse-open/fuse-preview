@@ -17,6 +17,10 @@ fuse X Studio.
 - `--build-only` builds every target and exits, for scripts and CI.
 - `--version` shows the fuse-preview version and the bundled uno version, and
   fuse-preview warns when the app uses a different uno version.
+- Terminal keys while previewing: `r` restarts every app from a clean state,
+  `m` opens the developer menu in every app.
+- A clearer developer menu (three-finger hold, or `m`) with Restart app and a
+  Back button for iPhones.
 - Published as the npm package `@fuse-open/fuse-preview`; uno and fuselibs come
   from the app's `node_modules`.
 

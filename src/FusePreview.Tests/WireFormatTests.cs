@@ -61,6 +61,24 @@ namespace FusePreview.Tests
 			}
 		}
 
+		[Fact]
+		public void PreviewCommands()
+		{
+			using (var stream = new MemoryStream())
+			{
+				using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true))
+					new PreviewCommand(PreviewCommand.Restart).WriteTo(writer);
+
+				stream.Position = 0;
+				using (var reader = new BinaryReader(stream))
+				{
+					var parsed = BinaryMessage.ReadFrom(reader)
+						.TryParse(PreviewCommand.MessageType, PreviewCommand.ReadDataFrom);
+					Assert.Equal(PreviewCommand.Restart, parsed.Value.Name);
+				}
+			}
+		}
+
 		[Theory]
 		[InlineData("Fuse.Controls.Panel")]
 		[InlineData("Uno.Collections.List<Fuse.Elements.Element>")]

@@ -111,6 +111,10 @@ namespace Outracks.Simulator.Client
 
 		public void ResetEverything(bool initial, object overlay = null)
 		{
+			// The menu is one of the children cleared below, and must not be taken for the overlay.
+			if (_developerMenu != null && Children.Contains(_developerMenu))
+				Children.Remove(_developerMenu);
+
 			var fakeApp = new FakeApp(this);
 
 			Context.SetApp(fakeApp);
@@ -140,7 +144,7 @@ namespace Outracks.Simulator.Client
 		}
 
 
-		// Detect three-finger left swipe for developer menu
+		// Holding three fingers on the screen for a second opens the developer menu.
 		List<PointerPressedArgs> pointers = new List<PointerPressedArgs>();
 		
 		public void OnPointerPressed(PointerPressedArgs args)
@@ -149,7 +153,7 @@ namespace Outracks.Simulator.Client
 			{
 				pointers.Add(args);
 				if (pointers.Count == 3)
-					Fuse.Timer.Wait(1, ShowDeveloperMenu);
+					Fuse.Timer.Wait(1, OnThreeFingerHold);
 			}
 			
 			//SetState(_state.OnPointerPressed(args));
@@ -159,7 +163,7 @@ namespace Outracks.Simulator.Client
 
 		Outracks.Simulator.DeveloperMenu _developerMenu;
 
-		void ShowDeveloperMenu()
+		void OnThreeFingerHold()
 		{
 			if (pointers.Count != 3) return;
 
@@ -170,10 +174,32 @@ namespace Outracks.Simulator.Client
 					pointers[i].ReleaseCapture(this);
 			}
 
+			OpenDeveloperMenu();
+		}
+
+		// The first child is drawn in front, so the menu covers the app.
+		public void OpenDeveloperMenu()
+		{
 			if (!Children.Contains(_developerMenu))
-			{
 				Children.Insert(0, _developerMenu);
-			}
+		}
+
+		public void CloseDeveloperMenu()
+		{
+			// The app is not a visual; the menu's parent removes it, with its animation.
+			if (Children.Contains(_developerMenu) && _developerMenu.Parent != null)
+				_developerMenu.Parent.BeginRemoveVisual(_developerMenu);
+		}
+
+		// Runs the current UX again from a clean state, without asking the host for anything.
+		public void RestartApp()
+		{
+			_dispatcher.Enqueue(RestartNow);
+		}
+
+		void RestartNow()
+		{
+			SetState(_state.Restart());
 		}
 
 		void DoNothing() { }
@@ -267,6 +293,12 @@ namespace Outracks.Simulator.Client
 		}
 
 		public virtual State OnUpdate()
+		{
+			return this;
+		}
+
+		// Only a running app can restart.
+		public virtual State Restart()
 		{
 			return this;
 		}

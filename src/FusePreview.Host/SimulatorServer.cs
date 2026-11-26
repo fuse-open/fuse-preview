@@ -28,6 +28,7 @@ namespace Fuse.Preview
 		readonly ReplaySubject<Optional<ProjectBuild>> _uxBuild = new ReplaySubject<Optional<ProjectBuild>>(1);
 		readonly Reifier _reifier;
 		readonly List<LockFile> _locks = new List<LockFile>();
+		readonly List<Action<IBinaryMessage>> _clients = new List<Action<IBinaryMessage>>();
 
 		volatile bool _hasUxBuild;
 		readonly System.Threading.Tasks.TaskCompletionSource<bool> _allBuilt = new System.Threading.Tasks.TaskCompletionSource<bool>();
@@ -257,6 +258,8 @@ namespace Fuse.Preview
 				};
 
 				var assets = new PreviewAssets(_projectPath, _bundleBaseline, PreviewLog.Info);
+				lock (_clients)
+					_clients.Add(send);
 
 				var requests = new Subject<GenerateBytecode>();
 				var subscription = _reifier.Reify(requests).Subscribe(
@@ -348,10 +351,25 @@ namespace Fuse.Preview
 				if (watcher != null)
 					watcher.Dispose();
 
+				lock (_clients)
+					_clients.Remove(send);
 				subscription.Dispose();
 				assets.Dispose();
 				PreviewLog.Info("Preview app disconnected");
 			}
+		}
+
+		// Sends a message to every connected app; returns how many there are.
+		public int Broadcast(IBinaryMessage message)
+		{
+			Action<IBinaryMessage>[] clients;
+			lock (_clients)
+				clients = _clients.ToArray();
+
+			foreach (var send in clients)
+				send(message);
+
+			return clients.Length;
 		}
 
 		void SendWhenBuilt(Subject<GenerateBytecode> requests)

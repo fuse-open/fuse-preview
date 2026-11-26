@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
+using Outracks.Simulator.Protocol;
 
 namespace Fuse.Preview
 {
@@ -53,6 +54,12 @@ namespace Fuse.Preview
 
 				PreviewLog.Info("Proxy listening on port " + port + ", host on " + (port + 1) + " (Ctrl+C to stop)");
 
+				if (!Console.IsInputRedirected)
+				{
+					PreviewLog.Info("Press r to restart the apps, m to open the developer menu, h for help.");
+					new Thread(() => ReadKeys(server)) { IsBackground = true }.Start();
+				}
+
 				using (var stop = new ManualResetEventSlim())
 				{
 					Console.CancelKeyPress += (s, e) => { e.Cancel = true; stop.Set(); };
@@ -61,6 +68,47 @@ namespace Fuse.Preview
 			}
 
 			return 0;
+		}
+
+		// Single-key commands typed in the terminal while the preview runs.
+		static void ReadKeys(SimulatorServer server)
+		{
+			while (true)
+			{
+				ConsoleKeyInfo key;
+				try
+				{
+					key = Console.ReadKey(intercept: true);
+				}
+				catch (InvalidOperationException)
+				{
+					return; // No terminal to read from.
+				}
+
+				switch (char.ToLowerInvariant(key.KeyChar))
+				{
+					case 'r':
+						Report("Restarting", server.Broadcast(new PreviewCommand(PreviewCommand.Restart)));
+						break;
+					case 'm':
+						Report("Opening the developer menu on", server.Broadcast(new PreviewCommand(PreviewCommand.OpenMenu)));
+						break;
+					case 'h':
+					case '?':
+						PreviewLog.Info("r  restart the apps from a clean state, without rebuilding");
+						PreviewLog.Info("m  open the developer menu in the apps");
+						PreviewLog.Info("h  show this help");
+						PreviewLog.Info("Ctrl+C  stop fuse-preview");
+						break;
+				}
+			}
+		}
+
+		static void Report(string action, int apps)
+		{
+			PreviewLog.Info(apps == 0
+				? "No app is connected yet."
+				: action + " " + apps + (apps == 1 ? " app" : " apps") + ".");
 		}
 
 		// The servers listen on every address, which macOS allows even when another program

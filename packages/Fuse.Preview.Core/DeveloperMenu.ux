@@ -1,17 +1,59 @@
-﻿<Panel ux:Class="Outracks.Simulator.DeveloperMenu" Color="#000C" Clicked="Close" >
-  <ClientPanel>
-	  <Button Alignment="TopLeft" Margin="20" Text="Go back" Clicked="GoBack" />
-    <StackPanel Alignment="Center">
-      <Text Alignment="Center" Color="White">Fuse Preview Menu</Text>
-      <Text Alignment="Center" Color="#ddd">Tap to dismiss</Text>
-    </StackPanel>
-  </ClientPanel>
-  <AddingAnimation>
-	  <Change this.Opacity="0" Easing="CubicIn" Duration="0.3" />
-    <Scale Factor="1.2" Duration="0.3" Easing="BackIn" />
-  </AddingAnimation>
-  <RemovingAnimation>
-    <Change this.Opacity="0" Easing="CubicOut" Duration="0.3" />
-    <Scale Factor="0.8" Duration="0.3" Easing="CubicOut" />
-  </RemovingAnimation>
+﻿<!--
+	The preview's developer menu. It opens over the previewed app with a three-finger hold,
+	or with 'm' in the fuse-preview terminal. Tapping outside the card closes it.
+-->
+<Panel ux:Class="Outracks.Simulator.DeveloperMenu">
+	<ClientPanel>
+		<StackPanel Alignment="Center" Width="300" Margin="24" Padding="20" ItemSpacing="10">
+			<Rectangle Layer="Background" CornerRadius="16" Color="#1F2329" />
+
+			<StackPanel ItemSpacing="2" Margin="0,0,0,6">
+				<Text Value="Fuse Preview" FontSize="20" Color="#FFF" TextAlignment="Center" />
+				<Text ux:Name="AppInfo" FontSize="13" Color="#9AA3AD" TextAlignment="Center" TextWrapping="Wrap" />
+			</StackPanel>
+
+			<Panel ux:Name="RestartButton" Height="44" Clicked="Restart" HitTestMode="LocalBounds">
+				<Rectangle Layer="Background" CornerRadius="10" Color="#2F80ED" />
+				<Text Value="Restart app" Color="#FFF" Alignment="Center" />
+				<WhilePressed>
+					<Change RestartButton.Opacity="0.7" Duration="0.05" />
+				</WhilePressed>
+			</Panel>
+			<Text Value="Runs the current UX again from a clean state, without rebuilding."
+				FontSize="12" Color="#9AA3AD" TextWrapping="Wrap" Margin="2,0,2,4" />
+
+			<Panel ux:Name="BackButton" Height="44" Clicked="GoBack" HitTestMode="LocalBounds">
+				<Rectangle Layer="Background" CornerRadius="10" Color="#363C45" />
+				<Text Value="Back button" Color="#FFF" Alignment="Center" />
+				<WhilePressed>
+					<Change BackButton.Opacity="0.7" Duration="0.05" />
+				</WhilePressed>
+			</Panel>
+			<Text Value="Sends the app a hardware back button press, which iPhones do not have."
+				FontSize="12" Color="#9AA3AD" TextWrapping="Wrap" Margin="2,0,2,4" />
+
+			<Panel ux:Name="CloseButton" Height="44" Clicked="Close" HitTestMode="LocalBounds">
+				<Rectangle Layer="Background" CornerRadius="10" Color="#363C45" />
+				<Text Value="Close" Color="#FFF" Alignment="Center" />
+				<WhilePressed>
+					<Change CloseButton.Opacity="0.7" Duration="0.05" />
+				</WhilePressed>
+			</Panel>
+
+			<Text Value="Open this menu with a three-finger hold, or press m in the fuse-preview terminal."
+				FontSize="11" Color="#6E7781" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0" />
+		</StackPanel>
+	</ClientPanel>
+
+	<!-- Behind the card: tapping outside it closes the menu. -->
+	<Panel Color="#000B" Clicked="Close" HitTestMode="LocalBounds" />
+
+	<AddingAnimation>
+		<Change this.Opacity="0" Easing="CubicIn" Duration="0.2" />
+		<Scale Factor="1.05" Duration="0.2" Easing="CubicOut" />
+	</AddingAnimation>
+	<RemovingAnimation>
+		<Change this.Opacity="0" Easing="CubicOut" Duration="0.2" />
+		<Scale Factor="0.95" Duration="0.2" Easing="CubicOut" />
+	</RemovingAnimation>
 </Panel>
