@@ -127,6 +127,8 @@ namespace Outracks.Simulator.Client
 			if (_connecting.IsCompleted)
 			{
 				var client = new SimulatorClient(_connecting.Result);
+				// The host only answers apps that say hello first.
+				client.Send(new Hello(Hello.CurrentProtocol, Context.Token));
 				Uno.Platform.CoreApp.Terminating += Closure.ToAppStateChangeHandler(client.Dispose);
 				return new Idle(client);
 			}
@@ -256,6 +258,8 @@ namespace Outracks.Simulator.Client
 
 		protected virtual State OnConnectionError(Error error)
 		{
+			if (error.Exception.Type.FullName == Hello.RefusedType)
+				return new PreviewRefused(error.Exception.Message);
 			return new ConnectionLost(error.Exception);
 		}
 
@@ -560,6 +564,18 @@ namespace Outracks.Simulator.Client
 				"",
 				new DialogButton("Change IP", new ChangeIp()),
 				new DialogButton("Reconnect", new ConnectingToProxy()))
+		{ }
+	}
+
+	// fuse-preview would not talk to this app, e.g. because a different version built it.
+	sealed class PreviewRefused : ShowingModalDialog
+	{
+		public PreviewRefused(string reason)
+			: base(
+				"fuse-preview refused this app",
+				reason,
+				"",
+				new DialogButton("Try again", new ConnectingToProxy()))
 		{ }
 	}
 

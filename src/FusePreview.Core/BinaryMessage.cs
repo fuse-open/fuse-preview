@@ -38,12 +38,30 @@ namespace Outracks
 			return result;
 		}
 
-		public static IBinaryMessage ReadFrom(BinaryReader reader)
+		// maxLength guards against a peer that is not a preview app announcing a huge message;
+		// with it, the type name is limited too.
+		public static IBinaryMessage ReadFrom(BinaryReader reader, int maxLength = int.MaxValue)
 		{
-			var type = reader.ReadString();
+			var type = maxLength == int.MaxValue ? reader.ReadString() : ReadShortString(reader, 256);
 			var length = reader.ReadInt32();
+			if (length < 0 || length > maxLength)
+				throw new InvalidDataException("Message " + (type.Length > 40 ? type.Substring(0, 40) : type) + " says it is " + length + " bytes long.");
 			var data = reader.ReadBytes(length);
+			if (data.Length != length)
+				throw new EndOfStreamException();
 			return Compose(type, new WriteClosure { Data = data }.Execute);
+		}
+
+		// A BinaryWriter string, refused before it is read when it is longer than maxBytes.
+		static string ReadShortString(BinaryReader reader, int maxBytes)
+		{
+			var length = reader.Read7BitEncodedInt();
+			if (length < 0 || length > maxBytes)
+				throw new InvalidDataException("Message type says it is " + length + " bytes long.");
+			var bytes = reader.ReadBytes(length);
+			if (bytes.Length != length)
+				throw new EndOfStreamException();
+			return System.Text.Encoding.UTF8.GetString(bytes);
 		}
 
 		class WriteClosure

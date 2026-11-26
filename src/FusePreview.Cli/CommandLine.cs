@@ -23,6 +23,7 @@ namespace FusePreview.Cli
 		public string Avd;
 		public bool Launch = true;
 		public bool BuildOnly;
+		public bool Lan;
 		public bool Verbose;
 
 		// --device values by target.
@@ -81,6 +82,9 @@ namespace FusePreview.Cli
 						break;
 					case "--no-launch":
 						options.Launch = false;
+						break;
+					case "--lan":
+						options.Lan = true;
 						break;
 					case "--build-only":
 						options.BuildOnly = true;

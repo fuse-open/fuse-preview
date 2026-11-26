@@ -17,11 +17,14 @@ namespace Fuse.Preview
 
 		// Starts the proxy the preview apps connect to, registers this project with it, builds
 		// for each target, and waits for Ctrl+C. onBuilt gets each target and its app. With
-		// buildOnly it returns once every target is built instead. Returns the exit code.
+		// buildOnly it returns once every target is built instead. With lan, apps on other
+		// machines can connect too. Returns the exit code.
 		public static int StartHost(int port, string projectPath, IReadOnlyList<string> targets,
-			Action<string, string> onBuilt = null, bool buildOnly = false, IReadOnlyList<string> defines = null)
+			Action<string, string> onBuilt = null, bool buildOnly = false, IReadOnlyList<string> defines = null,
+			bool lan = false)
 		{
 			defines = defines ?? new string[0];
+			var connection = new PreviewConnection(port, lan || NeedsLan(targets), PreviewConnection.TokenFor(projectPath));
 
 			// The builds run before anything is launched, so the toolchain paths have to be
 			// in place already.
@@ -34,8 +37,8 @@ namespace Fuse.Preview
 			{
 				EnsureLoopbackFree(port);
 				EnsureLoopbackFree(port + 1);
-				proxy = ProxyServer.Start(PreviewLog.Info, port);
-				server = new SimulatorServer(port + 1, port, projectPath, "dev", targets, onBuilt, defines);
+				proxy = ProxyServer.Start(PreviewLog.Info, connection);
+				server = new SimulatorServer(connection, projectPath, "dev", targets, onBuilt, defines);
 			}
 			catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse)
 			{
@@ -54,7 +57,8 @@ namespace Fuse.Preview
 				if (buildOnly)
 					return server.AllBuilt.Result ? 0 : 1;
 
-				PreviewLog.Info("Proxy listening on port " + port + ", host on " + (port + 1) + " (Ctrl+C to stop)");
+				PreviewLog.Info("Proxy listening on port " + port + ", host on " + (port + 1)
+					+ (connection.Lan ? " on every network" : " on this machine only") + " (Ctrl+C to stop)");
 
 				if (!Console.IsInputRedirected)
 				{
@@ -113,9 +117,14 @@ namespace Fuse.Preview
 				: action + " " + apps + (apps == 1 ? " app" : " apps") + ".");
 		}
 
-		// The servers listen on every address, which macOS allows even when another program
-		// listens on 127.0.0.1 alone. The apps connect through loopback and would reach that
-		// program instead, so make sure loopback is free too.
+		// iOS devices reach this machine over Wi-Fi. Everything else reaches it on loopback:
+		// simulators share its network, and Android devices and emulators get the ports
+		// reversed with adb.
+		public static bool NeedsLan(IEnumerable<string> targets) => targets.Contains("ios");
+
+		// With --lan the servers listen on every address, which macOS allows even when another
+		// program listens on 127.0.0.1 alone. The apps connect through loopback and would reach
+		// that program instead, so make sure loopback is free too.
 		static void EnsureLoopbackFree(int port)
 		{
 			var listener = new TcpListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true };

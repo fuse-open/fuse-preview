@@ -55,6 +55,9 @@ namespace FusePreview.Cli
 			Console.WriteLine("  launch  : " + (options.BuildOnly ? "no (build only)" : options.Launch ? "yes" : "no"));
 			if (options.Defines.Count > 0)
 				Console.WriteLine("  defines : " + string.Join(" ", options.Defines));
+			Console.WriteLine("  network : " + (options.Lan || PreviewRunner.NeedsLan(options.Targets)
+				? "this machine and the local network"
+				: "this machine only (--lan for devices on Wi-Fi)"));
 			Console.WriteLine();
 
 			UnoVersionCheck.WarnIfDifferent(Path.GetDirectoryName(project));
@@ -73,7 +76,7 @@ namespace FusePreview.Cli
 				};
 
 			// The server builds each target; each app is installed as soon as its build is done.
-			return PreviewRunner.StartHost(options.Port, project, options.Targets, launch, options.BuildOnly, options.Defines);
+			return PreviewRunner.StartHost(options.Port, project, options.Targets, launch, options.BuildOnly, options.Defines, options.Lan);
 		}
 
 		static string Version =>
@@ -101,6 +104,8 @@ namespace FusePreview.Cli
 			Console.WriteLine("  --device <target>=<id>  the same for one of several targets; repeat for others");
 			Console.WriteLine("  --avd <name>            emulator to start for android-emu (default: the first AVD)");
 			Console.WriteLine("  --no-launch             build and host, but do not install the app");
+			Console.WriteLine("  --lan                   let apps connect over the network, e.g. an Android device on");
+			Console.WriteLine("                          Wi-Fi (the ios target always does)");
 			Console.WriteLine("  --build-only            build each target, then exit (non-zero if a build failed)");
 			Console.WriteLine("  -D<NAME>                build with this define, like 'uno build -D', e.g.");
 			Console.WriteLine("                          -DENABLE_IMPLICIT_GRAPHICSVIEW to render with OpenGL");

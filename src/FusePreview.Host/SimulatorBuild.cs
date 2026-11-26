@@ -18,20 +18,20 @@ namespace Fuse.Preview
 		readonly bool _isHost;
 		readonly Action<LockFile> _registerLock;
 		readonly OutputDirGenerator _outputDirGenerator;
-		readonly int _proxyPort;
+		readonly PreviewConnection _connection;
 
 		public SimulatorBuilder(
 			IFileSystem fileSystem,
 			CacheCleaner cacheCleaner,
 			bool isHost, Action<LockFile> registerLock,
-			int proxyPort = ProxyServer.DefaultPort)
+			PreviewConnection connection)
 		{
 			_fileSystem = fileSystem;
 			_cacheCleaner = cacheCleaner;
 			_isHost = isHost;
 			_registerLock = registerLock;
 			_outputDirGenerator = new OutputDirGenerator(_fileSystem);
-			_proxyPort = proxyPort;
+			_connection = connection;
 		}
 
 		/// <exception cref="Exception"></exception>
@@ -53,7 +53,7 @@ namespace Fuse.Preview
 			SetCacheDir(buildProject, projectDir, cacheDir);
 
 			var applicationClassName = TypeName.Parse("Outracks.Simulator.GeneratedApplication");
-			var applicationClass = ApplicationClassGenerator.CreateApplicationClass(args, buildProject.Name, applicationClassName, _proxyPort);
+			var applicationClass = ApplicationClassGenerator.CreateApplicationClass(args, buildProject.Name, applicationClassName, _connection);
 			var dependencies = ApplicationClassGenerator.Dependencies;
 
 			AddPreamble(buildProject, preambleDir, projectDir, applicationClass, dependencies);

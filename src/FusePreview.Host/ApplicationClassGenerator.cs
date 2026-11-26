@@ -11,12 +11,13 @@ namespace Fuse.Preview
 {
 	public static class ApplicationClassGenerator
 	{
-		public static string CreateApplicationClass(BuildProject args, string projectName,  TypeName generatedClassName, int proxyPort)
+		public static string CreateApplicationClass(BuildProject args, string projectName,  TypeName generatedClassName, PreviewConnection connection)
 		{
 			return CreateApplicationClass(
-				NetworkHelper
-					.GetInterNetworkIps()
-					.Select(ip => new IPEndPoint(ip, proxyPort)),
+				connection
+					.AppAddresses()
+					.Select(ip => new IPEndPoint(ip, connection.ProxyPort)),
+				connection.Token,
 				AbsoluteFilePath.Parse(args.ProjectPath),
 				args.Defines,
 				projectName,
@@ -38,6 +39,7 @@ namespace Fuse.Preview
 
 		static string CreateApplicationClass(
 			IEnumerable<IPEndPoint> proxyEndpoints,
+			string token,
 			AbsoluteFilePath projectPath,
 			IEnumerable<string> defines,
 			string projectName,
@@ -60,7 +62,8 @@ namespace " + generatedClassName.ContainingType.Value.FullName + @"
 				@"new string[]
 				{ " +
 					defines.Select(d => "\"" + d + "\"").Join(", ") +
-				@"})
+				@"}," +
+				"\"" + token + "\")" + @"
 		{
 			"+"Runtime.Bundle.Initialize(\""+ projectName +"\");\n" + @"
 			if defined(DotNet)

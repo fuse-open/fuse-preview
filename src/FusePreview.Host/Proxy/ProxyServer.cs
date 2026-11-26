@@ -16,12 +16,9 @@ namespace Fuse.Preview
 	{
 		public const int DefaultPort = 12124;
 
-		public static ProxyServer Start(Action<string> log, int port = DefaultPort)
+		public static ProxyServer Start(Action<string> log, PreviewConnection connection)
 		{
-			return new ProxyServer(
-				log,
-				new AndroidPortReverser(),
-				port: port);
+			return new ProxyServer(log, new AndroidPortReverser(), connection);
 		}
 
 		readonly Dictionary<int, ProxyProjectEntry> _projects = new Dictionary<int, ProxyProjectEntry>();
@@ -29,11 +26,13 @@ namespace Fuse.Preview
 
 		readonly Action<string> _logWarning;
 		readonly AndroidPortReverser _portReverser;
+		readonly PreviewConnection _connection;
 		bool _hasReversedPort;
 
-		public ProxyServer(Action<string> logWarning, AndroidPortReverser portReverser, int port)
+		public ProxyServer(Action<string> logWarning, AndroidPortReverser portReverser, PreviewConnection connection)
 		{
-			_socketServer = SocketServer.Start(port, ClientThread);
+			_connection = connection;
+			_socketServer = SocketServer.Start(connection.ListenAddress, connection.ProxyPort, ClientThread);
 			_logWarning = logWarning;
 			_portReverser = portReverser;
 			_isEmpty.OnNext(Unit.Default);
@@ -168,10 +167,10 @@ namespace Fuse.Preview
 		}
 
 
-		static void WriteEndPoints(BinaryWriter streamWriter, int port)
+		void WriteEndPoints(BinaryWriter streamWriter, int port)
 		{
-			var endPoints = NetworkHelper
-				.GetInterNetworkIps()
+			var endPoints = _connection
+				.AppAddresses()
 				.Select(ip => new IPEndPoint(ip, port))
 				.ToArray();
 

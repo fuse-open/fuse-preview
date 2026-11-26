@@ -67,6 +67,7 @@ parent folder, so you can run it from anywhere inside the app.
 | `--avd <name>`            | the emulator `android-emu` starts                              |
 | `--port <n>`              | use ports n and n+1, which must both be free (default 12124 and 12125) |
 | `--no-launch`             | build and serve the preview, but do not install the app        |
+| `--lan`                   | let apps connect over the network (see below)                  |
 | `--build-only`            | build every target, then exit (non-zero if a build failed)     |
 | `-D<NAME>`                | build with this define, as with `uno build -D` (see below)     |
 | `-v`, `--verbose`         | show tool commands, messages between host and app, and stack traces |
@@ -74,6 +75,14 @@ parent folder, so you can run it from anywhere inside the app.
 | `-h`, `--help`            | show help                                                      |
 
 Stop fuse-preview with Ctrl+C.
+
+**Network.** fuse-preview only accepts connections from this machine:
+simulators share its network, and Android devices and emulators reach it over
+USB through `adb reverse`. The `ios` target needs the local network, so with it
+fuse-preview also listens there; `--lan` does the same for other targets, e.g.
+for an Android device on Wi-Fi. Either way, an app has to present a token that
+fuse-preview builds into the preview app (kept in `build/preview/.token`), so
+other programs on the network cannot fetch your project.
 
 Like apps built with fuselibs 3, the preview renders with native iOS and Android
 views. If your app is built with `-DENABLE_IMPLICIT_GRAPHICSVIEW` to render with
@@ -167,6 +176,10 @@ brings its own uno compiler, and the app's `@fuse-open/uno` provides the
 standard library. If the preview fails to build, install the uno version
 fuse-preview names.
 
+**"fuse-preview refused this app".** The app was built by a different version
+of fuse-preview, or for a different token, e.g. after `build/` was deleted. Run
+fuse-preview again so it rebuilds and reinstalls the app.
+
 **Android: the app cannot connect.** fuse-preview runs `adb reverse` so that the
 app reaches your computer over USB. That only happens when fuse-preview installs
 the app, so if you started the app yourself, run fuse-preview again.
@@ -258,8 +271,14 @@ uno.command: /path/to/uno/bin/uno
 
 ```
 fuse-preview ──► proxy (port)       ◄── the app asks where the host is
-             └─► host  (port + 1)   ◄── the app connects and receives bytecode
+             └─► host  (port + 1)   ◄── the app says hello, then receives bytecode
 ```
+
+The app's first message to the host (`Hello`) carries the protocol version and
+the token built into it. The host answers anything else with an error the app
+shows, and closes the connection. Raise `Hello.CurrentProtocol` when a change to
+the messages means apps and hosts of different versions no longer understand
+each other.
 
 1. **Build.** The host builds a preview version of the app with uno. It adds
    the preview client (`Fuse.Preview.Core`) and replaces the app's main class, so

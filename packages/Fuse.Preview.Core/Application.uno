@@ -28,9 +28,11 @@ namespace Outracks.Simulator.Client
 
 		public IReflection Reflection { get; set; }
 
-		public Application(IPEndPoint[] proxyEndpoints, string project, string[] defines)
+		// fuse-preview generates a subclass that passes where to find it, and the token it
+		// accepts from this app.
+		public Application(IPEndPoint[] proxyEndpoints, string project, string[] defines, string token)
 		{
-			Context.SetGlobals(proxyEndpoints, project, defines);
+			Context.SetGlobals(proxyEndpoints, project, defines, token);
 
 			_defaultPointerEventResponder = Pointer.EventResponder;
 			Pointer.EventResponder = this;

@@ -117,6 +117,13 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void Lan()
+		{
+			Assert.False(Parse("android").Lan);
+			Assert.True(Parse("android", "--lan").Lan);
+		}
+
+		[Fact]
 		public void BuildOnlyDoesNotLaunch()
 		{
 			var o = Parse("android", "--build-only");

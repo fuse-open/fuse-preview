@@ -17,9 +17,9 @@ namespace Fuse.Preview
 
 	public class SocketServer : ISocketServer
 	{
-		public static ISocketServer Start(int port, Action<NetworkStream, EndPoint> clientRun)
+		public static ISocketServer Start(IPAddress address, int port, Action<NetworkStream, EndPoint> clientRun)
 		{
-			var server = new SocketServer(new TcpListener(IPAddress.Any, port), clientRun);
+			var server = new SocketServer(new TcpListener(address, port), clientRun);
 			server.Run();
 			return server;
 		}

@@ -74,13 +74,22 @@ namespace Outracks.Simulator.Client
 			app.Children.Add(root);
 		}
 
+		static string Shorten(string text, int max)
+		{
+			if (text == null || text.Length <= max)
+				return text;
+			return text.Substring(0, max) + "...";
+		}
+
 		public static void Show(FakeApp app, string header, string body, string details, IEnumerable<Control> buttons)
 		{
+			// The dialog does not scroll (native text views in a ScrollView get one line's
+			// height), so long text is cut short to keep the buttons visible.
 			var dialog = new Outracks.Simulator.Client.Dialogs.ModalDialog
 			{
 				Header = header,
-				Body = body,
-				Details = details,
+				Body = Shorten(body, 600),
+				Details = Shorten(details, 400),
 			};
 
 			var buttonArray = buttons.ToArray();

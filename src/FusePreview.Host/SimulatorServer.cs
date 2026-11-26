@@ -22,6 +22,7 @@ namespace Fuse.Preview
 	public class SimulatorServer : IDisposable
 	{
 		readonly TcpListener _listener;
+		readonly PreviewConnection _connection;
 		readonly string _projectPath;
 		readonly IReadOnlyList<TargetBuild> _builds;
 		readonly Action<string, string> _onBuilt;
@@ -49,9 +50,10 @@ namespace Fuse.Preview
 		}
 
 		/// <param name="onBuilt">Called with each target and the app built for it.</param>
-		public SimulatorServer(int port, int proxyPort, string projectPath, string unoVersion,
+		public SimulatorServer(PreviewConnection connection, string projectPath, string unoVersion,
 			IReadOnlyList<string> targets, Action<string, string> onBuilt, IReadOnlyList<string> defines = null)
 		{
+			_connection = connection;
 			_projectPath = projectPath;
 			_defines = (defines ?? new string[0]).ToImmutableList();
 			_onBuilt = onBuilt;
@@ -63,18 +65,18 @@ namespace Fuse.Preview
 				{
 					Name = g.Key,
 					Targets = g.ToList(),
-					Builder = new Builder(new UnoBuild(unoVersion, PreviewRunner.TargetFor(g.First()), proxyPort)),
+					Builder = new Builder(new UnoBuild(unoVersion, PreviewRunner.TargetFor(g.First()), connection)),
 					OutputDir = Path.Combine(previewDir, g.Key),
 				})
 				.ToList();
 
 			_reifier = new Reifier(_uxBuild);
 
-			_listener = new TcpListener(IPAddress.Any, port);
+			_listener = new TcpListener(connection.ListenAddress, connection.HostPort);
 			_listener.Start();
 			new Thread(AcceptLoop) { IsBackground = true }.Start();
 
-			PreviewLog.Debug("Simulator host listening on port " + port);
+			PreviewLog.Debug("Simulator host listening on " + connection.ListenAddress + ":" + connection.HostPort);
 			new Thread(BuildAll) { IsBackground = true }.Start();
 		}
 
@@ -238,6 +240,10 @@ namespace Fuse.Preview
 			using (var writer = new BinaryWriter(stream))
 			{
 				PreviewLog.Debug("Preview client connected from " + client.Client.RemoteEndPoint);
+
+				if (!Greet(client, stream, reader, writer))
+					return;
+
 				BinaryMessage.WriteTo(new DebugLog("host", "host", "connected"), writer);
 				writer.Flush();
 
@@ -374,6 +380,51 @@ namespace Fuse.Preview
 				assets.Dispose();
 				PreviewLog.Info("Preview app disconnected");
 			}
+		}
+
+		// The app's first message says which protocol it speaks and proves, with the token built
+		// into it, that it was built from this project. Anything else gets an error the app
+		// shows, and the connection is closed. Apps that connected to several addresses close
+		// the extra connections without a word, which is not worth reporting.
+		bool Greet(TcpClient client, NetworkStream stream, BinaryReader reader, BinaryWriter writer)
+		{
+			IBinaryMessage first;
+			// The whole hello has to arrive in time, not just each part of it.
+			using (new Timer(_ => client.Close(), null, 10000, Timeout.Infinite))
+			try
+			{
+				first = BinaryMessage.ReadFrom(reader, maxLength: 4096);
+			}
+			catch (Exception e) when (e is IOException || e is InvalidDataException || e is ObjectDisposedException)
+			{
+				PreviewLog.Debug("Preview client left before saying hello: " + e.Message);
+				return false;
+			}
+
+			var hello = first.TryParse(Hello.MessageType, Hello.ReadDataFrom);
+			string refusal = null;
+			if (!hello.HasValue)
+				refusal = "This preview app was built by an older fuse-preview. Stop fuse-preview and start it again to rebuild and reinstall the app.";
+			else if (hello.Value.Protocol != Hello.CurrentProtocol)
+				refusal = "This preview app was built by a " + (hello.Value.Protocol < Hello.CurrentProtocol ? "older" : "newer")
+					+ " fuse-preview (protocol " + hello.Value.Protocol + ", this one speaks " + Hello.CurrentProtocol + ")."
+					+ " Stop fuse-preview and start it again to rebuild and reinstall the app.";
+			else if (!_connection.IsValidToken(hello.Value.Token))
+				refusal = "This app was not built by this fuse-preview for this project, so it may not preview it."
+					+ " If it is your preview app, run fuse-preview again to reinstall it.";
+
+			if (refusal == null)
+				return true;
+
+			PreviewLog.Error("Refused a preview app at " + client.Client.RemoteEndPoint + ": " + refusal);
+			try
+			{
+				var error = new ExceptionInfo(Outracks.Simulator.Bytecode.TypeName.Parse(Hello.RefusedType), refusal, "", ImmutableList<ExceptionInfo>.Empty);
+				BinaryMessage.WriteTo(new Error(error), writer);
+				writer.Flush();
+			}
+			catch (IOException) { }
+			return false;
 		}
 
 		// Sends a message to every connected app; returns how many there are.

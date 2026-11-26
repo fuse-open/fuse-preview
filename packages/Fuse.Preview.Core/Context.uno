@@ -29,6 +29,7 @@ namespace Outracks.Simulator.Client
 		public static IPEndPoint[] ProxyEndpoints { get; private set; }
 		public static string Project { get; private set; }
 		public static string[] Defines { get; private set; }
+		public static string Token { get; private set; }
 
 		public static IReflection Reflection { get; set; }
 
@@ -37,11 +38,12 @@ namespace Outracks.Simulator.Client
 			App = app;
 		}
 
-		public static void SetGlobals(IPEndPoint[] proxyEndpoints, string project, string[] defines)
+		public static void SetGlobals(IPEndPoint[] proxyEndpoints, string project, string[] defines, string token)
 		{
 			ProxyEndpoints = proxyEndpoints;
 			Project = project;
 			Defines = defines;
+			Token = token;
 		}
 	}
 	

@@ -38,8 +38,9 @@ namespace Outracks.Simulator.Protocol
 		public static void Write(ExceptionInfo e, BinaryWriter writer)
 		{
 			TypeName.Write(e.Type, writer);
-			writer.Write(e.Message);
-			writer.Write(e.StackTrace);
+			// An exception that was never thrown has no stack trace.
+			writer.Write(e.Message ?? "");
+			writer.Write(e.StackTrace ?? "");
 			List.Write<ExceptionInfo>(writer, e.InnerExceptions, ExceptionInfo.Write);
 		}
 

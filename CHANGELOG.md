@@ -27,6 +27,10 @@ fuse X Studio.
   file and line), exceptions and JavaScript errors that stop the app (with
   where they happened, and Restart app), and errors the app reports while
   running. Saving a fix recovers without reconnecting.
+- Apps only connect from this machine (simulators, and Android over
+  `adb reverse`) unless the `ios` target or `--lan` needs the network, and must
+  present a per-project token built into them. An app built by a different
+  fuse-preview version is told to reinstall instead of failing in odd ways.
 - Published as the npm package `@fuse-open/fuse-preview`; uno and fuselibs come
   from the app's `node_modules`.
 
@@ -37,4 +41,6 @@ fuse X Studio.
 - A failed build no longer launches a stale app.
 - UX compile errors and app diagnostics are printed without `-v`, and an
   exception is printed once with its real type.
+- The connection dialogs show their whole message on iOS, and an exception
+  without a stack trace no longer breaks sending it.
 - Clear errors for a busy port, unknown options and missing option values.

@@ -21,14 +21,12 @@ namespace Fuse.Preview
 		#pragma warning restore 0414
 		readonly BuildTarget _target;
 
-		public UnoBuild(string version) : this(version, PreviewTarget.DotNet) { }
-
-		public UnoBuild(string version, BuildTarget target, int proxyPort = ProxyServer.DefaultPort)
+		public UnoBuild(string version, BuildTarget target, PreviewConnection connection)
 		{
 			_target = target;
 			_fileSystem = new Shell();
 			var cacheCleaner = new CacheCleaner(_fileSystem, version);
-			_simulatorBuilder = new SimulatorBuilder(_fileSystem, cacheCleaner, isHost: true, registerLock: (e) => lockFile = e, proxyPort: proxyPort);
+			_simulatorBuilder = new SimulatorBuilder(_fileSystem, cacheCleaner, isHost: true, registerLock: (e) => lockFile = e, connection: connection);
 		}
 
 		readonly SimulatorBuilder _simulatorBuilder;
