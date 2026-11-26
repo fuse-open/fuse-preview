@@ -47,7 +47,7 @@ namespace Fuse.Preview.Launch
 		}
 
 		// The simulator shares this machine's network, so the baked loopback endpoint works.
-		public static void Launch(string app, string device = null, bool simulator = false)
+		public static void Launch(string app, string device = null, bool simulator = false, bool tablet = false)
 		{
 			EnsureEnvironment();
 
@@ -71,14 +71,14 @@ namespace Fuse.Preview.Launch
 			}
 
 			if (simulator)
-				LaunchSimulator(app, bundle, device);
+				LaunchSimulator(app, bundle, device, tablet);
 			else
 				LaunchDevice(app, bundle, device);
 		}
 
-		static void LaunchSimulator(string app, string bundle, string device)
+		static void LaunchSimulator(string app, string bundle, string device, bool tablet)
 		{
-			var udid = ResolveSimulator(device);
+			var udid = ResolveSimulator(device, tablet);
 			if (udid == null)
 				return;
 
@@ -141,8 +141,9 @@ namespace Fuse.Preview.Launch
 			Tool.Run(Xcrun, "devicectl device process launch --device " + device + " " + bundle, echo: true);
 		}
 
-		// A booted simulator wins; otherwise boot the named one, or the first iPhone.
-		static string ResolveSimulator(string device)
+		// A booted simulator wins; otherwise boot the named one, or the first iPhone. With
+		// tablet, the same for iPads: a booted iPad, or else the first one.
+		static string ResolveSimulator(string device, bool tablet)
 		{
 			var simulators = ListSimulators();
 			if (simulators.Count == 0)
@@ -154,8 +155,14 @@ namespace Fuse.Preview.Launch
 			Simulator picked;
 			if (string.IsNullOrEmpty(device))
 			{
-				picked = simulators.FirstOrDefault(s => s.Booted)
-					?? simulators.FirstOrDefault(s => s.Name.StartsWith("iPhone"));
+				var kind = tablet ? "iPad" : "iPhone";
+				picked = simulators.FirstOrDefault(s => s.Booted && (!tablet || s.Name.StartsWith(kind)))
+					?? simulators.FirstOrDefault(s => s.Name.StartsWith(kind));
+				if (picked == null && tablet)
+				{
+					PreviewLog.Error("No iPad simulator is available; add one in Xcode (Window > Devices and Simulators).");
+					return null;
+				}
 			}
 			else
 			{

@@ -24,6 +24,7 @@ namespace FusePreview.Cli
 		public bool Launch = true;
 		public bool BuildOnly;
 		public bool Lan;
+		public bool Tablet;
 		public bool Verbose;
 
 		// --device values by target.
@@ -86,6 +87,9 @@ namespace FusePreview.Cli
 					case "--lan":
 						options.Lan = true;
 						break;
+					case "--tablet":
+						options.Tablet = true;
+						break;
 					case "--build-only":
 						options.BuildOnly = true;
 						options.Launch = false;
@@ -111,6 +115,10 @@ namespace FusePreview.Cli
 						break;
 				}
 			}
+
+			// Only targets that pick or start a device themselves can pick a tablet.
+			if (options.Tablet && !options.Targets.Contains("android-emu") && !options.Targets.Contains("ios-sim"))
+				throw new UsageException("--tablet picks an iPad simulator or a tablet emulator, so it needs ios-sim or android-emu.");
 
 			if (plainDevice != null)
 			{

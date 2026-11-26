@@ -50,9 +50,9 @@ namespace Fuse.Preview.Launch
 		}
 
 		// A child that outlives this call, e.g. an emulator; it still stops with the preview.
-		public static void Start(string exe, string args)
+		public static Process Start(string exe, string args)
 		{
-			Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true });
+			return Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true });
 		}
 
 		static ProcessStartInfo StartInfo(string exe, string args)

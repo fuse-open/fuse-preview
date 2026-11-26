@@ -70,9 +70,10 @@ namespace FusePreview.Cli
 					if (PreviewRunner.IsAndroid(target))
 						Fuse.Preview.Launch.Android.Launch(
 							project, artifact, options.Port, device, target == "android-emu", options.Avd,
-							hardwareOnly: target == "android" && options.Targets.Contains("android-emu"));
+							hardwareOnly: target == "android" && options.Targets.Contains("android-emu"),
+							tablet: options.Tablet);
 					else
-						Fuse.Preview.Launch.Ios.Launch(artifact, device, target == "ios-sim");
+						Fuse.Preview.Launch.Ios.Launch(artifact, device, target == "ios-sim", options.Tablet);
 				};
 
 			// The server builds each target; each app is installed as soon as its build is done.
@@ -104,6 +105,8 @@ namespace FusePreview.Cli
 			Console.WriteLine("  --device <target>=<id>  the same for one of several targets; repeat for others");
 			Console.WriteLine("  --avd <name>            emulator to start for android-emu (default: the first AVD)");
 			Console.WriteLine("  --no-launch             build and host, but do not install the app");
+			Console.WriteLine("  --tablet                preview on an iPad simulator (ios-sim) or a tablet emulator");
+			Console.WriteLine("                          (android-emu, which makes one if there is none)");
 			Console.WriteLine("  --lan                   let apps connect over the network, e.g. an Android device on");
 			Console.WriteLine("                          Wi-Fi (the ios target always does)");
 			Console.WriteLine("  --build-only            build each target, then exit (non-zero if a build failed)");

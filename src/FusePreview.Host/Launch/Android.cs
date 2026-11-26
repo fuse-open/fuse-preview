@@ -50,13 +50,13 @@ namespace Fuse.Preview.Launch
 		// With hardwareOnly, emulators are left alone (android-emu has one of them).
 		public static void Launch(
 			string projectPath, string apk, int port, string device = null,
-			bool emulator = false, string avd = null, bool hardwareOnly = false)
+			bool emulator = false, string avd = null, bool hardwareOnly = false, bool tablet = false)
 		{
 			EnsureEnvironment();
 
 			var adb = new Adb(AdbPath());
 
-			device = ResolveDevice(adb, device, emulator, avd, hardwareOnly);
+			device = ResolveDevice(adb, device, emulator, avd, hardwareOnly, tablet);
 			if (device == null)
 				return;
 
@@ -87,8 +87,9 @@ namespace Fuse.Preview.Launch
 
 		// --device wins. Otherwise android-emu wants an emulator and starts one when
 		// none is running, while android takes whatever is attached, preferring a
-		// real device when both kinds are.
-		static string ResolveDevice(Adb adb, string device, bool emulator, string avd, bool hardwareOnly)
+		// real device when both kinds are. With tablet, android-emu wants a tablet
+		// emulator, and makes one when there is none.
+		static string ResolveDevice(Adb adb, string device, bool emulator, string avd, bool hardwareOnly, bool tablet)
 		{
 			if (!string.IsNullOrEmpty(device))
 				return device;
@@ -96,6 +97,21 @@ namespace Fuse.Preview.Launch
 			var devices = adb.AttachedDevices();
 			var emulators = devices.Where(IsEmulator).ToArray();
 			var hardware = devices.Where(d => !IsEmulator(d)).ToArray();
+
+			if (emulator && tablet && string.IsNullOrEmpty(avd))
+			{
+				var home = AndroidAvds.Home();
+				var tablets = AndroidAvds.List(home).Where(a => a.IsTablet).Select(a => a.Name).ToList();
+				var running = emulators.Where(e => tablets.Contains(RunningAvd(adb, e))).ToArray();
+				if (running.Length == 1)
+					return running[0];
+				if (running.Length > 1)
+					return Ambiguous(running);
+
+				var name = tablets.FirstOrDefault()
+					?? AndroidAvds.CreateTablet(home, Environment.GetEnvironmentVariable("ANDROID_SDK"));
+				return name == null ? null : StartEmulator(adb, name);
+			}
 
 			if (emulator)
 			{
@@ -124,6 +140,12 @@ namespace Fuse.Preview.Launch
 			}
 
 			return Ambiguous(devices);
+		}
+
+		// "emu avd name" answers with the name, then OK.
+		static string RunningAvd(Adb adb, string serial)
+		{
+			return adb.Capture(serial, "emu avd name").Split('\n').Select(l => l.Trim()).FirstOrDefault() ?? "";
 		}
 
 		static bool IsEmulator(string serial)
@@ -169,15 +191,26 @@ namespace Fuse.Preview.Launch
 				avd = avds[0];
 			}
 
+			// Another emulator may be running already (a phone, when a tablet was asked for).
+			var running = adb.AttachedDevices().Where(IsEmulator).ToList();
+
 			PreviewLog.Info("Starting emulator " + avd + ", this takes a minute or two");
 			// A normal child, so stopping the preview (Ctrl+C) stops the emulator too.
 			// Start one yourself to keep it between runs.
-			Tool.Start(exe, "-avd " + avd);
+			var process = Tool.Start(exe, "-avd " + avd);
 
 			string serial = null;
 			for (var i = 0; i < 90 && serial == null; ++i)
 			{
-				serial = adb.AttachedDevices().FirstOrDefault(IsEmulator);
+				// It quits at once when it cannot run, e.g. without enough disk space, and
+				// says why in its output above.
+				if (process != null && process.HasExited)
+				{
+					PreviewLog.Error("The emulator stopped (exit code " + process.ExitCode + "); its output above says why.");
+					return null;
+				}
+
+				serial = adb.AttachedDevices().FirstOrDefault(d => IsEmulator(d) && !running.Contains(d));
 				if (serial == null)
 					Thread.Sleep(2000);
 			}

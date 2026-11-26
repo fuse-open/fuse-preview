@@ -124,6 +124,14 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void Tablet()
+		{
+			Assert.True(Parse("ios-sim", "--tablet").Tablet);
+			Assert.True(Parse("android", "android-emu", "--tablet").Tablet);
+			Assert.Contains("needs ios-sim or android-emu", ParseError("android", "ios", "--tablet"));
+		}
+
+		[Fact]
 		public void BuildOnlyDoesNotLaunch()
 		{
 			var o = Parse("android", "--build-only");

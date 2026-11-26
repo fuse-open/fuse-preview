@@ -72,6 +72,7 @@ parent folder, so you can run it from anywhere inside the app.
 | `--avd <name>`            | the emulator `android-emu` starts                              |
 | `--port <n>`              | use ports n and n+1, which must both be free (default 12124 and 12125) |
 | `--no-launch`             | build and serve the preview, but do not install the app        |
+| `--tablet`                | preview on an iPad simulator, or a tablet emulator (see below) |
 | `--lan`                   | let apps connect over the network (see below)                  |
 | `--build-only`            | build every target, then exit (non-zero if a build failed)     |
 | `-D<NAME>`                | build with this define, as with `uno build -D` (see below)     |
@@ -80,6 +81,13 @@ parent folder, so you can run it from anywhere inside the app.
 | `-h`, `--help`            | show help                                                      |
 
 Stop fuse-preview with Ctrl+C.
+
+**Tablets.** With `--tablet`, `ios-sim` uses a booted iPad simulator, or boots
+the first one, and `android-emu` uses a running tablet emulator, or starts one.
+If no tablet AVD exists, fuse-preview creates *Fuse Preview Tablet* (a Pixel
+Tablet screen) from the system image of an AVD you have; it takes a few GB once
+used. `--device` and `--avd` still pick a specific one, e.g.
+`--device "iPad mini"`.
 
 **Network.** fuse-preview only accepts connections from this machine:
 simulators share its network, and Android devices and emulators reach it over

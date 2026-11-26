@@ -31,6 +31,8 @@ fuse X Studio.
   `adb reverse`) unless the `ios` target or `--lan` needs the network, and must
   present a per-project token built into them. An app built by a different
   fuse-preview version is told to reinstall instead of failing in odd ways.
+- `--tablet` previews on an iPad simulator or a tablet emulator, creating a
+  tablet AVD from an existing system image when there is none.
 - Published as the npm package `@fuse-open/fuse-preview`; uno and fuselibs come
   from the app's `node_modules`.
 
@@ -49,6 +51,9 @@ fuse X Studio.
   preview icon if the app has none. On iOS the preview icon never applied
   (uno did not find the icon properties as they were spelled), so previews
   showed the default Fuse icon.
+- When the emulator quits at start (e.g. without enough disk space),
+  fuse-preview says so at once instead of waiting three minutes, and a phone
+  emulator that is already running is no longer taken for the one it started.
 - The connection dialogs show their whole message on iOS, and an exception
   without a stack trace no longer breaks sending it.
 - Clear errors for a busy port, unknown options and missing option values.
