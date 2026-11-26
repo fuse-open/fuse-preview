@@ -15,7 +15,6 @@ namespace Outracks.Simulator.Client
 	using Bytecode;
 	using Protocol;
 	using Runtime;
-	using UnoHost;
 
 
 	// Uninitialized state

@@ -10,63 +10,6 @@ using Fuse.Controls;
 using Fuse.Elements;
 using Fuse.Input;
 
-namespace Outracks.UnoHost
-{
-	public class FusionInterop
-	{
-		public static void OnPointerPressed(object obj, Action<float2> handler)
-		{
-			var visual = obj as Element;
-			if (visual == null)
-				return;
-
-			visual.HitTestMode = HitTestMode.LocalBounds;
-			Pointer.Pressed.AddHandler(visual, new FusionInterop { _handler = handler }.Handler);
-		}
-
-		public static void OnPointerMoved(object obj, Action<float2> handler)
-		{
-			var visual = obj as Element;
-			if (visual == null)
-				return;
-
-			visual.HitTestMode = HitTestMode.LocalBounds;
-			Pointer.Moved.AddHandler(visual, new FusionInterop { _handler = handler }.Handler);
-		}
-
-		Action<float2> _handler;
-
-		void Handler(object sender, PointerPressedArgs args)
-		{
-			_handler(args.WindowPoint);
-		}
-		
-		void Handler(object sender, PointerMovedArgs args)
-		{
-			_handler(args.WindowPoint);
-		}
-
-		public static IList<object> HitTest(float2 point)
-		{
-			var visual = Outracks.Simulator.Client.Context.App;
-			var query = new HitTestQuery();
-			var args = new HitTestContext(point, query.Select);
-			visual.HitTest(args);
-			args.Dispose();
-			return query.HitObjects;
-		}
-	}
-
-	class HitTestQuery
-	{
-		public readonly List<object> HitObjects = new List<object>(); 
-		public void Select(HitTestResult result)
-		{
-			HitObjects.Add(result.HitObject);
-		}
-	}
-}
-
 namespace Outracks.Simulator.Client
 {
 	using Runtime;

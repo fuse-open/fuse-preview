@@ -10,7 +10,6 @@ using Uno.Diagnostics;
 
 namespace Outracks.Simulator
 {
-	using UnoHost;
 	using Protocol;
 	
 	public interface ISimulatorClient : IDisposable
