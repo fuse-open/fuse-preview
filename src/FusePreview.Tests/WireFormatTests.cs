@@ -1,0 +1,94 @@
+using System;
+using System.IO;
+using Outracks;
+using Outracks.Simulator;
+using Outracks.Simulator.Bytecode;
+using Outracks.Simulator.Protocol;
+using Xunit;
+
+namespace FusePreview.Tests
+{
+	// The host writes these and the device reads them with the same shared sources, so a
+	// round trip on the host checks that writing and reading agree. The framing in
+	// BinaryMessage has a separate device copy; the expected bytes pin its layout.
+	public class WireFormatTests
+	{
+		static T RoundTrip<T>(Action<BinaryWriter> write, Func<BinaryReader, T> read)
+		{
+			using (var stream = new MemoryStream())
+			{
+				using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true))
+					write(writer);
+
+				stream.Position = 0;
+				using (var reader = new BinaryReader(stream))
+				{
+					var result = read(reader);
+					Assert.Equal(stream.Length, stream.Position);
+					return result;
+				}
+			}
+		}
+
+		[Fact]
+		public void MessageFraming()
+		{
+			var message = new DebugLog("device-id", "Pixel", "hello");
+
+			using (var stream = new MemoryStream())
+			{
+				using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true))
+					message.WriteTo(writer);
+
+				// Type as a string, then the payload length as an int, then the payload.
+				stream.Position = 0;
+				using (var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, true))
+				{
+					Assert.Equal(DebugLog.MessageType, reader.ReadString());
+					var length = reader.ReadInt32();
+					Assert.Equal(stream.Length - stream.Position, length);
+				}
+
+				stream.Position = 0;
+				using (var reader = new BinaryReader(stream))
+				{
+					var raw = BinaryMessage.ReadFrom(reader);
+					var parsed = raw.TryParse(DebugLog.MessageType, DebugLog.ReadDataFrom);
+					Assert.True(parsed.HasValue);
+					Assert.Equal("hello", parsed.Value.Message);
+					Assert.Equal("Pixel", parsed.Value.DeviceName);
+				}
+			}
+		}
+
+		[Theory]
+		[InlineData("Fuse.Controls.Panel")]
+		[InlineData("Uno.Collections.List<Fuse.Elements.Element>")]
+		[InlineData("Fuse.Reactive.IObservable")]
+		public void TypeNames(string name)
+		{
+			var type = TypeName.Parse(name);
+			var copy = RoundTrip(w => TypeName.Write(type, w), TypeName.Read);
+			Assert.Equal(type.FullName, copy.FullName);
+		}
+
+		[Theory]
+		[InlineData("text")]
+		[InlineData("")]
+		[InlineData(null)]
+		public void StringLiterals(string value)
+		{
+			var copy = RoundTrip(w => Expression.Write(new StringLiteral(value), w), Expression.Read);
+			Assert.Equal(value, Assert.IsType<StringLiteral>(copy).StringValue);
+		}
+
+		[Fact]
+		public void Optionals()
+		{
+			var some = RoundTrip(w => Optional.Write(w, Optional.Some("x"), (s, bw) => bw.Write(s)), r => Optional.Read(r, br => br.ReadString()));
+			var none = RoundTrip(w => Optional.Write(w, Optional.None<string>(), (s, bw) => bw.Write(s)), r => Optional.Read(r, br => br.ReadString()));
+			Assert.Equal("x", some.Value);
+			Assert.False(none.HasValue);
+		}
+	}
+}

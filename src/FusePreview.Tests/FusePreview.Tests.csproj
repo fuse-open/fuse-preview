@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.3.2" />
+    <PackageReference Include="xunit" Version="2.4.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.4.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="$(UnoLib)/*.dll" />
+    <Reference Include="$(UnoBin)/*.dll" />
+    <ProjectReference Include="../FusePreview.Cli/FusePreview.Cli.csproj" />
+    <ProjectReference Include="../FusePreview.Host/FusePreview.Host.csproj" />
+    <ProjectReference Include="../FusePreview.Simulator/FusePreview.Simulator.csproj" />
+    <ProjectReference Include="../FusePreview.Core/FusePreview.Core.csproj" />
+  </ItemGroup>
+</Project>

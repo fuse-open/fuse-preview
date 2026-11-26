@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../FusePreview.Host/FusePreview.Host.csproj" />
+    <InternalsVisibleTo Include="FusePreview.Tests" />
   </ItemGroup>
 
   <!--
