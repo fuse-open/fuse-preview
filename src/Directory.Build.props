@@ -31,6 +31,6 @@
     <Error Condition="!Exists('$(UnoBin)/uno.dll')"
            Text="uno was not found at $(UnoRoot). Build uno there, or pass -p:UnoRoot=/path/to/uno." />
     <Error Condition="!Exists('$(UnoLib)/UnoCore.dll')"
-           Text="The Uno runtime assemblies are missing from $(UnoLib). See 'Setup' in the README." />
+           Text="The Uno runtime assemblies are missing from $(UnoLib). Run scripts/update-uno-runtime.sh." />
   </Target>
 </Project>

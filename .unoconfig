@@ -1,0 +1,13 @@
+// Used when fuse-preview runs from this checkout (src/FusePreview.Cli/bin/...), and by
+// scripts/pack.sh. It expects uno and fuselibs next to fuse-preview:
+//
+//   Fuse/uno  Fuse/fuselibs  Fuse/fuse-preview
+//
+// With it, apps need no .unoconfig of their own to find uno, fuselibs and the preview
+// packages. Put machine-specific settings (android.sdk.directory, ...) in the app's
+// .unoconfig or ~/.unoconfig instead of here.
+
+searchPaths.sources += ../uno/lib
+searchPaths.sources += ../fuselibs/Source
+searchPaths.sources += packages
+uno.command: ../uno/bin/uno
