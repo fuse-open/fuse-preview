@@ -42,7 +42,7 @@ to point at tools fuse-preview cannot find, see below.)
 ### Run
 
 ```
-fuse-preview <target> [project] [options]
+fuse-preview <target>... [project] [options]
 ```
 
 | Target        | Previews on                                                         |
@@ -52,6 +52,10 @@ fuse-preview <target> [project] [options]
 | `ios`         | an iOS device connected by USB (needs `--device <udid>`, see [iOS devices](#ios-devices)) |
 | `ios-sim`     | the booted iOS simulator; boots the first iPhone simulator if none is |
 
+Give several targets to preview on all of them at once, for example
+`fuse-preview android ios-sim`. Each app is built in turn and installed as soon
+as its build is done, and every save updates all of them.
+
 `project` is a `.unoproj` file or the folder that contains one. If you leave it
 out, fuse-preview looks for a `.unoproj` in the current folder, then in each
 parent folder, so you can run it from anywhere inside the app.
@@ -59,6 +63,7 @@ parent folder, so you can run it from anywhere inside the app.
 | Option                    | Effect                                                         |
 |---------------------------|----------------------------------------------------------------|
 | `--device <serial\|name>` | use this device or simulator (adb serial, UDID or name)        |
+| `--device <target>=<id>`  | the same for one of several targets, e.g. `--device ios=<udid>`; repeat for others |
 | `--avd <name>`            | the emulator `android-emu` starts                              |
 | `--port <n>`              | use ports n and n+1, which must both be free (default 12124 and 12125) |
 | `--no-launch`             | build and serve the preview, but do not install the app        |

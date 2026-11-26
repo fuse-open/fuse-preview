@@ -8,79 +8,165 @@ using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Threading;
 using Outracks;
+using Outracks.IO;
 using Outracks.Simulator;
+using Outracks.Simulator.Parser;
 using Outracks.Simulator.Protocol;
 using Uno.ProjectFormat;
 
 namespace Fuse.Preview
 {
-	// Hosts the preview: builds the project once, accepts preview clients and
-	// speaks the simulator protocol (type, byte count, payload).
+	// Hosts the preview: builds the project for each target, accepts preview clients and
+	// speaks the simulator protocol (type, byte count, payload). Every connected app gets
+	// the same bytecode, compiled against the first build that succeeds.
 	public class SimulatorServer : IDisposable
 	{
 		readonly TcpListener _listener;
 		readonly string _projectPath;
-		readonly string _target;
-		readonly Action<string> _onBuilt;
-		readonly Builder _builder;
+		readonly IReadOnlyList<TargetBuild> _builds;
+		readonly Action<string, string> _onBuilt;
+		readonly ReplaySubject<Optional<ProjectBuild>> _uxBuild = new ReplaySubject<Optional<ProjectBuild>>(1);
 		readonly Reifier _reifier;
+		readonly List<LockFile> _locks = new List<LockFile>();
 
-		volatile bool _built;
+		volatile bool _hasUxBuild;
 		volatile IReadOnlyDictionary<string, string> _bundleBaseline = new Dictionary<string, string>();
 		bool _running = true;
 
-		public SimulatorServer(int port, int proxyPort, string projectPath, string unoVersion, string target,
-			Action<string> onBuilt)
+		// One build serves every target that installs the same app: android and android-emu.
+		class TargetBuild
+		{
+			public string Name;
+			public List<string> Targets;
+			public Builder Builder;
+			public string OutputDir;
+		}
+
+		/// <param name="onBuilt">Called with each target and the app built for it.</param>
+		public SimulatorServer(int port, int proxyPort, string projectPath, string unoVersion,
+			IReadOnlyList<string> targets, Action<string, string> onBuilt)
 		{
 			_projectPath = projectPath;
-			_target = target;
 			_onBuilt = onBuilt;
 
-			_builder = new Builder(new UnoBuild(unoVersion, PreviewRunner.TargetFor(target), proxyPort));
-			_reifier = new Reifier(_builder);
+			var previewDir = Path.Combine(Path.GetDirectoryName(projectPath), "build", "preview");
+			_builds = targets
+				.GroupBy(PreviewRunner.BuildName)
+				.Select(g => new TargetBuild
+				{
+					Name = g.Key,
+					Targets = g.ToList(),
+					Builder = new Builder(new UnoBuild(unoVersion, PreviewRunner.TargetFor(g.First()), proxyPort)),
+					OutputDir = Path.Combine(previewDir, g.Key),
+				})
+				.ToList();
+
+			_reifier = new Reifier(_uxBuild);
 
 			_listener = new TcpListener(IPAddress.Any, port);
 			_listener.Start();
 			new Thread(AcceptLoop) { IsBackground = true }.Start();
 
 			PreviewLog.Debug("Simulator host listening on port " + port);
-			StartBuild();
+			new Thread(BuildAll) { IsBackground = true }.Start();
 		}
 
-		void StartBuild()
+		// Builds one target after the other, in the order given, so the first app is ready as
+		// soon as possible; each app is installed while the next one builds.
+		void BuildAll()
 		{
 			_bundleBaseline = PreviewAssets.SnapshotBundle(_projectPath, PreviewLog.Info);
-			_builder.Build(Observable.Return(
-					new BuildProject(_projectPath, ImmutableList<string>.Empty, false, false)))
+			var several = _builds.Count > 1;
+
+			foreach (var build in _builds)
+			{
+				if (!_running)
+					return;
+
+				if (!TryLock(build))
+					continue;
+
+				if (several)
+					PreviewLog.Info("Building " + build.Name);
+
+				var result = Build(build);
+				if (!result.HasValue)
+				{
+					PreviewLog.Error(several
+						? build.Name + " build failed, not launching it."
+						: "Build failed, not launching the preview app.");
+					continue;
+				}
+
+				PreviewLog.Info(several ? build.Name + " build succeeded" : "Build succeeded");
+
+				// The first build that succeeds is the one UX is compiled against. Publishing it
+				// compiles the UX and sends it to apps already connected, which must not hold up
+				// the next build.
+				if (!_hasUxBuild)
+				{
+					_hasUxBuild = true;
+					ThreadPool.QueueUserWorkItem(_ => _uxBuild.OnNext(result));
+				}
+
+				var artifact = PreviewRunner.FindArtifact(build.OutputDir, build.Targets[0]);
+				if (artifact == null)
+				{
+					PreviewLog.Error("The " + build.Name + " build left no app to install in " + build.OutputDir + ".");
+					continue;
+				}
+
+				if (_onBuilt != null)
+					foreach (var target in build.Targets)
+					{
+						var t = target;
+						new Thread(() => _onBuilt(t, artifact)) { IsBackground = true }.Start();
+					}
+			}
+
+			// Without any build, apps that connect are told to rebuild instead of getting nothing.
+			if (!_hasUxBuild)
+				_uxBuild.OnNext(Optional.None());
+		}
+
+		Optional<ProjectBuild> Build(TargetBuild build)
+		{
+			using (var ended = new ManualResetEventSlim())
+			using (build.Builder
+				.Build(Observable.Return(new BuildProject(
+					_projectPath, ImmutableList<string>.Empty, false, false, build.OutputDir)))
 				.Subscribe(m =>
 				{
-					// Show the build output as uno writes it. Issues are part of that output, and a
-					// failed build is reported below.
+					// Show the build output as uno writes it; issues are part of that output.
 					if (m is BuildLogged logged && logged.Text.Trim().Length > 0)
 						PreviewLog.Info(logged.Text.TrimEnd());
 
-					if (m is Ended ended)
-					{
-						// A failed build must not hand over the previous artifact: the app
-						// would connect to a host that has no build and only ask to rebuild.
-						if (!ended.Success)
-						{
-							PreviewLog.Error("Build failed, not launching the preview app.");
-							return;
-						}
+					if (m is Ended)
+						ended.Set();
+				}))
+			{
+				ended.Wait();
+			}
 
-						PreviewLog.Info("Build succeeded");
+			return build.Builder.Result.Take(1).Wait();
+		}
 
-						var artifact = PreviewRunner.FindArtifact(_projectPath, _target);
-						if (artifact == null)
-							return;
-
-						_built = true;
-
-						if (_onBuilt != null)
-							_onBuilt(artifact);
-					}
-				});
+		// Two previews of the same project and target would build into the same directory.
+		bool TryLock(TargetBuild build)
+		{
+			try
+			{
+				Directory.CreateDirectory(build.OutputDir);
+				var lockFile = new LockFile(AbsoluteFilePath.Parse(Path.Combine(build.OutputDir, ".lock")));
+				lock (_locks)
+					_locks.Add(lockFile);
+				return true;
+			}
+			catch (IOException)
+			{
+				PreviewLog.Error("Another fuse-preview is already previewing " + build.Name + " for this project; skipping " + build.Name + ".");
+				return false;
+			}
 		}
 
 		void AcceptLoop()
@@ -240,13 +326,7 @@ namespace Fuse.Preview
 
 		void SendWhenBuilt(Subject<GenerateBytecode> requests)
 		{
-			if (_built)
-			{
-				requests.OnNext(NewRequest());
-				return;
-			}
-
-			_builder.Result.Where(result => result.HasValue).Take(1)
+			_uxBuild.Where(result => result.HasValue).Take(1)
 				.Subscribe(_ => requests.OnNext(NewRequest()));
 		}
 
@@ -325,6 +405,9 @@ namespace Fuse.Preview
 		{
 			_running = false;
 			_listener.Stop();
+			lock (_locks)
+				foreach (var l in _locks)
+					l.Dispose();
 		}
 	}
 }

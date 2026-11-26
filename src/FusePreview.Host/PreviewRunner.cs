@@ -1,26 +1,28 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
 
 namespace Fuse.Preview
 {
-	// Entry point for the CLI: hosts the preview of one project and hands each successful
-	// build to the caller, which installs it.
+	// Entry point for the CLI: hosts the preview of one project on one or more targets, and
+	// hands each successful build to the caller, which installs it.
 	public static class PreviewRunner
 	{
 		public static readonly string[] Targets = { "android", "android-emu", "ios", "ios-sim" };
 
-		// Starts the proxy the preview app connects to, registers this project with it, builds,
-		// and waits for Ctrl+C.
-		public static void StartHost(int port, string projectPath, string target, Action<string> onBuilt = null)
+		// Starts the proxy the preview apps connect to, registers this project with it, builds
+		// for each target, and waits for Ctrl+C. onBuilt gets each target and its app.
+		public static void StartHost(int port, string projectPath, IReadOnlyList<string> targets, Action<string, string> onBuilt = null)
 		{
-			// The build runs before anything is launched, so the toolchain paths have to be
+			// The builds run before anything is launched, so the toolchain paths have to be
 			// in place already.
-			EnsureEnvironment(target);
+			foreach (var target in targets)
+				EnsureEnvironment(target);
 
 			using (var proxy = ProxyServer.Start(PreviewLog.Info, port))
-			using (var server = new SimulatorServer(port + 1, port, projectPath, "dev", target, onBuilt))
+			using (var server = new SimulatorServer(port + 1, port, projectPath, "dev", targets, onBuilt))
 			{
 				proxy.AddProject(port + 1, "", projectPath, new string[0]);
 				PreviewLog.Info("Proxy listening on port " + port + ", host on " + (port + 1) + " (Ctrl+C to stop)");
@@ -44,6 +46,9 @@ namespace Fuse.Preview
 		public static bool IsAndroid(string target) => target == "android" || target == "android-emu";
 		public static bool IsIos(string target) => target == "ios" || target == "ios-sim";
 
+		// Targets that install the same app share a build, and its directory under build/preview.
+		internal static string BuildName(string target) => target == "android-emu" ? "android" : target;
+
 		internal static Uno.Build.BuildTarget TargetFor(string target)
 		{
 			switch (target)
@@ -59,9 +64,9 @@ namespace Fuse.Preview
 			}
 		}
 
-		internal static string FindArtifact(string projectPath, string target)
+		// The app a build for target left in its output directory.
+		internal static string FindArtifact(string root, string target)
 		{
-			var root = Path.Combine(Path.GetDirectoryName(projectPath), "build", "preview", "previewhost");
 			if (!Directory.Exists(root))
 				return null;
 

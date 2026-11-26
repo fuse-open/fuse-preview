@@ -47,15 +47,16 @@ namespace Fuse.Preview.Launch
 		}
 
 		// Reverses the proxy port so 127.0.0.1:<port> on the device reaches this machine.
+		// With hardwareOnly, emulators are left alone (android-emu has one of them).
 		public static void Launch(
 			string projectPath, string apk, int port, string device = null,
-			bool emulator = false, string avd = null)
+			bool emulator = false, string avd = null, bool hardwareOnly = false)
 		{
 			EnsureEnvironment();
 
 			var adb = new Adb(AdbPath());
 
-			device = ResolveDevice(adb, device, emulator, avd);
+			device = ResolveDevice(adb, device, emulator, avd, hardwareOnly);
 			if (device == null)
 				return;
 
@@ -87,7 +88,7 @@ namespace Fuse.Preview.Launch
 		// --device wins. Otherwise android-emu wants an emulator and starts one when
 		// none is running, while android takes whatever is attached, preferring a
 		// real device when both kinds are.
-		static string ResolveDevice(Adb adb, string device, bool emulator, string avd)
+		static string ResolveDevice(Adb adb, string device, bool emulator, string avd, bool hardwareOnly)
 		{
 			if (!string.IsNullOrEmpty(device))
 				return device;
@@ -109,6 +110,11 @@ namespace Fuse.Preview.Launch
 				return hardware[0];
 			if (hardware.Length > 1)
 				return Ambiguous(hardware);
+			if (hardwareOnly)
+			{
+				PreviewLog.Error("No Android device connected for 'android' (the emulator is for 'android-emu'); skipping it.");
+				return null;
+			}
 			if (devices.Length == 1)
 				return devices[0];
 			if (devices.Length == 0)

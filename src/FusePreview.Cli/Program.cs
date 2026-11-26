@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Fuse.Preview;
@@ -40,25 +41,27 @@ namespace FusePreview.Cli
 			if (project == null)
 				return 1;
 
-			Console.WriteLine("fuse-preview " + options.Target);
+			Console.WriteLine("fuse-preview " + string.Join(" ", options.Targets));
 			Console.WriteLine("  project : " + project);
 			Console.WriteLine("  port    : " + options.Port);
 			Console.WriteLine("  launch  : " + (options.Launch ? "yes" : "no"));
 			Console.WriteLine();
 
-			Action<string> launch = null;
+			Action<string, string> launch = null;
 			if (options.Launch)
-				launch = artifact =>
+				launch = (target, artifact) =>
 				{
-					if (PreviewRunner.IsAndroid(options.Target))
+					var device = options.DeviceFor(target);
+					if (PreviewRunner.IsAndroid(target))
 						Fuse.Preview.Launch.Android.Launch(
-							project, artifact, options.Port, options.Device, options.Target == "android-emu", options.Avd);
+							project, artifact, options.Port, device, target == "android-emu", options.Avd,
+							hardwareOnly: target == "android" && options.Targets.Contains("android-emu"));
 					else
-						Fuse.Preview.Launch.Ios.Launch(artifact, options.Device, options.Target == "ios-sim");
+						Fuse.Preview.Launch.Ios.Launch(artifact, device, target == "ios-sim");
 				};
 
-			// The server builds; the app is installed as soon as it has.
-			PreviewRunner.StartHost(options.Port, project, options.Target, launch);
+			// The server builds each target; each app is installed as soon as its build is done.
+			PreviewRunner.StartHost(options.Port, project, options.Targets, launch);
 			return 0;
 		}
 
@@ -114,9 +117,9 @@ namespace FusePreview.Cli
 
 		static void Usage()
 		{
-			Console.WriteLine("Usage: fuse-preview <target> [project] [options]");
+			Console.WriteLine("Usage: fuse-preview <target>... [project] [options]");
 			Console.WriteLine();
-			Console.WriteLine("Targets:");
+			Console.WriteLine("Targets (give several to preview on all of them at once):");
 			Console.WriteLine("  android      preview on a device, or the only emulator attached");
 			Console.WriteLine("  android-emu  preview on an emulator, starting one if none is running");
 			Console.WriteLine("  ios          preview on an iOS device (needs --device)");
@@ -125,9 +128,12 @@ namespace FusePreview.Cli
 			Console.WriteLine("project is a .unoproj or its directory. Without it, the .unoproj in the");
 			Console.WriteLine("current directory or the closest parent directory is used.");
 			Console.WriteLine();
+			Console.WriteLine("Example: fuse-preview android ios-sim");
+			Console.WriteLine();
 			Console.WriteLine("Options:");
 			Console.WriteLine("  --port <n>              proxy port; the host uses the next one (default " + DefaultPort + ")");
 			Console.WriteLine("  --device <serial|name>  install on this device or simulator (default: the only one)");
+			Console.WriteLine("  --device <target>=<id>  the same for one of several targets; repeat for others");
 			Console.WriteLine("  --avd <name>            emulator to start for android-emu (default: the first AVD)");
 			Console.WriteLine("  --no-launch             build and host, but do not install the app");
 			Console.WriteLine("  -v, --verbose           show tool commands, protocol messages and stack traces");
@@ -136,21 +142,42 @@ namespace FusePreview.Cli
 
 		class Options
 		{
-			public string Target;
+			public readonly List<string> Targets = new List<string>();
 			public string Project;
 			public int Port = DefaultPort;
-			public string Device;
 			public string Avd;
 			public bool Launch = true;
 			public bool Verbose;
 
+			// --device values by target; the key null is a plain --device <id>.
+			readonly Dictionary<string, string> _devices = new Dictionary<string, string>();
+
+			public string DeviceFor(string target)
+			{
+				return _devices.TryGetValue(target, out var device) ? device : null;
+			}
+
 			public static Options Parse(string[] args)
 			{
-				var options = new Options { Target = args[0] };
-				if (!PreviewRunner.Targets.Contains(options.Target))
-					throw new UsageException("Unknown preview target '" + options.Target + "', expected one of: " + string.Join(", ", PreviewRunner.Targets) + ".");
+				var options = new Options();
 
-				for (var i = 1; i < args.Length; ++i)
+				// Targets come first; the first argument that is not one is the project or an option.
+				var i = 0;
+				for (; i < args.Length && PreviewRunner.Targets.Contains(args[i]); ++i)
+				{
+					// 'fuse-preview ios-sim ios' used to mean the project in ./ios.
+					if (i > 0 && Directory.Exists(args[i]))
+						throw new UsageException("'" + args[i] + "' is both a target and a folder here; to preview the folder, write ./" + args[i] + ".");
+					if (!options.Targets.Contains(args[i]))
+						options.Targets.Add(args[i]);
+				}
+
+				if (options.Targets.Count == 0)
+					throw new UsageException("Unknown preview target '" + args[0] + "', expected one of: " + string.Join(", ", PreviewRunner.Targets) + ".");
+
+				string plainDevice = null;
+
+				for (; i < args.Length; ++i)
 				{
 					var arg = args[i];
 					switch (arg)
@@ -161,7 +188,17 @@ namespace FusePreview.Cli
 								throw new UsageException("--port expects a number from 1 to 65534, got '" + port + "'.");
 							break;
 						case "--device":
-							options.Device = Value(args, ref i);
+							var device = Value(args, ref i);
+							var eq = device.IndexOf('=');
+							var forTarget = eq > 0 ? device.Substring(0, eq) : null;
+							if (forTarget != null && PreviewRunner.Targets.Contains(forTarget))
+							{
+								if (!options.Targets.Contains(forTarget))
+									throw new UsageException("--device " + device + " names " + forTarget + ", which is not being previewed.");
+								options._devices[forTarget] = device.Substring(eq + 1);
+							}
+							else
+								plainDevice = device;
 							break;
 						case "--avd":
 							options.Avd = Value(args, ref i);
@@ -181,6 +218,13 @@ namespace FusePreview.Cli
 							options.Project = arg;
 							break;
 					}
+				}
+
+				if (plainDevice != null)
+				{
+					if (options.Targets.Count > 1)
+						throw new UsageException("With several targets, say which one a device is for: --device <target>=" + plainDevice + ".");
+					options._devices[options.Targets[0]] = plainDevice;
 				}
 
 				return options;
