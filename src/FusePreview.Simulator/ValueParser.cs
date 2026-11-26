@@ -1,7 +1,7 @@
 using Uno.Build;
 using Uno.UX.Markup.Common;
 using System.Linq;
-﻿using System;
+using System;
 using System.IO;
 using System.Reflection;
 using Outracks.Simulator.Bytecode;

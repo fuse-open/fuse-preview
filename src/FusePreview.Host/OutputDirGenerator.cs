@@ -18,8 +18,9 @@ namespace Fuse.Preview
 				_handle.WriteByte((byte)'f');
 				_handle.Flush();
 			}
-			try { _handle.Lock(0, 1); } // File locking is not supported on macOS
-			catch (PlatformNotSupportedException) { }
+			// FileShare.None already locks the file; FileStream.Lock is not supported on macOS.
+			if (!OperatingSystem.IsMacOS())
+				_handle.Lock(0, 1);
 		}
 
 		public void Dispose()

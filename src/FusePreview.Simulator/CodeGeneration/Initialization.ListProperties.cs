@@ -1,5 +1,5 @@
 using System.Linq;
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Outracks.Simulator.Bytecode;
 using Outracks.Simulator.UXIL;
 using Uno.UX.Markup.UXIL;

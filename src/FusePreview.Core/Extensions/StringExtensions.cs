@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
@@ -10,8 +10,8 @@ namespace Outracks
 	{
 		public static string Obfuscated(this string value)
 		{
-			var sha512 = new SHA512Managed();
-			return BitConverter.ToString(sha512.ComputeHash(Encoding.UTF8.GetBytes(value)));
+			using (var sha512 = SHA512.Create())
+				return BitConverter.ToString(sha512.ComputeHash(Encoding.UTF8.GetBytes(value)));
 		}
 
 		static public string ToBase64(this string toEncode)

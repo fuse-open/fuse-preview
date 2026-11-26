@@ -95,10 +95,7 @@ namespace Outracks.IO
 	{
 		public static AbsoluteFilePath GetCodeBaseFilePath(this Assembly assembly)
 		{
-			if (Platform.IsWindows)
-				return AbsoluteFilePath.Parse(assembly.CodeBase.StripPrefix("file:///"));
-			else
-				return AbsoluteFilePath.Parse(assembly.CodeBase.StripPrefix("file://"));
+			return AbsoluteFilePath.Parse(assembly.Location);
 		}
 	}
 
