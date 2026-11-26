@@ -9,7 +9,6 @@ namespace Outracks.Simulator
 	{
 		public static ProjectObjectIdentifiers Create(Project project, IDataTypeProvider typeInfo, Action<Exception> onError)
 		{
-			var idToNode = ImmutableDictionary.CreateBuilder<ObjectIdentifier, Node>();
 			var nodeToId = ImmutableDictionary.CreateBuilder<Node, ObjectIdentifier>();
 
 
@@ -24,7 +23,6 @@ namespace Outracks.Simulator
 					foreach (var node in document.NodesInDocumentOrder)
 					{
 						var id = new ObjectIdentifier(path, index);
-						idToNode[id] = node;
 						nodeToId[node] = id;
 						index++;
 					}
@@ -37,22 +35,11 @@ namespace Outracks.Simulator
 
 			return new ProjectObjectIdentifiers
 			{
-				_idToNode = idToNode.ToImmutable(),
 				_nodeToId = nodeToId.ToImmutable(),
 			};
 		}
 
-		ImmutableDictionary<ObjectIdentifier, Node> _idToNode;
 		ImmutableDictionary<Node, ObjectIdentifier> _nodeToId;
-
-		public Optional<Node> TryGetNode(ObjectIdentifier id)
-		{
-			Node node;
-			if (_idToNode.TryGetValue(id, out node))
-				return node;
-
-			return Optional.None();
-		}
 
 		public Optional<ObjectIdentifier> TryGetIdentifier(Node node)
 		{

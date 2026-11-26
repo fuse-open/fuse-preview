@@ -18,15 +18,5 @@ namespace Outracks.Simulator.Protocol
 			writer.Write(Success);
 			AbsoluteDirectoryPath.Write(writer, BuildDirectory);
 		}
-
-		public static Ended ReadDataFrom(BinaryReader reader)
-		{
-			return new Ended
-			{
-				Command = BinaryMessage.ReadFrom(reader),
-				Success = reader.ReadBoolean(),
-				BuildDirectory = AbsoluteDirectoryPath.Read(reader)
-			};
-		}
 	}
 }

@@ -13,14 +13,5 @@ namespace Outracks.Simulator.Protocol
 			writer.Write(str.Contents);
 		}
 
-		public static UxFileContents Read(BinaryReader reader)
-		{
-			return new UxFileContents
-			{
-				Path = reader.ReadString(),
-				Contents = reader.ReadString(),
-			};
-		}
-
 	}
 }

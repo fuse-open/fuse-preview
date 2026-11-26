@@ -13,13 +13,5 @@ namespace Outracks.Simulator.Protocol
 		{
 			Command.WriteTo(writer);
 		}
-
-		public static Started ReadDataFrom(BinaryReader reader)
-		{
-			return new Started
-			{
-				Command = BinaryMessage.ReadFrom(reader)
-			};
-		}
 	}
 }

@@ -53,18 +53,6 @@ namespace Fuse.Preview
 			Optional.Write(writer, Source, (Action<BinaryWriter, SourceReference>) SourceReference.Write);
 		}
 
-		public static BuildIssueDetected ReadDataFrom(BinaryReader reader)
-		{
-			return new BuildIssueDetected
-			{
-				BuildId = GuidSerializer.ReadGuid(reader),
-				Severity = (BuildIssueType)Enum.Parse(typeof(BuildIssueType), reader.ReadString()),
-				Code = reader.ReadString(),
-				Message = reader.ReadString(),
-				Source = Optional.Read(reader, (Func<BinaryReader, SourceReference>)SourceReference.Read),
-			};
-		}
-
 		public override string ToString()
 		{
 			return string.Format(
@@ -73,16 +61,6 @@ namespace Fuse.Preview
 				Severity, Code,
 				Message);
 		}
-	}
-
-	// Be careful changing the names, it means the API changes!
-	public enum BuildIssueTypeData
-	{
-		Unknown,
-		FatalError,
-		Error,
-		Warning,
-		Message,
 	}
 
 }

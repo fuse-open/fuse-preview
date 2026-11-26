@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -27,7 +27,6 @@ namespace Fuse.Preview
 		readonly Action<string> _logWarning;
 		readonly AndroidPortReverser _portReverser;
 		readonly PreviewConnection _connection;
-		bool _hasReversedPort;
 
 		public ProxyServer(Action<string> logWarning, AndroidPortReverser portReverser, PreviewConnection connection)
 		{
@@ -39,10 +38,6 @@ namespace Fuse.Preview
 		}
 
 		readonly Subject<Unit> _isEmpty = new Subject<Unit>();
-		public IObservable<Unit> IsEmpty
-		{
-			get { return _isEmpty; }
-		}
 
 		public void AddProject(int port, string code, string projectPath, string[] defines)
 		{
@@ -56,29 +51,6 @@ namespace Fuse.Preview
 					Defines = defines,
 				};
 			}
-		}
-
-		public void RemoveProject(int port)
-		{
-			lock (_projects)
-			{
-				_projects.Remove(port);
-				if(_projects.Count <= 0)
-					_isEmpty.OnNext(Unit.Default);
-			}
-		}
-
-		public void UpdateReversedPorts(bool shouldUpdate)
-		{
-			if (_hasReversedPort && shouldUpdate == false)
-				return;
-
-			_portReverser.ReversePortOrLogErrors(
-				ReportFactory.FallbackReport,
-				remotePort: _socketServer.LocalEndPoint.Port,
-				localPort: _socketServer.LocalEndPoint.Port);
-
-			_hasReversedPort = true;
 		}
 
 		void ClientThread(NetworkStream stream, EndPoint proxyClientAddress)

@@ -35,18 +35,6 @@ namespace Outracks.Simulator.UXIL
 
 		}
 
-		public static Optional<TextPosition> TryGetTextPosition(this XObject element)
-		{
-			IXmlLineInfo info = element;
-			if (!info.HasLineInfo())
-				return Optional.None();
-
-			return new TextPosition(
-				new LineNumber(info.LineNumber),
-				new CharacterNumber(info.LinePosition));
-
-		}
-
 		public static IEnumerable<Node> AllNodesInProject(this Project project)
 		{
 			return project.RootClasses
@@ -96,27 +84,6 @@ namespace Outracks.Simulator.UXIL
 				new TypeMemberName(v.Enum.Literals.First(l => l.Value == v.LiteralIntValue).Name));
 		}
 
-		public static Optional<StaticMemberName> GetResetMethod(this Property p)
-		{
-			if (p.IsAttachedProperty())
-				return new StaticMemberName(
-					p.Facet.DeclaringType.GetTypeName(),
-					new TypeMemberName("Reset" + p.Facet.Name.AfterLast(".")));
-
-			return Optional.None();
-		}
-
-
-		public static bool IsSize(this Property p)
-		{
-			return p.Facet.DataType.FullName == "Uno.UX.Size";
-		}
-
-		public static bool IsSize2(this Property p)
-		{
-			return p.Facet.DataType.FullName == "Uno.UX.Size2";
-		}
-
 		public static StaticMemberName GetSetMethodName(this Property p)
 		{
 			var ap = (IAttachedProperty)p.Facet;
@@ -131,13 +98,6 @@ namespace Outracks.Simulator.UXIL
 			return new StaticMemberName(
 				p.Facet.DeclaringType.GetTypeName(),
 				new TypeMemberName(ap.GetMethodName));
-		}
-
-		public static StaticMemberName GetPropertyObjectField(this Property p)
-		{
-			return new StaticMemberName(
-				p.Facet.DeclaringType.GetTypeName(),
-				new TypeMemberName(p.Facet.Name + "Property"));
 		}
 
 		public static IEnumerable<Property> SinglePropertiesWithValues(this Node node)

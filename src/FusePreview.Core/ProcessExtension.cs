@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reactive.Linq;
@@ -10,18 +10,6 @@ namespace Outracks
 {
 	public static class ProcessExtension
 	{
-		public static void ReadCharacters(this StreamReader stream, IObserver<string> lines)
-		{
-			new Thread(() =>
-			{
-				PushCharacterChunksToObserver(stream, lines);
-				lines.OnCompleted();
-			})
-			{
-				Name = "Consume characters from stream",
-				IsBackground = true,
-			}.Start();
-		}
 
 		static void PushCharacterChunksToObserver(TextReader stream, IObserver<string> lines)
 		{

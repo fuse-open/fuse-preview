@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Outracks.Diagnostics;
 using Outracks.Fuse.Analytics;
 
@@ -41,13 +41,8 @@ namespace Outracks
 
 		private class NullReport : IReport
 		{
-			public void Fatal(object o, Exception exception = null, ReportTo destination = ReportTo.Log) { }
-			public void Error(object o, ReportTo destination = ReportTo.Log) { }
 			public void Exception(object o, Exception e, ReportTo destination = ReportTo.Log) { }
 			public void Warn(object o, ReportTo destination = ReportTo.Log) { }
-			public void Info(object o, ReportTo destination = ReportTo.Log) { }
-			public void Debug(object o, ReportTo destination = ReportTo.Log) { }
-			public IReport ConfigureSync(bool reportSynchronously) { return this; }
 		}
 	}
 }

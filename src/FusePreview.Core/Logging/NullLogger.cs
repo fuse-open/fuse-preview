@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using log4net;
 using log4net.Core;
 
@@ -6,7 +6,6 @@ namespace Outracks
 {
 	public class NullLogger : ILog
 	{
-		public static readonly NullLogger Instance = new NullLogger();
 		public ILogger Logger { get; private set; }
 		public void Debug(object message) {}
 		public void Debug(object message, Exception exception) {}

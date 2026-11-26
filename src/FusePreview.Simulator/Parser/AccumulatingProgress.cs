@@ -9,11 +9,6 @@ namespace Outracks.Simulator.Parser
 
 		System.Collections.Immutable.ImmutableList<T> _reportedProgress = ImmutableList.Create<T>();
 
-		public System.Collections.Immutable.ImmutableList<T> GetProgressSoFar()
-		{
-			return _reportedProgress;
-		}
-
 		public AccumulatingProgress(IProgress<T> progress)
 		{
 			_progress = progress;

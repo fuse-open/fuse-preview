@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
@@ -12,7 +12,6 @@ namespace Fuse.Preview
 {
 	public interface ISocketServer : IDisposable
 	{
-		IPEndPoint LocalEndPoint { get; }
 	}
 
 	public class SocketServer : ISocketServer
@@ -28,11 +27,6 @@ namespace Fuse.Preview
 		readonly Action<NetworkStream, EndPoint> _clientRun;
 		readonly CancellationTokenSource _cancelSource = new CancellationTokenSource();
 		readonly AutoResetEvent _doneCanceling = new AutoResetEvent(false);
-
-		public IPEndPoint LocalEndPoint
-		{
-			get { return (IPEndPoint)_listener.Server.LocalEndPoint; }
-		}
 
 		SocketServer(TcpListener listener, Action<NetworkStream, EndPoint> clientRun)
 		{

@@ -32,11 +32,6 @@ namespace Outracks.Simulator
 			return -1;
 		}
 
-		public static int OrdinalIndexOf(this string str, string seperator)
-		{
-			return str.IndexOf(seperator);
-		}
-
 		public static string AfterLast(this string s, string seperator)
 		{
 			var index = s.OrdinalLastIndexOf(seperator);
@@ -48,23 +43,6 @@ namespace Outracks.Simulator
 		public static string BeforeLast(this string s, string seperator)
 		{
 			var index = s.OrdinalLastIndexOf(seperator);
-			if (index == -1)
-				throw new Exception();
-			return s.Substring(0, index);
-
-		}
-
-		public static string AfterFirst(this string s, string seperator)
-		{
-			var index = s.IndexOf(seperator);
-			if (index == -1)
-				throw new Exception();
-			return s.Substring(index + seperator.Length);
-		}
-
-		public static string BeforeFirst(this string s, string seperator)
-		{
-			var index = s.IndexOf(seperator);
 			if (index == -1)
 				throw new Exception();
 			return s.Substring(0, index);

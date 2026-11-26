@@ -27,15 +27,12 @@ namespace Outracks.Simulator.Parser
 
 		public bool CanGet { get { return true; } }
 		public bool CanSet { get { return true; } }
-
-		public bool IsUXOnlyAutoIfClassProperty { get { return false; } }
 		public bool IsUXAutoNameTableProperty { get { return false; } }
 		public bool IsUXAutoClassNameProperty { get { return false; } }
 
 		public bool IsUXNameProperty { get { return false; } }
 		public bool IsUXFileNameProperty { get { return false; } }
 		public bool IsConstructorArgument { get { return false; } }
-		public bool IsStyleList { get { return false; } }
 		public bool IsActualDataTypeAvailable { get { return true; } }
 		public bool IsOfGenericArgumentType { get { return false; } }
 
@@ -58,17 +55,7 @@ namespace Outracks.Simulator.Parser
 			get { return AutoBindingType.None; }
 		}
 
-		public string StyleListAddMethod
-		{
-			get { throw new InvalidOperationException(); }
-		}
-
 		public string OriginSetterName
-		{
-			get { throw new InvalidOperationException(); }
-		}
-
-		public string ValueChangedEvent
 		{
 			get { throw new InvalidOperationException(); }
 		}

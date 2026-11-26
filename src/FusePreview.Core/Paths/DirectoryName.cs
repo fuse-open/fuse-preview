@@ -9,22 +9,6 @@ namespace Outracks.IO
 		public static DirectoryName ParentDirectory = new DirectoryName("..");
 		public static DirectoryName CurrentDirectory = new DirectoryName(".");
 
-		public static IValidationResult<DirectoryName> Validate(string directoryName)
-		{
-			if (string.IsNullOrEmpty(directoryName))
-				return ValidationResult.Invalid<DirectoryName>("directory name is null or empty");
-
-			if (directoryName.Any(Path.GetInvalidPathChars().Contains))
-				return ValidationResult.Invalid<DirectoryName>("directory name contains invalid characters");
-
-			return ValidationResult.Valid(new DirectoryName(directoryName));
-		}
-
-		public static DirectoryName GetRandomDirectoryName()
-		{
-			return new DirectoryName(Path.GetRandomFileName());
-		}
-
 		readonly string _string;
 
 		public DirectoryName(string directoryName)

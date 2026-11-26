@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Runtime.InteropServices;
 
 namespace Outracks
@@ -12,8 +12,6 @@ namespace Outracks
 		public enum HANDLE_FLAGS : uint
 		{
 			None = 0,
-			INHERIT = 1,
-			PROTECT_FROM_CLOSE = 2
-		}
+			INHERIT = 1		}
 	}
 }

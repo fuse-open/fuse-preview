@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using Newtonsoft.Json;
 
@@ -7,22 +7,6 @@ namespace Outracks.IO
 	[JsonConverter(typeof(PathJsonConverter))]
 	public partial class AbsoluteDirectoryPath
 	{
-		public static IValidationResult<AbsoluteDirectoryPath> Validate(string nativePath)
-		{
-			return TryParse(nativePath).AsValidationResult("Invalid path");
-		}
-
-		public static Optional<AbsoluteDirectoryPath> TryParse(string nativePath)
-		{
-			try
-			{
-				return Parse(nativePath);
-			}
-			catch (Exception)
-			{
-				return Optional.None();
-			}
-		}
 
 		/// <exception cref="InvalidPath"></exception>
 		/// <exception cref="ArgumentException"></exception>
@@ -61,17 +45,6 @@ namespace Outracks.IO
 	[JsonConverter(typeof(PathJsonConverter))]
 	public partial class RelativeDirectoryPath
 	{
-		public static Optional<RelativeDirectoryPath> TryParse(string nativePath)
-		{
-			try
-			{
-				return Parse(nativePath);
-			}
-			catch (Exception)
-			{
-				return Optional.None();
-			}
-		}
 
 		/// <exception cref="InvalidPath"></exception>
 		public static RelativeDirectoryPath Parse(string nativePath)
@@ -138,17 +111,6 @@ namespace Outracks.IO
 	[JsonConverter(typeof(PathJsonConverter))]
 	public partial class RelativeFilePath
 	{
-		public static Optional<RelativeFilePath> TryParse(string nativePath)
-		{
-			try
-			{
-				return Parse(nativePath);
-			}
-			catch (Exception)
-			{
-				return Optional.None();
-			}
-		}
 
 		/// <exception cref="InvalidPath"></exception>
 		public static RelativeFilePath Parse(string nativePath)
@@ -165,19 +127,6 @@ namespace Outracks.IO
 			{
 				throw new InvalidPath(nativePath, e);
 			}
-		}
-	}
-
-	public static class UriExtensionMethods
-	{
-		public static AbsoluteFilePath ToAbsoluteFilePath(this Uri uri)
-		{
-			return AbsoluteFilePath.Parse(Uri.UnescapeDataString(uri.AbsolutePath));
-		}
-
-		public static AbsoluteDirectoryPath ToAbsoluteDirectoryPath(this Uri uri)
-		{
-			return AbsoluteDirectoryPath.Parse(Uri.UnescapeDataString(uri.LocalPath));
 		}
 	}
 }

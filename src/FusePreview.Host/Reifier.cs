@@ -31,11 +31,6 @@ namespace Fuse.Preview
 			_builds = builds;
 		}
 
-		public IObservable<Optional<ProjectMarkup>> Result
-		{
-			get { return _result; }
-		}
-
 		/// <remarks> This function will update Result as a side-effect </remarks>
 		/// <returns> (RebuildRequired | (Started (LogEvent)* [BytecodeGenerated] Ended))* </returns>
 		public IObservable<IBinaryMessage> Reify(IObservable<GenerateBytecode> args)

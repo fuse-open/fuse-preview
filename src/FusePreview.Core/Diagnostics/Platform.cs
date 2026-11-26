@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -15,9 +15,6 @@ namespace Outracks.Diagnostics
 
 	public static class Platform
 	{
-		public static readonly Version WindowsVista = new Version(6, 0);
-		public static readonly Version Windows8_1 = new Version(6, 3);
-		public static readonly Version ElCapitan = new Version(10, 11);
 		public static readonly OS OperatingSystem;
 		public static readonly Version OperatingSystemVersion;
 		public static readonly bool IsMac;

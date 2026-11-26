@@ -11,22 +11,5 @@ namespace Outracks.IO
 			using (var writer = new StreamWriter(stream))
 				writer.Write(text);
 		}
-
-		public static void ReplaceText(this IFileSystem fileSystem, AbsoluteFilePath path, string text)
-		{
-			using (var stream = fileSystem.Create(path))
-			using (var writer = new StreamWriter(stream))
-				writer.Write(text);
-		}
-
-		public static void ReplaceText(this IFileSystem fileSystem, AbsoluteFilePath path, string text, int attempts)
-		{
-			RetryLoop.Try(attempts,
-				() =>
-				{
-					fileSystem.ReplaceText(path, text);
-					return Unit.Default;
-				});
-		}
 	}
 }

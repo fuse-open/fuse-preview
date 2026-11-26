@@ -31,7 +31,6 @@ namespace Outracks.Simulator.Parser
 
 		/// <exception cref="InvalidMarkup"></exception>
 		/// <exception cref="CyclicClassHierarchy"></exception>
-		/// <exception cref="TypeNotFound"></exception>
 		/// <exception cref="UnknownBaseClass"></exception>
 		/// <exception cref="UnknownMemberType"></exception>
 		/// <exception cref="UnknownError"></exception>

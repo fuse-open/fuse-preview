@@ -10,19 +10,9 @@ namespace Outracks
 			return new HashSet<T>(items).SetEquals(others);
 		}
 
-		public static IEnumerable<T> Intersect<T>(this IEnumerable<T> self, T item)
-		{
-			return self.Intersect(new[] { item });
-		}
-
 		public static IEnumerable<T> UnionOne<T>(this IEnumerable<T> self, T item)
 		{
 			return self.Union(new[] { item });
-		}
-
-		public static IEnumerable<T> ExceptOne<T>(this IEnumerable<T> self, T item)
-		{
-			return self.Except(new[] { item });
 		}
 
 		public static IEnumerable<T> ConcatOne<T>(this IEnumerable<T> self, T item)

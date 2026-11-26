@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using log4net;
 
 namespace Outracks
@@ -17,16 +17,6 @@ namespace Outracks
 			_synchronousCloudReporting = synchronousCloudReporting;
 		}
 
-		public void Fatal(object o, Exception exception = null, ReportTo destination = ReportTo.Log)
-		{
-			SendReport(destination, LogLevel.Fatal, o, exception);
-		}
-
-		public void Error(object o, ReportTo destination = ReportTo.Log)
-		{
-			SendReport(destination, LogLevel.Error, o, null);
-		}
-
 		public void Exception(object o, Exception e, ReportTo destination = ReportTo.Log)
 		{
 			SendReport(destination, LogLevel.Error, o, e);
@@ -35,21 +25,6 @@ namespace Outracks
 		public void Warn(object o, ReportTo destination = ReportTo.Log)
 		{
 			SendReport(destination, LogLevel.Warning, o, null);
-		}
-
-		public void Info(object o, ReportTo destination = ReportTo.Log)
-		{
-			SendReport(destination, LogLevel.Info, o, null);
-		}
-
-		public void Debug(object o, ReportTo destination = ReportTo.Log)
-		{
-			SendReport(destination, LogLevel.Debug, o, null);
-		}
-
-		public IReport ConfigureSync(bool reportSynchronously)
-		{
-			return new Report(_log, _logClient, reportSynchronously);
 		}
 
 		void SendReport(ReportTo destination, LogLevel level, object message, Exception exception)
@@ -103,11 +78,6 @@ namespace Outracks
 		}
 	}
 
-	class ErrorWithoutException : Exception
-	{
-		public ErrorWithoutException(string message) : base(message) { }
-	}
-
 	public interface ILogClient {
 		void Send(string message);
 	}
@@ -124,12 +94,9 @@ namespace Outracks
 	[Flags]
 	public enum ReportTo
 	{
-		None = 0,
 
 		Log = 1 << 1,
 		User = 1 << 2,
 		Headquarters = 1 << 3,
-
-		LogAndUser = Log | User,
 	}
 }

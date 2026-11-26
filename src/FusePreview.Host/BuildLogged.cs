@@ -37,14 +37,5 @@ namespace Fuse.Preview
 			writer.WriteGuid(BuildId);
 			writer.Write(Text);
 		}
-
-		public static BuildLogged ReadDataFrom(BinaryReader reader)
-		{
-			return new BuildLogged
-			{
-				BuildId = GuidSerializer.ReadGuid(reader),
-				Text = reader.ReadString()
-			};
-		}
 	}
 }

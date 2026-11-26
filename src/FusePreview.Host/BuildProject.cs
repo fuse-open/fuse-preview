@@ -39,28 +39,9 @@ namespace Outracks.Simulator.Protocol
 			writer.Write(OutputDir);
 		}
 
-		public static BuildProject ReadDataFrom(BinaryReader reader)
-		{
-			var id = reader.ReadGuid();
-			var projectPath = reader.ReadString();
-			var defines = List.Read(reader, (Func<BinaryReader, string>)ReadDefine);
-			var buildLibraries = reader.ReadBoolean();
-			var verbose = reader.ReadBoolean();
-			var outputDir = reader.ReadString();
-			return new BuildProject(projectPath, defines, buildLibraries, verbose, outputDir)
-			{
-				Id = id,
-			};
-		}
-
 		static void WriteDefine(string str, BinaryWriter writer)
 		{
 			writer.Write(str);
-		}
-
-		static string ReadDefine(BinaryReader reader)
-		{
-			return reader.ReadString();
 		}
 
 	}

@@ -7,10 +7,6 @@ namespace Outracks.IO
 {
 	public partial class RelativeDirectoryPath : IRelativePath, IDirectoryPath, IEquatable<RelativeDirectoryPath>
 	{
-		public static RelativeDirectoryPath Empty
-		{
-			get { return null; } // we are using null for this for now, considering replacing
-		}
 
 		public RelativeDirectoryPath BasePath { get; private set; }
 

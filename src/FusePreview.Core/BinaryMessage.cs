@@ -31,13 +31,6 @@ namespace Outracks
 			}
 		}
 
-		public static T[] SubArray<T>(this T[] data, int index, int length)
-		{
-			var result = new T[length];
-			Array.Copy(data, index, result, 0, length);
-			return result;
-		}
-
 		// maxLength guards against a peer that is not a preview app announcing a huge message;
 		// with it, the type name is limited too.
 		public static IBinaryMessage ReadFrom(BinaryReader reader, int maxLength = int.MaxValue)

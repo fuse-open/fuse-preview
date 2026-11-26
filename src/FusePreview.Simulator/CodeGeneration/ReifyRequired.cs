@@ -15,10 +15,5 @@ namespace Outracks.Simulator.Protocol
 		public void WriteDataTo(BinaryWriter writer)
 		{
 		}
-
-		public static ReifyRequired ReadDataFrom(BinaryReader reader)
-		{
-			return new ReifyRequired();
-		}
 	}
 }

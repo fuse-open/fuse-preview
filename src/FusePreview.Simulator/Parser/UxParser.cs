@@ -27,7 +27,7 @@ namespace Outracks.Simulator.Parser
 		/// <exception cref="UserCodeContainsErrors"></exception>
 		public Project Parse(System.Collections.Immutable.ImmutableList<UxFileContents> documents, IMarkupErrorLog reporter)
 		{
-			const string restartSuggestion = "Restarting Fuse might be required for changes in Uno code to take effect";
+			const string restartSuggestion = "changes to .uno code need fuse-preview to be restarted";
 
 			try
 			{
@@ -43,11 +43,6 @@ namespace Outracks.Simulator.Parser
 			catch (CyclicClassHierarchy)
 			{
 				reporter.ReportError("UX class hierarchy contains cycles");
-				throw;
-			}
-			catch (TypeNotFound e)
-			{
-				reporter.ReportError(e.File, 1, "Type " + e.TypeName + " not found (" + restartSuggestion + ")");
 				throw;
 			}
 			catch (UnknownBaseClass e)

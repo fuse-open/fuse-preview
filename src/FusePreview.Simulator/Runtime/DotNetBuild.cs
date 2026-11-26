@@ -43,27 +43,6 @@ namespace Outracks.Simulator.Client
 			return Path.Combine(outputDir, "metadata.json");
 		}
 
-		public static DotNetBuild LoadMetadata(string outputDir)
-		{
-			using (var stream = File.OpenRead(GetMetadataPath(outputDir)))
-				return ReadFrom(stream);
-		}
-
-		public static DotNetBuild ReadFrom(Stream stream)
-		{
-			return Parse(JToken.ReadFrom(new JsonTextReader(new StreamReader(stream))));
-		}
-
-		public static DotNetBuild Parse(JToken json)
-		{
-			return new DotNetBuild(
-				assembly: json["Assembly"].ToObject<string>(),
-				entrypointClass: json["EntrypointClass"].ToObject<string>(),
-				generatedTypeNames: json["GeneratedTypeNames"].ToObject<Dictionary<JToken, JToken>>().ToDictionary(
-					kv => kv.Key.ToObject<string>(),
-					kv => kv.Value.ToObject<string>()));
-		}
-
 		public void WriteTo(Stream stream)
 		{
 			using (var writer = new JsonTextWriter(new StreamWriter(stream)))

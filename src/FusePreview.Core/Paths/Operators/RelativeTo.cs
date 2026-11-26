@@ -1,28 +1,7 @@
-﻿namespace Outracks.IO
+namespace Outracks.IO
 {
 	public static class RelativeToExtension
 	{
-		public static IAbsolutePath Rebase(this IAbsolutePath path, AbsoluteDirectoryPath from, AbsoluteDirectoryPath onto)
-		{
-			return onto.Combine(path.RelativeTo(from));
-		}
-
-		public static AbsoluteFilePath Rebase(this AbsoluteFilePath path, AbsoluteDirectoryPath from, AbsoluteDirectoryPath onto)
-		{
-			return onto / path.RelativeTo(from);
-		}
-
-		public static AbsoluteDirectoryPath Rebase(this AbsoluteDirectoryPath path, AbsoluteDirectoryPath from, AbsoluteDirectoryPath onto)
-		{
-			return onto / path.RelativeTo(from);
-		}
-
-		public static IRelativePath RelativeTo(this IAbsolutePath destination, AbsoluteDirectoryPath source)
-		{
-			return destination.MatchWith(
-				(AbsoluteFilePath file) => (IRelativePath)file.RelativeTo(source),
-				(AbsoluteDirectoryPath dir) => (IRelativePath)dir.RelativeTo(source));
-		}
 
 		public static RelativeFilePath RelativeTo(this AbsoluteFilePath destination, AbsoluteDirectoryPath source)
 		{

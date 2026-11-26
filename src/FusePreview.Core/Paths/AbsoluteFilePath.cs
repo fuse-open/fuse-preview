@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 
@@ -9,22 +9,11 @@ namespace Outracks.IO
 		public AbsoluteDirectoryPath ContainingDirectory { get; private set; }
 
 		public FileName Name { get; private set; }
-		string IAbsolutePath.Name { get { return Name.ToString(); } }
 
 		internal AbsoluteFilePath(FileName name, AbsoluteDirectoryPath containingDirectory)
 		{
 			ContainingDirectory = containingDirectory;
 			Name = name;
-		}
-
-		public IEnumerable<IName> Parts
-		{
-			get
-			{
-				return ContainingDirectory == null
-					? new[] { (IName)Name }
-					: ContainingDirectory.Parts.ConcatOne((IName)Name);
-			}
 		}
 		public string NativePath
 		{

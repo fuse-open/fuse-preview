@@ -311,7 +311,6 @@ src/FusePreview.Cli/          the fuse-preview command
 src/FusePreview.Host/         the host: proxy, build, file watching, asset sync
 src/FusePreview.Host/Launch/  installing and starting the app (Android, iOS)
 src/FusePreview.Simulator/    the UX compiler: parser, UXIL, code generation
-src/FusePreview.Protocol/     build messages
 src/FusePreview.Core/         common code from Studio (paths, optionals, ...)
 packages/Fuse.Preview.Core/   the preview client inside the app (Uno)
 packages/Outracks.Simulator/  bytecode, messages and the virtual machine (Uno)

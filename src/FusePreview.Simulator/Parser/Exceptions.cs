@@ -1,4 +1,4 @@
-﻿namespace Outracks.Simulator.Parser
+namespace Outracks.Simulator.Parser
 {
 	public class UserCodeContainsErrors : BuildFailed
 	{
@@ -32,18 +32,6 @@
 			File = file;
 			Position = position;
 			_message = message;
-		}
-	}
-
-	class TypeNotFound : UserCodeContainsErrors
-	{
-		public readonly string TypeName;
-		public readonly string File;
-
-		public TypeNotFound(string typeName, string file)
-		{
-			TypeName = typeName;
-			File = file;
 		}
 	}
 

@@ -13,7 +13,6 @@ namespace Outracks
 	// Host replacement for Studio's ShellOSX (which is AppKit-based).
 	public class BclShell : IOldShell
 	{
-		public string Name => "macOS";
 
 		public IAbsolutePath ResolveAbsolutePath(string nativePath) => AbsoluteFilePath.Parse(nativePath);
 
@@ -30,9 +29,6 @@ namespace Outracks
 			Directory.GetDirectories(path.NativePath, pattern).Select(AbsoluteDirectoryPath.Parse);
 
 		public bool Exists(IAbsolutePath path) => File.Exists(path.NativePath) || Directory.Exists(path.NativePath);
-
-		public FileStream Open(AbsoluteFilePath path, FileMode mode, FileAccess access, FileShare share) =>
-			File.Open(path.NativePath, mode, access, share);
 
 		public Stream OpenRead(AbsoluteFilePath path) => File.OpenRead(path.NativePath);
 		public Stream OpenWrite(AbsoluteFilePath path) => File.OpenWrite(path.NativePath);
@@ -55,24 +51,9 @@ namespace Outracks
 
 		public IObservable<FileSystemEventData> Watch(AbsoluteDirectoryPath path, Optional<string> filter = default(Optional<string>)) =>
 			Observable.Never<FileSystemEventData>();
-
-		public void OpenWithDefaultApplication(AbsoluteFilePath path) => Start("open", path.NativePath.QuoteSpace());
-		public void OpenFolder(AbsoluteDirectoryPath path) => Start("open", path.NativePath.QuoteSpace());
-		public void ShowInFolder(AbsoluteFilePath path) => Start("open", "-R " + path.NativePath.QuoteSpace());
-		public void OpenTerminal(AbsoluteDirectoryPath dir) => Start("open", "-a Terminal " + dir.NativePath.QuoteSpace());
-
-		static void Start(string command, string args) =>
-			Process.Start(new ProcessStartInfo(command) { Arguments = args, UseShellExecute = false });
 	}
 
 	public class BclFilePermission : IFilePermission
 	{
-		public void SetPermission(AbsoluteFilePath file, FileSystemPermission permission, FileSystemGroup group)
-		{
-		}
-
-		public void SetPermission(AbsoluteDirectoryPath dir, FileSystemPermission permission, FileSystemGroup group, bool recursive = false)
-		{
-		}
 	}
 }

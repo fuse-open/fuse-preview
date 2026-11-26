@@ -96,11 +96,6 @@ namespace Outracks.Simulator
 			return new UniqueNames(_names.SetItem(fn, parameter), _namesInverse.SetItem(parameter, fn));
 		}
 
-		public bool Contains(Node node)
-		{
-			return _names.ContainsKey(node);
-		}
-
 		public bool Contains(Variable var)
 		{
 			return _namesInverse.ContainsKey(var);

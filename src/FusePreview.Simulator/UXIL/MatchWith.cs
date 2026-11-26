@@ -22,16 +22,6 @@ namespace Outracks.Simulator.UXIL
 		}
 
 		public static T MatchWith<T>(
-			this IProperty self,
-			Func<IAttachedProperty, T> a1,
-			Func<IProperty, T> a2)
-		{
-			var t1 = self as IAttachedProperty; if (t1 != null) return a1(t1);
-			var t2 = self; if (t2 != null) return a2(t2);
-			throw new ArgumentException();
-		}
-
-		public static T MatchWith<T>(
 			this Node self,
 			Func<DocumentScope, T> a1,
 			Func<ObjectNode, T> a2,

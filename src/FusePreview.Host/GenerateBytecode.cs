@@ -23,12 +23,5 @@ namespace Outracks.Simulator.Protocol
 			List.Write(writer, UxFiles, (Action<UxFileContents, BinaryWriter>)UxFileContents.Write);
 		}
 
-		public static GenerateBytecode ReadDataFrom(BinaryReader reader)
-		{
-			var id = reader.ReadGuid();
-			var uxFiles = List.Read(reader, (Func<BinaryReader, UxFileContents>)UxFileContents.Read);
-			return new GenerateBytecode(id, uxFiles);
-		}
-
 	}
 }

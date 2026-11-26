@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -74,12 +74,6 @@ namespace Outracks
 			hierarchy.Root.Level = Level.Info;
 			hierarchy.Configured = true;
 			_isSetup = true;
-		}
-
-		public static void SetLogLevel(Level level)
-		{
-			((Hierarchy)LogManager.GetRepository()).Root.Level = level;
-			((Hierarchy)LogManager.GetRepository()).RaiseConfigurationChanged(EventArgs.Empty);
 		}
 
 		private static string LogDirectory

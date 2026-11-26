@@ -27,18 +27,5 @@ namespace Outracks.Simulator.Parser
 		{
 			writer.Write(Assembly);
 		}
-
-		public static SerializedData ReadDataFrom(BinaryReader reader)
-		{
-			return new SerializedData
-			{
-				Assembly = reader.ReadString(),
-			};
-		}
-
-		public class SerializedData
-		{
-			public string Assembly { get; set; }
-		}
 	}
 }

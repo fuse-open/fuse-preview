@@ -11,7 +11,6 @@ namespace Outracks.IO
 
 		public DirectoryName Name { get; private set; }
 
-		string IAbsolutePath.Name {  get { return Name.ToString(); } }
 
 		internal AbsoluteDirectoryPath(DirectoryName name, AbsoluteDirectoryPath basePath = null)
 		{

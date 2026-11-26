@@ -67,10 +67,5 @@ namespace Outracks.Simulator.CodeGeneration
 		{
 			return n.InstanceType == InstanceType.Global;
 		}
-
-		public static bool IsOuterClassDeclaration(this Node n)
-		{
-			return n is ClassNode && ((ClassNode)n).IsInnerClass == false;
-		}
 	}
 }

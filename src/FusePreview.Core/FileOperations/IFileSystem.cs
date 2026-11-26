@@ -47,10 +47,6 @@ namespace Outracks.IO
 
 		/// <exception cref="IOException"></exception>
 		/// <exception cref="UnauthorizedAccessException"></exception>
-		FileStream Open(AbsoluteFilePath path, FileMode mode, FileAccess access, FileShare share);
-
-		/// <exception cref="IOException"></exception>
-		/// <exception cref="UnauthorizedAccessException"></exception>
 		Stream OpenRead(AbsoluteFilePath path);
 
 		/// <exception cref="IOException"></exception>
@@ -89,45 +85,5 @@ namespace Outracks.IO
 		IObservable<Unit> Watch(AbsoluteFilePath file);
 
 		IObservable<FileSystemEventData> Watch(AbsoluteDirectoryPath path, Optional<string> filter = default(Optional<string>));
-	}
-
-	public static class AssemblyExtensions
-	{
-		public static AbsoluteFilePath GetCodeBaseFilePath(this Assembly assembly)
-		{
-			return AbsoluteFilePath.Parse(assembly.Location);
-		}
-	}
-
-	public static class FileSystemExtensions
-	{
-		public static Optional<IAbsolutePath> TryResolveAbsolutePath(this IFileSystem fs, string nativePath)
-		{
-			try
-			{
-				return Optional.Some(fs.ResolveAbsolutePath(nativePath));
-			}
-			catch (InvalidPath)
-			{
-				return Optional.None();
-			}
-			catch (SecurityException)
-			{
-				return Optional.None();
-			}
-		}
-
-		public static void Move(this IFileSystem fileSystem, IAbsolutePath source, IAbsolutePath destination)
-		{
-			source.Do(
-				(AbsoluteFilePath file) => fileSystem.Move(file, (AbsoluteFilePath) destination),
-				(AbsoluteDirectoryPath dir) => fileSystem.Move(dir, (AbsoluteDirectoryPath) destination));
-		}
-
-		public static void CreateIfNotExists(this IFileSystem fileSystem, AbsoluteDirectoryPath dir)
-		{
-			if (!fileSystem.Exists(dir))
-				fileSystem.Create(dir);
-		}
 	}
 }

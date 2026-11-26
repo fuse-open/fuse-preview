@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reactive;
@@ -8,23 +8,10 @@ namespace Outracks.IO
 {
 	public interface IOldShell : IFileSystem
 	{
-		string Name { get; }
-
-		void OpenWithDefaultApplication(AbsoluteFilePath path);
-		void OpenFolder(AbsoluteDirectoryPath path);
-		void ShowInFolder(AbsoluteFilePath path);
-		void OpenTerminal(AbsoluteDirectoryPath containingDirectory);
 	}
 
 	public interface IFilePermission
 	{
-		void SetPermission(AbsoluteFilePath file, FileSystemPermission permission, FileSystemGroup group);
-
-		void SetPermission(
-			AbsoluteDirectoryPath dir,
-			FileSystemPermission permission,
-			FileSystemGroup group,
-			bool recursive = false);
 	}
 
 	public class Shell : IShell
@@ -69,11 +56,6 @@ namespace Outracks.IO
 			return _shellImpl.GetDirectories(path, searchPattern);
 		}
 
-		public FileStream Open(AbsoluteFilePath path, FileMode mode, FileAccess access, FileShare share)
-		{
-			return File.Open(path.NativePath, mode, access, share);
-		}
-
 		public Stream OpenRead(AbsoluteFilePath path)
 		{
 			return _shellImpl.OpenRead(path);
@@ -97,21 +79,6 @@ namespace Outracks.IO
 		public void Copy(AbsoluteFilePath source, AbsoluteFilePath destination)
 		{
 			_shellImpl.Copy(source, destination);
-		}
-
-		public void Copy(AbsoluteDirectoryPath source, AbsoluteDirectoryPath destination)
-		{
-			Directory.CreateDirectory(destination.NativePath);
-			foreach (var fileInfo in new DirectoryInfo(source.NativePath).GetFiles())
-			{
-				fileInfo.CopyTo((destination / fileInfo.Name).NativePath, true);
-			}
-			foreach (var directoryInfo in new DirectoryInfo(source.NativePath).GetDirectories())
-			{
-				var sourceDir = (source / directoryInfo.Name);
-				var destDir = (destination / directoryInfo.Name);
-				Copy(sourceDir, destDir);
-			}
 		}
 
 		public void Move(AbsoluteFilePath source, AbsoluteFilePath destination)
@@ -142,43 +109,6 @@ namespace Outracks.IO
 		public IObservable<Unit> Watch(AbsoluteFilePath file)
 		{
 			return _shellImpl.Watch(file);
-		}
-
-		public string Name { get { return _shellImpl.Name; } }
-
-		public void OpenWithDefaultApplication(AbsoluteFilePath path)
-		{
-			_shellImpl.OpenWithDefaultApplication(path);
-		}
-
-		public void OpenFolder(AbsoluteDirectoryPath path)
-		{
-			//TODO: is this needed ? ps.UpdatePathEnvironment();
-			_shellImpl.OpenFolder(path);
-		}
-
-		public void ShowInFolder(AbsoluteFilePath path)
-		{
-			_shellImpl.ShowInFolder(path);
-		}
-
-		public void OpenTerminal(AbsoluteDirectoryPath containingDirectory)
-		{
-			_shellImpl.OpenTerminal(containingDirectory);
-		}
-
-		public void SetPermission(AbsoluteFilePath file, FileSystemPermission permission, FileSystemGroup group)
-		{
-			_filePermissionImpl.SetPermission(file, permission, group);
-		}
-
-		public void SetPermission(
-			AbsoluteDirectoryPath dir,
-			FileSystemPermission permission,
-			FileSystemGroup group,
-			bool recursive = false)
-		{
-			_filePermissionImpl.SetPermission(dir, permission, group, recursive);
 		}
 
 		public IObservable<FileSystemEventData> Watch(AbsoluteDirectoryPath path, Optional<string> filter = default(Optional<string>))
