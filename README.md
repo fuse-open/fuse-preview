@@ -57,7 +57,9 @@ Give several targets to preview on all of them at once, for example
 as its build is done, and every save updates all of them.
 
 The preview app is installed as *Name (preview)*, where *Name* is the
-project's `Title`, or the project name if it has none.
+project's `Title`, or the project name if it has none. Its icon is the app's
+icon (the largest of `Icon` and the per-size `Android.Icons` and `iOS.Icons`)
+with a play badge, or the Fuse preview icon if the app has none.
 
 `project` is a `.unoproj` file or the folder that contains one. If you leave it
 out, fuse-preview looks for a `.unoproj` in the current folder, then in each
@@ -390,4 +392,6 @@ About the published package:
 ## License
 
 MIT, see [LICENSE.txt](LICENSE.txt). fuse-preview is derived from the preview in
-[fuse X Studio](https://github.com/fuse-open/fuse-studio).
+[fuse X Studio](https://github.com/fuse-open/fuse-studio). It uses
+[ImageSharp](https://github.com/SixLabors/ImageSharp) 2.1 (Apache-2.0) to draw
+the preview icon.

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Outracks;
 using Outracks.IO;
@@ -74,7 +75,15 @@ namespace Fuse.Preview
 			};
 
 			foreach (var define in args.Defines.UnionOne("Designer"))
+			{
+				// Adaptive icons come from the app's own XML, which has no preview badge.
+				if (PreviewIcon.ReplacesBadge(define))
+				{
+					PreviewLog.Debug("preview build: leaving out " + define + " so the preview icon shows");
+					continue;
+				}
 				buildOptions.Defines.Add(define);
+			}
 
 			if (target.Identifier == PreviewTarget.DotNet.Identifier)
 				buildOptions.Defines.Add("LIBRARY");
@@ -169,63 +178,22 @@ namespace Fuse.Preview
 					relativeGeneratedCodeFile.NativeRelativePath.ToUnixPath()));
 		}
 
+		// The app's icon with a play badge, or Fuse's preview icon if the app has none.
 		void AddIcons(Project buildProject, AbsoluteDirectoryPath preambleDir, AbsoluteDirectoryPath projectDir)
 		{
-			var iconsAsm =  typeof (SimulatorBuilder).Assembly;
-
-			var icons = new[]
+			byte[] fallback = null;
+			using (var src = typeof(SimulatorBuilder).Assembly.GetManifestResourceStream("Fuse.Preview.Icons.PreviewIcon.png"))
+			using (var bytes = new MemoryStream())
 			{
-				"Android_HDPI.png",
-				"Android_LDPI.png",
-				"Android_MDPI.png",
-				"Android_XHDPI.png",
-				"Android_XXHDPI.png",
-				"Android_XXXHDPI.png",
-				"iOS_iPad_29_1x.png",
-				"iOS_iPad_29_2x.png",
-				"iOS_iPad_40_2x.png",
-				"iOS_iPad_76_1x.png",
-				"iOS_iPad_76_2x.png",
-				"iOS_iPhone_29_2x.png",
-				"iOS_iPhone_29_3x.png",
-				"iOS_iPhone_40_2x.png",
-				"iOS_iPhone_40_3x.png",
-				"iOS_iPhone_60_2x.png",
-				"iOS_iPhone_60_3x.png",
-			};
-
-			foreach (var icon in icons)
-			{
-				try
+				if (src != null)
 				{
-					var fileName = new FileName(icon);
-					var dstPath = preambleDir / fileName;
-					var srcResourceName = "Fuse.Preview.Icons." + icon;
-
-					using (var src = iconsAsm.GetManifestResourceStream(srcResourceName))
-					{
-						if (src == null)
-							throw new Exception("Embedded resource not found: " + srcResourceName);
-
-						using (_fileSystem.BackupAndDeleteFile(dstPath))
-						using (var dst = _fileSystem.CreateNew(dstPath))
-							src.CopyTo(dst);
-					}
-
-					var relativeIconPath = dstPath.RelativeTo(projectDir).NativeRelativePath.ToUnixPath();
-
-					var platform = StringSplitting.BeforeFirst(icon, "_");
-					var name = StringSplitting.BeforeLast(StringSplitting.AfterFirst(icon, "_"), ".");
-
-					buildProject.MutableProperties[platform + ".Icons." + name] = new SourceValue(buildProject.Source, relativeIconPath);
-
-				}
-				catch (Exception e)
-				{
-					// The app still builds, with the default icon.
-					PreviewLog.Debug("Could not add the preview icon " + icon + ": " + e.Message);
+					src.CopyTo(bytes);
+					fallback = bytes.ToArray();
 				}
 			}
+
+			var icon = PreviewIcon.Apply(buildProject, projectDir.NativePath, preambleDir.NativePath, fallback);
+			PreviewLog.Debug("preview icon: " + (icon ?? "uno's default"));
 		}
 
 	}

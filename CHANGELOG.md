@@ -45,6 +45,10 @@ fuse X Studio.
   instead of " (preview)" when the `.unoproj` has no `Title`, and an
   `Android.ApplicationLabel` or `iOS.BundleName` set by the project gets the
   " (preview)" mark too.
+- The preview app's icon is the app's own icon with a play badge, or the Fuse
+  preview icon if the app has none. On iOS the preview icon never applied
+  (uno did not find the icon properties as they were spelled), so previews
+  showed the default Fuse icon.
 - The connection dialogs show their whole message on iOS, and an exception
   without a stack trace no longer breaks sending it.
 - Clear errors for a busy port, unknown options and missing option values.
