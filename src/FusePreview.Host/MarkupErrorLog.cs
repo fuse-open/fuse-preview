@@ -46,7 +46,7 @@ namespace Fuse.Preview
 		// The ported parser drops the exception, so its stack is the only way back to the throw site.
 		static string WithStack(string message)
 		{
-			return Environment.GetEnvironmentVariable("FUSE_PREVIEW_TRACE") == "1"
+			return PreviewLog.Trace
 				? message + Environment.NewLine + Environment.StackTrace
 				: message;
 		}

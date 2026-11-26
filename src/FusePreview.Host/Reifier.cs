@@ -121,7 +121,7 @@ namespace Fuse.Preview
 			catch (Exception e)
 			{
 				buildEvents.OnNext(new BuildIssueDetected(BuildIssueType.Error, "",
-					Environment.GetEnvironmentVariable("FUSE_PREVIEW_TRACE") == "1" ? e.ToString() : e.Message,
+					PreviewLog.Trace ? e.ToString() : e.Message,
 					Optional.None(), buildId));
 				return Optional.None();
 			}

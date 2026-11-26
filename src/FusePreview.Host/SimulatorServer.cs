@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -18,7 +19,6 @@ namespace Fuse.Preview
 	public class SimulatorServer : IDisposable
 	{
 		readonly TcpListener _listener;
-		readonly Action<string> _log;
 		readonly string _projectPath;
 		readonly string _target;
 		readonly Action<string> _onBuilt;
@@ -26,12 +26,12 @@ namespace Fuse.Preview
 		readonly Reifier _reifier;
 
 		volatile bool _built;
+		volatile IReadOnlyDictionary<string, string> _bundleBaseline = new Dictionary<string, string>();
 		bool _running = true;
 
 		public SimulatorServer(int port, int proxyPort, string projectPath, string unoVersion, string target,
-			Action<string> onBuilt, Action<string> log)
+			Action<string> onBuilt)
 		{
-			_log = log;
 			_projectPath = projectPath;
 			_target = target;
 			_onBuilt = onBuilt;
@@ -43,27 +43,33 @@ namespace Fuse.Preview
 			_listener.Start();
 			new Thread(AcceptLoop) { IsBackground = true }.Start();
 
-			_log("Simulator host listening on port " + port);
+			PreviewLog.Debug("Simulator host listening on port " + port);
 			StartBuild();
 		}
 
 		void StartBuild()
 		{
+			_bundleBaseline = PreviewAssets.SnapshotBundle(_projectPath, PreviewLog.Info);
 			_builder.Build(Observable.Return(
 					new BuildProject(_projectPath, ImmutableList<string>.Empty, false, false)))
 				.Subscribe(m =>
 				{
-					_log("build message: " + m.Type
-						+ (m is Ended e ? " success=" + e.Success : "")
-						+ (m is BuildLogged b ? " " + b.Text.Trim() : ""));
+					// Show the build output as uno writes it. Issues are part of that output, and a
+					// failed build is reported below.
+					if (m is BuildLogged logged && logged.Text.Trim().Length > 0)
+						PreviewLog.Info(logged.Text.TrimEnd());
 
 					if (m is Ended ended)
 					{
-						// The android backend unwinds with CilBackendEarlyOut after writing
-						// the APK, so there the artifact decides success. Elsewhere a failed
-						// build must not hand over the previous one.
-						if (!ended.Success && !_target.StartsWith("android"))
+						// A failed build must not hand over the previous artifact: the app
+						// would connect to a host that has no build and only ask to rebuild.
+						if (!ended.Success)
+						{
+							PreviewLog.Error("Build failed, not launching the preview app.");
 							return;
+						}
+
+						PreviewLog.Info("Build succeeded");
 
 						var artifact = PreviewRunner.FindArtifact(_projectPath, _target);
 						if (artifact == null)
@@ -89,7 +95,19 @@ namespace Fuse.Preview
 				catch (SocketException) { return; }
 				catch (InvalidOperationException) { return; }
 
-				new Thread(() => Serve(client)) { IsBackground = true }.Start();
+				// Apps try every address they were given and drop the ones they do not use, so a
+				// client may be gone before it is greeted; that must not take the host down.
+				new Thread(() =>
+				{
+					try
+					{
+						Serve(client);
+					}
+					catch (Exception e)
+					{
+						PreviewLog.Debug("Preview client dropped: " + (e.InnerException ?? e).Message);
+					}
+				}) { IsBackground = true }.Start();
 			}
 		}
 
@@ -100,45 +118,90 @@ namespace Fuse.Preview
 			using (var reader = new BinaryReader(stream))
 			using (var writer = new BinaryWriter(stream))
 			{
-				_log("Preview client connected from " + client.Client.RemoteEndPoint);
+				PreviewLog.Debug("Preview client connected from " + client.Client.RemoteEndPoint);
 				BinaryMessage.WriteTo(new DebugLog("host", "host", "connected"), writer);
 				writer.Flush();
+
+				var sendLock = new object();
+				Action<IBinaryMessage> send = m =>
+				{
+					try
+					{
+						lock (sendLock)
+						{
+							m.WriteTo(writer);
+							writer.Flush();
+						}
+						PreviewLog.Debug("host message: " + Describe(m));
+					}
+					catch (Exception e)
+					{
+						PreviewLog.Error("Failed to send " + m.Type + " to the app: " + e.Message);
+					}
+				};
+
+				var assets = new PreviewAssets(_projectPath, _bundleBaseline, PreviewLog.Info);
 
 				var requests = new Subject<GenerateBytecode>();
 				var subscription = _reifier.Reify(requests).Subscribe(
 					m =>
 					{
-						try
-						{
-							m.WriteTo(writer);
-							writer.Flush();
-							_log("host message: " + m.Type);
-						}
-						catch (Exception e)
-						{
-							_log("failed to send " + m.Type + ": " + e.Message);
-						}
+						// The bytecode reads the files UX refers to as soon as it runs.
+						if (m is BytecodeGenerated generated)
+							lock (assets)
+								foreach (var update in assets.ForBytecode(generated.Bytecode))
+									send(update);
+
+						send(m);
+
+						if (m is BytecodeGenerated)
+							PreviewLog.Info("Preview updated");
 					},
-					e => _log("reify failed: " + e.Message));
+					e => PreviewLog.Error("Compiling the UX failed: " + e.Message));
 
 				FileSystemWatcher watcher = null;
+				IDisposable changes = null;
 				try
 				{
 					SendWhenBuilt(requests);
 
-					watcher = new FileSystemWatcher(Path.GetDirectoryName(_projectPath), "*.ux")
+					var projectDir = Path.GetDirectoryName(_projectPath);
+					watcher = new FileSystemWatcher(projectDir)
 					{
 						IncludeSubdirectories = true,
 						EnableRaisingEvents = true
 					};
 
-					Observable.FromEventPattern<FileSystemEventHandler, FileSystemEventArgs>(
-							h => watcher.Changed += h, h => watcher.Changed -= h)
-						.Throttle(TimeSpan.FromMilliseconds(300))
-						.Subscribe(_ =>
+					var changedPaths = Observable.Merge(
+							Observable.FromEventPattern<FileSystemEventHandler, FileSystemEventArgs>(
+								h => watcher.Changed += h, h => watcher.Changed -= h).Select(e => e.EventArgs.FullPath),
+							Observable.FromEventPattern<FileSystemEventHandler, FileSystemEventArgs>(
+								h => watcher.Created += h, h => watcher.Created -= h).Select(e => e.EventArgs.FullPath),
+							Observable.FromEventPattern<RenamedEventHandler, RenamedEventArgs>(
+								h => watcher.Renamed += h, h => watcher.Renamed -= h).Select(e => e.EventArgs.FullPath))
+						.Where(path => !IsBuildOutput(projectDir, path))
+						.Publish()
+						.RefCount();
+
+					// Editors write a file in several steps, so act once each file has settled;
+					// a file that keeps changing must not hold back the others.
+					changes = changedPaths
+						.GroupBy(path => path)
+						.SelectMany(writes => writes.Throttle(TimeSpan.FromMilliseconds(300)))
+						.Buffer(TimeSpan.FromMilliseconds(100))
+						.Where(paths => paths.Count > 0)
+						.Subscribe(paths =>
 						{
-							_log("UX changed, recompiling");
-							requests.OnNext(NewRequest());
+							if (paths.Any(IsMarkup))
+							{
+								PreviewLog.Info("UX changed, recompiling");
+								requests.OnNext(NewRequest());
+								return;
+							}
+
+							lock (assets)
+								foreach (var update in assets.Changed())
+									send(update);
 						});
 
 					while (_running)
@@ -153,22 +216,25 @@ namespace Fuse.Preview
 						catch (ObjectDisposedException) { break; }
 						catch (Exception e)
 						{
-							_log("failed to read a client message: " + e.Message);
+							PreviewLog.Error("Failed to read a message from the app: " + e.Message);
 							break;
 						}
 
-						_log("client message: " + message.Type);
+						Report(message);
 					}
 				}
 				catch (EndOfStreamException) { }
 				catch (IOException) { }
 				catch (ObjectDisposedException) { }
 
+				if (changes != null)
+					changes.Dispose();
 				if (watcher != null)
 					watcher.Dispose();
 
 				subscription.Dispose();
-				_log("Preview client disconnected");
+				assets.Dispose();
+				PreviewLog.Info("Preview app disconnected");
 			}
 		}
 
@@ -182,6 +248,63 @@ namespace Fuse.Preview
 
 			_builder.Result.Where(result => result.HasValue).Take(1)
 				.Subscribe(_ => requests.OnNext(NewRequest()));
+		}
+
+		static bool IsMarkup(string path)
+		{
+			var ext = Path.GetExtension(path);
+			return ext == ".ux" || ext == ".unoproj";
+		}
+
+		static bool IsBuildOutput(string projectDir, string path)
+		{
+			var relative = Path.GetRelativePath(projectDir, path).Replace('\\', '/');
+			return relative.StartsWith("build/")
+				|| relative.Split('/').Any(part => part.StartsWith(".") || part == "node_modules");
+		}
+
+		// Messages read off the wire are still raw, so parse the ones worth showing: what the app
+		// logs and what it throws are the app's output, the rest is protocol.
+		static void Report(IBinaryMessage message)
+		{
+			var unhandled = message.TryParse(UnhandledException.MessageType, UnhandledException.ReadDataFrom);
+			if (unhandled.HasValue)
+			{
+				PreviewLog.Error("App: " + Describe(unhandled.Value));
+				return;
+			}
+
+			var log = message.TryParse(DebugLog.MessageType, DebugLog.ReadDataFrom);
+			if (log.HasValue)
+			{
+				PreviewLog.Info("App: " + Describe(log.Value));
+				return;
+			}
+
+			PreviewLog.Debug("client message: " + message.Type);
+		}
+
+		// Build issues are the only messages whose payload matters when a preview stays blank.
+		static string Describe(IBinaryMessage message)
+		{
+			if (message is UnhandledException unhandled)
+				return unhandled.ExceptionType + ": " + unhandled.Message
+					+ Environment.NewLine + unhandled.StackTrace;
+
+			if (message is DebugLog log)
+				return log.Message.Trim();
+
+			if (!(message is BuildIssueDetected issue))
+				return message.Type;
+
+			var location = issue.Source.HasValue
+				? " at " + issue.Source.Value.File
+					+ (issue.Source.Value.Location.HasValue
+						? ":" + issue.Source.Value.Location.Value.Line
+						: "")
+				: "";
+
+			return issue.Severity + ": " + issue.Message + location;
 		}
 
 		GenerateBytecode NewRequest()

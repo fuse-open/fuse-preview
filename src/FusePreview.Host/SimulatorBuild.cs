@@ -67,6 +67,9 @@ namespace Fuse.Preview
 				Configuration = BuildConfiguration.Preview,
 				MainClass = applicationClassName.FullName,
 				Strip = target.Identifier != PreviewTarget.DotNet.Identifier,
+				// Packages are consumed from <sourcePath>/build, so edits to the preview packages
+				// would otherwise be ignored by the cached copy.
+				UpdateLibrary = true,
 			};
 
 			foreach (var define in args.Defines.UnionOne("Designer"))
@@ -82,8 +85,7 @@ namespace Fuse.Preview
 				buildOptions.NativeBuild = false;
 			}
 
-			if (Environment.GetEnvironmentVariable("FUSE_PREVIEW_DEBUG") == "1")
-				Console.Error.WriteLine("preview build: outputType=" + buildProject.OutputType +
+			PreviewLog.Debug("preview build: outputType=" + buildProject.OutputType +
 					" defines=[" + string.Join(" ", buildOptions.Defines) + "]" +
 					" target=" + target.Identifier);
 
@@ -179,14 +181,14 @@ namespace Fuse.Preview
 					var dstPath = preambleDir / fileName;
 					var srcResourceName = "Fuse.Preview.Icons." + icon;
 
-					using (_fileSystem.BackupAndDeleteFile(dstPath))
+					using (var src = iconsAsm.GetManifestResourceStream(srcResourceName))
 					{
+						if (src == null)
+							throw new Exception("Embedded resource not found: " + srcResourceName);
+
+						using (_fileSystem.BackupAndDeleteFile(dstPath))
 						using (var dst = _fileSystem.CreateNew(dstPath))
-						using (var src = iconsAsm.GetManifestResourceStream(srcResourceName))
-						{
-							if (src == null) throw new Exception("Embedded resource not found: " + srcResourceName);
 							src.CopyTo(dst);
-						}
 					}
 
 					var relativeIconPath = dstPath.RelativeTo(projectDir).NativeRelativePath.ToUnixPath();
@@ -197,9 +199,10 @@ namespace Fuse.Preview
 					buildProject.MutableProperties[platform + ".Icons." + name] = new SourceValue(buildProject.Source, relativeIconPath);
 
 				}
-				catch (Exception)
+				catch (Exception e)
 				{
-					// TODO: probably report something?
+					// The app still builds, with the default icon.
+					PreviewLog.Debug("Could not add the preview icon " + icon + ": " + e.Message);
 				}
 			}
 		}

@@ -1,140 +1,203 @@
 using System;
 using System.IO;
+using System.Linq;
+using Fuse.Preview;
 
 namespace FusePreview.Cli
 {
 	static class Program
 	{
-		const int DefaultPort = Fuse.Preview.ProxyServer.DefaultPort;
+		const int DefaultPort = ProxyServer.DefaultPort;
 
 		static int Main(string[] args)
 		{
-			if (args.Length == 0 || args[0] == "-h" || args[0] == "--help")
+			if (args.Length == 0 || args.Contains("-h") || args.Contains("--help"))
 			{
 				Usage();
 				return args.Length == 0 ? 1 : 0;
 			}
 
-			var target = args[0];
-			if (!IsTarget(target))
+			Options options;
+			try
 			{
-				Console.Error.WriteLine("Unknown preview target '" + target + "'.");
-				Usage();
+				options = Options.Parse(args);
+			}
+			catch (UsageException e)
+			{
+				Console.Error.WriteLine(e.Message);
+				Console.Error.WriteLine("Run 'fuse-preview --help' for usage.");
 				return 1;
 			}
 
-			string project = null;
-			var port = DefaultPort;
-			var launch = true;
-			var host = false;
-			string device = null;
-			string avd = null;
-
-			for (var i = 1; i < args.Length; ++i)
+			if (options.Verbose)
 			{
-				switch (args[i])
-				{
-					case "--port":
-						port = int.Parse(args[++i]);
-						break;
-					case "--device":
-						device = args[++i];
-						break;
-					case "--avd":
-						avd = args[++i];
-						break;
-					case "--host":
-						host = true;
-						break;
-					case "--no-launch":
-						launch = false;
-						break;
-					case "-v":
-					case "--verbose":
-						break;
-					default:
-						project = args[i];
-						break;
-				}
+				PreviewLog.Verbose = true;
+				// The UX compiler reads this too, and does not know about PreviewLog.
+				Environment.SetEnvironmentVariable("FUSE_PREVIEW_DEBUG", "1");
 			}
 
-			project = project ?? Directory.GetCurrentDirectory();
-			if (Directory.Exists(project))
-			{
-				var projects = Directory.GetFiles(project, "*.unoproj");
-				if (projects.Length != 1)
-				{
-					Console.Error.WriteLine("Expected exactly one .unoproj in '" + project + "', found " + projects.Length + ".");
-					return 1;
-				}
-				project = projects[0];
-			}
-			else if (!File.Exists(project))
-			{
-				Console.Error.WriteLine("'" + project + "' does not exist.");
+			var project = FindProject(options.Project);
+			if (project == null)
 				return 1;
-			}
 
-			Console.WriteLine("fuse-preview " + target);
+			Console.WriteLine("fuse-preview " + options.Target);
 			Console.WriteLine("  project : " + project);
-			Console.WriteLine("  port    : " + port);
-			Console.WriteLine("  launch  : " + (launch ? "yes" : "no"));
+			Console.WriteLine("  port    : " + options.Port);
+			Console.WriteLine("  launch  : " + (options.Launch ? "yes" : "no"));
 			Console.WriteLine();
 
-			if (!host && launch && (target.StartsWith("android") || target.StartsWith("ios")))
-			{
-				// The server builds; the app is installed as soon as it has.
-				Console.WriteLine();
-				Fuse.Preview.PreviewRunner.StartHost(port, project, new string[0], target, artifact =>
+			Action<string> launch = null;
+			if (options.Launch)
+				launch = artifact =>
 				{
-					if (target.StartsWith("android"))
-						Fuse.Preview.PreviewRunner.LaunchAndroid(
-							project, artifact, port, device, target == "android-emu", avd);
+					if (PreviewRunner.IsAndroid(options.Target))
+						Fuse.Preview.Launch.Android.Launch(
+							project, artifact, options.Port, options.Device, options.Target == "android-emu", options.Avd);
 					else
-						Fuse.Preview.PreviewRunner.LaunchIos(artifact, device, target == "ios-sim");
-				});
-				return 0;
-			}
+						Fuse.Preview.Launch.Ios.Launch(artifact, options.Device, options.Target == "ios-sim");
+				};
 
-			if (!host)
-			{
-				var artifact = Fuse.Preview.PreviewRunner.Build(project, "dev", verbose: false, target);
-				if (artifact == null)
-					return 1;
-			}
-
-			if (host)
-			{
-				Console.WriteLine();
-				Fuse.Preview.PreviewRunner.StartHost(port, project, new string[0], target);
-				return 0;
-			}
-
-			Console.WriteLine();
-			Console.WriteLine("TODO: install and launch the app, then watch for changes.");
+			// The server builds; the app is installed as soon as it has.
+			PreviewRunner.StartHost(options.Port, project, options.Target, launch);
 			return 0;
 		}
 
-		static bool IsTarget(string t) =>
-			t == "dotnet" || t == "android" || t == "android-emu" || t == "ios" || t == "ios-sim";
+		// A path names a .unoproj or the directory holding one. Without one, the project is
+		// the one in the current directory, or the closest parent that has one, so the
+		// preview can be started from anywhere inside the project.
+		static string FindProject(string path)
+		{
+			// The host makes file paths relative to the project directory, which needs an absolute path.
+			if (path != null)
+			{
+				path = Path.GetFullPath(path);
+
+				if (File.Exists(path))
+					return path;
+
+				if (!Directory.Exists(path))
+				{
+					Console.Error.WriteLine("'" + path + "' does not exist.");
+					return null;
+				}
+
+				return SingleProjectIn(path, explicitly: true);
+			}
+
+			for (var dir = new DirectoryInfo(Directory.GetCurrentDirectory()); dir != null; dir = dir.Parent)
+			{
+				if (dir.GetFiles("*.unoproj").Length > 0)
+					return SingleProjectIn(dir.FullName, explicitly: false);
+			}
+
+			Console.Error.WriteLine("No .unoproj found in '" + Directory.GetCurrentDirectory() + "' or its parents.");
+			return null;
+		}
+
+		static string SingleProjectIn(string dir, bool explicitly)
+		{
+			var projects = Directory.GetFiles(dir, "*.unoproj");
+			if (projects.Length == 1)
+				return projects[0];
+
+			Console.Error.WriteLine(projects.Length == 0
+				? "No .unoproj found in '" + dir + "'."
+				: "More than one .unoproj in '" + dir + "', pass the one to preview:");
+			foreach (var p in projects)
+				Console.Error.WriteLine("  " + Path.GetFileName(p));
+
+			if (!explicitly)
+				Console.Error.WriteLine("(found while looking for a project from '" + Directory.GetCurrentDirectory() + "')");
+
+			return null;
+		}
 
 		static void Usage()
 		{
 			Console.WriteLine("Usage: fuse-preview <target> [project] [options]");
 			Console.WriteLine();
 			Console.WriteLine("Targets:");
-			Console.WriteLine("  dotnet       preview locally");
 			Console.WriteLine("  android      preview on a device, or the only emulator attached");
 			Console.WriteLine("  android-emu  preview on an emulator, starting one if none is running");
-			Console.WriteLine("  ios          preview on an iOS device");
+			Console.WriteLine("  ios          preview on an iOS device (needs --device)");
 			Console.WriteLine("  ios-sim      preview on the iOS simulator");
 			Console.WriteLine();
+			Console.WriteLine("project is a .unoproj or its directory. Without it, the .unoproj in the");
+			Console.WriteLine("current directory or the closest parent directory is used.");
+			Console.WriteLine();
 			Console.WriteLine("Options:");
-			Console.WriteLine("  --port <n>    host port (default " + DefaultPort + ")");
+			Console.WriteLine("  --port <n>              proxy port; the host uses the next one (default " + DefaultPort + ")");
 			Console.WriteLine("  --device <serial|name>  install on this device or simulator (default: the only one)");
-			Console.WriteLine("  --avd <name>  emulator to start for android-emu (default: the first AVD)");
-			Console.WriteLine("  --no-launch   build and host, but do not install the app");
-			Console.WriteLine("  -v            verbose");
+			Console.WriteLine("  --avd <name>            emulator to start for android-emu (default: the first AVD)");
+			Console.WriteLine("  --no-launch             build and host, but do not install the app");
+			Console.WriteLine("  -v, --verbose           show tool commands, protocol messages and stack traces");
+			Console.WriteLine("  -h, --help              show this help");
+		}
+
+		class Options
+		{
+			public string Target;
+			public string Project;
+			public int Port = DefaultPort;
+			public string Device;
+			public string Avd;
+			public bool Launch = true;
+			public bool Verbose;
+
+			public static Options Parse(string[] args)
+			{
+				var options = new Options { Target = args[0] };
+				if (!PreviewRunner.Targets.Contains(options.Target))
+					throw new UsageException("Unknown preview target '" + options.Target + "', expected one of: " + string.Join(", ", PreviewRunner.Targets) + ".");
+
+				for (var i = 1; i < args.Length; ++i)
+				{
+					var arg = args[i];
+					switch (arg)
+					{
+						case "--port":
+							var port = Value(args, ref i);
+							if (!int.TryParse(port, out options.Port) || options.Port < 1 || options.Port > 65534)
+								throw new UsageException("--port expects a number from 1 to 65534, got '" + port + "'.");
+							break;
+						case "--device":
+							options.Device = Value(args, ref i);
+							break;
+						case "--avd":
+							options.Avd = Value(args, ref i);
+							break;
+						case "--no-launch":
+							options.Launch = false;
+							break;
+						case "-v":
+						case "--verbose":
+							options.Verbose = true;
+							break;
+						default:
+							if (arg.StartsWith("-"))
+								throw new UsageException("Unknown option '" + arg + "'.");
+							if (options.Project != null)
+								throw new UsageException("Only one project can be previewed, got '" + options.Project + "' and '" + arg + "'.");
+							options.Project = arg;
+							break;
+					}
+				}
+
+				return options;
+			}
+
+			static string Value(string[] args, ref int i)
+			{
+				// No option value starts with '-', so a flag here means the value was left out.
+				if (i + 1 >= args.Length || args[i + 1].StartsWith("-"))
+					throw new UsageException(args[i] + " expects a value.");
+				return args[++i];
+			}
+		}
+
+		class UsageException : Exception
+		{
+			public UsageException(string message) : base(message) { }
 		}
 	}
 }

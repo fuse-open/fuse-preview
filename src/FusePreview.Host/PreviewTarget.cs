@@ -8,7 +8,6 @@ namespace Fuse.Preview
 		public static readonly BuildTarget Android = new AndroidBuild();
 		public static readonly BuildTarget iOS = new iOSBuild();
 		public static readonly BuildTarget iOSSim = new iOSSimulatorBuild();
-		public static readonly BuildTarget Native = new NativeBuild();
 		public static readonly BuildTarget DotNet = new DotNetBuild();
 	}
 }
