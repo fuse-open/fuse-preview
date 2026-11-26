@@ -1,12 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net6.0</TargetFramework>
-    <LangVersion>latest</LangVersion>
     <DefineConstants>$(DefineConstants);HOST</DefineConstants>
-    <Nullable>disable</Nullable>
-    <NoWarn>CS0618</NoWarn>
-    <UnoBin>/Users/hassan/Projects/Fuse/uno/bin</UnoBin>
-    <UnoLib>$(MSBuildThisFileDirectory)../../external/uno</UnoLib>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="$(UnoLib)/*.dll" />
@@ -15,5 +9,18 @@
     <PackageReference Include="Mono.Posix.NETStandard" Version="1.0.0" />
     <PackageReference Include="log4net" Version="2.0.15" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <!--
+    Common types the device package has too (Optional, ImmutableList, text positions, ...). Both
+    sides compile the same files, see "Code shared between host and app" in the README.
+    Tasks.cs, BinaryMessage.cs and Optionals/Optional.cs have a host version in this project:
+    the device versions use Uno threading and Uno.IO streams that have no C# spelling both
+    compilers accept, and Optional<T> is a struct, which Uno cannot make partial. MissingStuff.cs and
+    Closure.cs fill in .NET APIs Uno lacks.
+  -->
+  <ItemGroup>
+    <Compile Include="$(DeviceSimulator)/Common/**/*.cs" Link="Shared/Common/%(RecursiveDir)%(Filename)%(Extension)"
+             Exclude="$(DeviceSimulator)/Common/Tasks.cs;$(DeviceSimulator)/Common/Optionals/Optional.cs;$(DeviceSimulator)/Common/BinaryMessage.cs;$(DeviceSimulator)/Common/MissingStuff.cs;$(DeviceSimulator)/Common/Closure.cs" />
   </ItemGroup>
 </Project>

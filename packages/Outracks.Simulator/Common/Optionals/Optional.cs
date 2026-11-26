@@ -1,8 +1,10 @@
-﻿using System;
+using System;
 using Uno;
 using Uno.Collections;
 using System.IO;
 
+// Device version. The host has its own copy in src/FusePreview.Core/Optionals/Optional.cs; change both together
+// (see "Code shared between host and app" in the README).
 namespace Outracks
 {
 	public static class NullToNone

@@ -25,8 +25,6 @@ namespace Outracks.Simulator.Protocol
 
 		public static Error ReadDataFrom(BinaryReader reader)
 		{
-			debug_log "Read Error";
-
 			var exception = ExceptionInfo.Read(reader);
 			return new Error(exception);
 		}

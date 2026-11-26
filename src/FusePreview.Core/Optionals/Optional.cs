@@ -1,9 +1,11 @@
 using System.Linq;
-﻿using System;
 using System;
 using System.Collections.Generic;
 using System.IO;
 
+// Host version of packages/Outracks.Simulator/Common/Optionals/Optional.cs. The two stay in
+// step by hand: C# requires the non-generic IEnumerable.GetEnumerator below, which Uno has no
+// type for, and Uno does not allow partial structs, so the device file cannot be shared.
 namespace Outracks
 {
 	public static class NullToNone

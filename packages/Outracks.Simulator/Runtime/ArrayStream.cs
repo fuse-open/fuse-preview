@@ -6,7 +6,7 @@ using Uno.Diagnostics;
 
 namespace Outracks.Simulator.Runtime
 {
-	public class ArrayStream : Uno.IO.Stream
+	public class ArrayStream : Stream
 	{
 		private byte[] _buffer = new byte[0];
 		private int _nextIncrease = 256;

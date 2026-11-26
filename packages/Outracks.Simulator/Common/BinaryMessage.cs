@@ -3,6 +3,8 @@ using Uno;
 using System.IO;
 using Uno.Compiler.ExportTargetInterop;
 
+// Device version. The host has its own copy in src/FusePreview.Core/BinaryMessage.cs; change both together
+// (see "Code shared between host and app" in the README).
 namespace Outracks
 {
 	public interface IBinaryMessage

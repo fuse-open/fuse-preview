@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Uno;
 using Uno.IO;
 using Uno.Net;
@@ -62,7 +62,7 @@ namespace Outracks.Simulator.Runtime
 				}
 				catch (Exception e)
 				{
-					debug_log e.ToString();
+					Uno.Diagnostics.Log.Debug(e.ToString());
 				}
 			}
 		}
@@ -77,7 +77,7 @@ namespace Outracks.Simulator.Runtime
 				}
 				catch (Exception e)
 				{
-					debug_log e.ToString();
+					Uno.Diagnostics.Log.Debug(e.ToString());
 				}
 			}
 		}
@@ -92,8 +92,7 @@ namespace Outracks.Simulator.Runtime
 				}
 				catch (Exception e)
 				{
-					debug_log
-					e.ToString();
+					Uno.Diagnostics.Log.Debug(e.ToString());
 				}
 			}
 			return null;
@@ -132,7 +131,7 @@ namespace Outracks.Simulator.Runtime
 				}
 				catch (Exception e)
 				{
-					debug_log e.ToString();
+					Uno.Diagnostics.Log.Debug(e.ToString());
 				}
 			}
 

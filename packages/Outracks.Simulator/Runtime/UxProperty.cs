@@ -35,13 +35,11 @@ namespace Outracks.Simulator.Runtime
 			get { return _supportsOriginSetter; }
 		}
 
-		extern(DESIGNER)
 		public override void Set(Uno.UX.PropertyObject obj, T value, Uno.UX.IPropertyListener origin)
 		{
 			_setter(obj, value, origin);
 		}
 
-		extern(DESIGNER)
 		public override T Get(PropertyObject obj)
 		{
 			var res = _getter(obj);

@@ -3,6 +3,8 @@ using Uno.Collections;
 
 using Uno.Threading;
 
+// Device version. The host has its own copy in src/FusePreview.Core/Tasks.cs; change both together
+// (see "Code shared between host and app" in the README).
 namespace Outracks.Simulator
 {
 	public class Task<T>

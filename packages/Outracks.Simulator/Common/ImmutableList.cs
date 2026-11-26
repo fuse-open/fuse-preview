@@ -5,7 +5,8 @@ using Uno;
 
 namespace Outracks.Simulator
 {
-	public class ImmutableList<T> : IEnumerable<T>
+	// partial: the host adds the non-generic GetEnumerator C# requires, which Uno does not have.
+	public partial class ImmutableList<T> : IEnumerable<T>
 	{
 		public static ImmutableList<T> Empty
 		{
@@ -14,7 +15,7 @@ namespace Outracks.Simulator
 
 
 		readonly T[] _array;
-		internal ImmutableList(T[] array)
+		public ImmutableList(T[] array)
 		{
 			_array = array;
 		}

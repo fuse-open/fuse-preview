@@ -1,0 +1,36 @@
+<Project>
+  <!--
+    Settings every project shares. uno is expected next to fuse-preview; to build against
+    another checkout, pass -p:UnoRoot=/path/to/uno (or set UnoRoot in the environment).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <NoWarn>$(NoWarn);CS0618</NoWarn>
+    <UnoRoot Condition="'$(UnoRoot)' == ''">$(MSBuildThisFileDirectory)../../uno</UnoRoot>
+    <UnoBin>$(UnoRoot)/bin</UnoBin>
+    <!-- The Uno runtime assemblies, see the README. -->
+    <UnoLib>$(MSBuildThisFileDirectory)../external/uno</UnoLib>
+    <!-- The device package whose sources the host compiles too, see the README. -->
+    <DeviceSimulator>$(MSBuildThisFileDirectory)../packages/Outracks.Simulator</DeviceSimulator>
+  </PropertyGroup>
+
+  <!--
+    The files shared with the device import Uno namespaces (Uno.Collections, Uno.Text, Uno.IO)
+    in place of these; unqualified names such as List, Stream and StringBuilder resolve to .NET.
+  -->
+  <ItemGroup>
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.IO" />
+    <Using Include="System.Text" />
+  </ItemGroup>
+
+  <Target Name="CheckUno" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(UnoBin)/uno.dll')"
+           Text="uno was not found at $(UnoRoot). Build uno there, or pass -p:UnoRoot=/path/to/uno." />
+    <Error Condition="!Exists('$(UnoLib)/UnoCore.dll')"
+           Text="The Uno runtime assemblies are missing from $(UnoLib). See 'Setup' in the README." />
+  </Target>
+</Project>

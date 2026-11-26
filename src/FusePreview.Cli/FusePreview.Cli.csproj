@@ -1,13 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net6.0</TargetFramework>
-    <LangVersion>latest</LangVersion>
-    <Nullable>disable</Nullable>
     <AssemblyName>fuse-preview</AssemblyName>
     <RootNamespace>FusePreview.Cli</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../FusePreview.Host/FusePreview.Host.csproj" />
   </ItemGroup>
+
+  <!--
+    macOS caches a binary's code signature by inode, and the build overwrites the apphost in
+    place, so a rebuilt fuse-preview can be killed on launch ("Killed: 9"). A copy gets a new inode.
+  -->
+  <Target Name="ReplaceAppHost" AfterTargets="Build" Condition="$([MSBuild]::IsOSPlatform('OSX')) And Exists('$(OutDir)$(AssemblyName)')">
+    <Exec Command="cp &quot;$(OutDir)$(AssemblyName)&quot; &quot;$(OutDir)$(AssemblyName).tmp&quot; &amp;&amp; mv -f &quot;$(OutDir)$(AssemblyName).tmp&quot; &quot;$(OutDir)$(AssemblyName)&quot;" />
+  </Target>
 </Project>

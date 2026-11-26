@@ -1,4 +1,5 @@
 {
+	"OutputType": "Library",
 	"Packages": [
 		"Uno.Collections",
 		"Uno.Threading",
