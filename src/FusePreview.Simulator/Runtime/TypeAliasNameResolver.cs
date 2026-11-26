@@ -14,7 +14,7 @@ namespace Outracks.Simulator.Client
 
 			// HACK: Add missing UnoCore types.
 			// We should probably figure out why this happen in the first place.
-			AddMissing("System.Collections.Generic.List`1", "System.Collections.Generic.List`1");
+			AddMissing("Uno.Collections.List`1", "System.Collections.Generic.List`1");
 		}
 
 		public string Resolve(string typeName)

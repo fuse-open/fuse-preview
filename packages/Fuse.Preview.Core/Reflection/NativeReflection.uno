@@ -54,7 +54,7 @@ namespace Outracks.Simulator.Client
 			{ "float4x4", typeof(float4x4) },
 			{ "double", typeof(double) },
 		};
-	
+
 		public Type ResolveType(string typeName)
 		{
 			return ResolveType(TypeName.Parse(typeName));
@@ -194,11 +194,18 @@ namespace Outracks.Simulator.Client
 
 		public object Instantiate(string typeName, params object[] args)
 		{
-			return CallStatic(typeName, ".ctor", args);
+			var type = _typeMap.ResolveType(typeName);
+			if (type == null)
+				throw new TypeNotFound(typeName);
+
+			return type.FindFactory(args).TryInvoke(null, args);
 		}
 
 		public object CallStatic(string typeName, string methodName, params object[] arguments)
 		{
+			if (methodName == ".ctor")
+				return Instantiate(typeName, arguments);
+
 			var type = _typeMap.ResolveType(typeName);
 			if (type == null)
 				throw new TypeNotFound(typeName);
@@ -259,6 +266,30 @@ namespace Outracks.Simulator.Client
 	extern(CPLUSPLUS && REFLECTION)
 	static class TryInvokeExtension
 	{
+		// The C++ backend flattens a constructor into an instance initializer and a static
+		// factory, and reflects both as ".ctor". Only the factory allocates, and only the
+		// type's own factory builds that type.
+		public static IFunction FindFactory(this Type type, object[] arguments)
+		{
+			IFunction found = null;
+
+			foreach (var m in type.GetMethods())
+			{
+				if (m.Name != ".ctor" || !m.IsStatic || !m.ParametersMatch(arguments))
+					continue;
+
+				if (found != null)
+					throw new UnambiguousMethodNotFound(type.FullName, ".ctor");
+
+				found = m;
+			}
+
+			if (found == null)
+				throw new MemberNotFound(type.FullName, ".ctor");
+
+			return found;
+		}
+
 		public static IFunction FindUnambiguousMethod(this Type type, string methodName, object[] arguments)
 		{
 			var methods = new List<IFunction>();

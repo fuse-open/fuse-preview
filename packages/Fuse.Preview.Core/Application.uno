@@ -97,7 +97,14 @@ namespace Outracks.Simulator.Client
 			UserAppState.Default = UserAppState.Save(fakeApp);
 
 			if defined(CPLUSPLUS)
-				ResetEverything(true, new Panel());
+			{
+				// The overlay sits in front of the app. On iOS and Android it becomes a native view,
+				// which would take every touch meant for the app (scrolling, buttons) unless it
+				// is excluded from hit testing.
+				var overlay = new Panel();
+				overlay.HitTestMode = Fuse.Elements.HitTestMode.None;
+				ResetEverything(true, overlay);
+			}
 
 			_developerMenu = new Outracks.Simulator.DeveloperMenu();
 		}

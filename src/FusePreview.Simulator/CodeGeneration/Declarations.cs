@@ -76,7 +76,7 @@ namespace Outracks.Simulator.CodeGeneration
 						.Concat(new [] { new Return(new CallDynamicMethod(new ReadVariable(list), new TypeMemberName("ToArray"))) })));
 		}
 
-		static readonly TypeName ObjectList = TypeName.Parse("System.Collections.Generic.List<Uno.Object>");
+		static readonly TypeName ObjectList = TypeName.Parse("Uno.Collections.List<Uno.Object>");
 
 		static Expression GetDeclarationExpression(this NewObjectNode non, Context ctx)
 		{

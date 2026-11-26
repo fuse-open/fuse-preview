@@ -1,4 +1,5 @@
 {
+	"OutputType": "Library",
 	"Copyright": "Copyright (c) Build & Run",
 	"Title": "Fuse Preview Core",
 	"Description": "Fuse Preview Core for Fuse Preview",
