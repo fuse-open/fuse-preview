@@ -6,7 +6,8 @@ runs without Xamarin.Mac and natively on Apple Silicon.
 
 ```
 cd my-app
-fuse-preview ios-sim
+npm install --save-dev @fuse-open/uno @fuse-open/fuselibs @fuse-open/fuse-preview
+npx fuse-preview ios-sim
 ```
 
 fuse-preview builds a preview version of the app, installs and starts it, and
@@ -40,9 +41,32 @@ directory, so it can be started from anywhere inside the project.
 | `--no-launch`            | build and host, but do not install the app                        |
 | `-v`, `--verbose`        | show tool commands, protocol messages and stack traces            |
 
-## Setup
+## Install with npm
 
-fuse-preview builds against source checkouts of uno and fuselibs, next to it:
+fuse-preview is an npm package, like uno and fuselibs. In the app's directory:
+
+```
+npm install --save-dev @fuse-open/uno @fuse-open/fuselibs @fuse-open/fuse-preview
+npx fuse-preview android
+```
+
+Or install it globally (`npm install -g @fuse-open/fuse-preview`) and run
+`fuse-preview` anywhere; uno and fuselibs still come from the app's
+`node_modules`. It needs the .NET 6 runtime, and offers to install it on first
+run if it is missing.
+
+uno finds `@fuse-open/uno` and `@fuse-open/fuselibs` by itself in the app's
+`node_modules`, so the app needs no `.unoconfig`. They are optional peer
+dependencies: an app that points its `.unoconfig` at checkouts instead (see
+below) does not get npm copies that would clash with them.
+
+The package carries its own build of the uno compiler (the one fuse-preview was
+built against), and uses `@fuse-open/uno` only for the standard library, so
+keep the two at the same uno version.
+
+## Setup from source
+
+fuse-preview can also build against source checkouts of uno and fuselibs, next to it:
 
 ```
 Fuse/
@@ -151,6 +175,8 @@ src/FusePreview.Core/         common code ported from Studio (paths, optionals, 
 packages/Fuse.Preview.Core/   the preview client in the app (Uno)
 packages/Outracks.Simulator/  the bytecode, messages and virtual machine (Uno)
 testapp/                      a minimal app for trying changes
+bin/fuse-preview.js           the npm launcher
+scripts/                      npm packaging (pack.sh, the packed .unoconfig)
 ```
 
 ### Code shared between host and app
@@ -178,6 +204,22 @@ These files must be valid C# and valid Uno:
   `StringBuilder`) resolve on both sides. Do not qualify them with `Uno.`.
 
 Building fuse-preview checks the C# side; previewing any app checks the Uno side.
+
+## Packaging
+
+`npm pack` (and `npm publish`) runs `scripts/pack.sh` first, which builds what
+the package ships:
+
+- `bin/`: fuse-preview in Release, started by `bin/fuse-preview.js` through
+  `dotnet-run`, and `bin/.unoconfig` (from `scripts/unoconfig`), which points uno at
+  `packages/`.
+- `packages/build/`: Release builds of the preview packages, which carry their
+  sources, so the package does not need the `packages/` sources.
+
+It uses the `uno` on `PATH`, or `../uno/bin/uno` (set `UNO` to choose another),
+and needs uno and fuselibs built, as for running from source. The files that
+are packed are listed under `files` in `package.json`; `.npmignore` replaces
+`.gitignore` for npm, so the local `.unoconfig` is never packed.
 
 ## Debugging
 

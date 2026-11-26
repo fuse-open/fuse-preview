@@ -1,0 +1,6 @@
+// Copied to bin/.unoconfig in the npm package. uno reads it because fuse-preview.dll
+// is next to it, then reads the .unoconfig of every package in the app's node_modules,
+// which is how it finds @fuse-open/uno and @fuse-open/fuselibs.
+
+// The preview client the app is built with (Release builds of packages/).
+searchPaths.sources += ../packages

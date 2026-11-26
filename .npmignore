@@ -1,0 +1,3 @@
+# npm uses this instead of .gitignore; package.json "files" lists what is packed.
+.DS_Store
+*.pdb

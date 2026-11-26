@@ -1,4 +1,7 @@
-bin/
+src/**/bin/
+# The npm package's build output; the launcher is source.
+/bin/*
+!/bin/fuse-preview.js
 obj/
 external/
 *.user
@@ -6,3 +9,5 @@ external/
 .DS_Store
 build/
 .uno/
+node_modules/
+*.tgz
