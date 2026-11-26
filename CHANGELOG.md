@@ -1,0 +1,28 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+First release of fuse-preview as a standalone tool, ported from the preview in
+fuse X Studio.
+
+### Features
+
+- `fuse-preview android|android-emu|ios|ios-sim [project]` builds a preview
+  app, installs it and updates it live as `.ux`, JavaScript and bundle files change.
+- Several targets at once: `fuse-preview android-emu ios-sim` builds each in
+  turn and updates all apps on every save. `--device <target>=<id>` picks a
+  device per target.
+- Runs natively on Apple Silicon, including the arm64 iOS simulator.
+- Finds the `.unoproj` in the current folder or a parent folder.
+- `--build-only` builds every target and exits, for scripts and CI.
+- `--version` shows the fuse-preview version and the bundled uno version, and
+  fuse-preview warns when the app uses a different uno version.
+- Published as the npm package `@fuse-open/fuse-preview`; uno and fuselibs come
+  from the app's `node_modules`.
+
+### Fixes compared to fuse X Studio
+
+- Taps and scrolling reach the previewed app on iOS and Android.
+- Bundle files (images, fonts) are synced to the app when they change.
+- A failed build no longer launches a stale app.
+- Clear errors for a busy port, unknown options and missing option values.

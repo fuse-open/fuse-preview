@@ -67,7 +67,9 @@ parent folder, so you can run it from anywhere inside the app.
 | `--avd <name>`            | the emulator `android-emu` starts                              |
 | `--port <n>`              | use ports n and n+1, which must both be free (default 12124 and 12125) |
 | `--no-launch`             | build and serve the preview, but do not install the app        |
+| `--build-only`            | build every target, then exit (non-zero if a build failed)     |
 | `-v`, `--verbose`         | show tool commands, messages between host and app, and stack traces |
+| `--version`               | show the fuse-preview version and the uno version it was built with |
 | `-h`, `--help`            | show help                                                      |
 
 Stop fuse-preview with Ctrl+C.
@@ -114,9 +116,14 @@ see every message between fuse-preview and the app, and the full stack trace of
 UX errors. Errors and log output from the app are always printed, starting with
 `App:`.
 
-**"Address already in use" when fuse-preview starts.** Another fuse-preview, or
-another program, is using the port or the one after it. Stop it, or use
-`--port` with a different number.
+**"Port 12124 or 12125 is already in use".** Another fuse-preview, or another
+program, is using one of the two ports. Stop it, or use `--port` with a
+different number.
+
+**"fuse-preview was built with uno X, but this app uses uno Y".** fuse-preview
+brings its own uno compiler, and the app's `@fuse-open/uno` provides the
+standard library. If the preview fails to build, install the uno version
+fuse-preview names.
 
 **Android: the app cannot connect.** fuse-preview runs `adb reverse` so that the
 app reaches your computer over USB. That only happens when fuse-preview installs
@@ -172,6 +179,23 @@ skipping the last step makes every library rebuild on each run.
 Try your changes with the small app in `testapp/`: `fuse-preview ios-sim testapp`
 (or `android`).
 
+### Tests and CI
+
+```
+npm test                      # or: dotnet test fuse-preview.sln
+```
+
+The unit tests cover argument parsing, finding the project, the uno version
+check and the wire format between host and app. To check that real preview
+apps still build, use `--build-only`, for example
+`fuse-preview android ios-sim testapp --build-only`.
+
+`.github/workflows/ci.yml` builds uno, fuselibs and fuse-preview, runs the tests
+and packs the npm package. Repository variables choose the uno and fuselibs
+repositories and branches. The `smoke` job builds the test app for Android and
+the iOS simulator; it is off until `SMOKE_BUILDS` is `true`, because it needs
+native libraries that are not published yet.
+
 ### Configuration (`.unoconfig`)
 
 fuse-preview's own `.unoconfig` points at `../uno` and `../fuselibs`. uno reads
@@ -217,6 +241,7 @@ src/FusePreview.Protocol/     build messages
 src/FusePreview.Core/         common code from Studio (paths, optionals, ...)
 packages/Fuse.Preview.Core/   the preview client inside the app (Uno)
 packages/Outracks.Simulator/  bytecode, messages and the virtual machine (Uno)
+src/FusePreview.Tests/        unit tests
 bin/fuse-preview.js           the npm launcher
 scripts/                      runtime and npm packaging scripts
 testapp/                      a small app for trying changes
@@ -297,3 +322,8 @@ About the published package:
 - **uno and fuselibs are optional peer dependencies.** npm does not install them
   automatically, so an app that uses checkouts through `.unoconfig` does not get
   npm copies that would conflict with them.
+
+## License
+
+MIT, see [LICENSE.txt](LICENSE.txt). fuse-preview is derived from the preview in
+[fuse X Studio](https://github.com/fuse-open/fuse-studio).

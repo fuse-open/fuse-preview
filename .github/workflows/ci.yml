@@ -1,0 +1,115 @@
+name: CI
+
+# fuse-preview builds against checkouts of uno and fuselibs. Until the fixes it needs are
+# released upstream, point these at repositories and branches that have them with the
+# repository variables UNO_REPOSITORY, UNO_REF, FUSELIBS_REPOSITORY and FUSELIBS_REF
+# (an empty ref means the repository's default branch).
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  UNO_REPOSITORY: ${{ vars.UNO_REPOSITORY || 'fuse-open/uno' }}
+  UNO_REF: ${{ vars.UNO_REF }}
+  FUSELIBS_REPOSITORY: ${{ vars.FUSELIBS_REPOSITORY || 'fuse-open/fuselibs' }}
+  FUSELIBS_REF: ${{ vars.FUSELIBS_REF }}
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: fuse-preview
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.UNO_REPOSITORY }}
+          ref: ${{ env.UNO_REF }}
+          path: uno
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.FUSELIBS_REPOSITORY }}
+          ref: ${{ env.FUSELIBS_REF }}
+          path: fuselibs
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 6.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build uno
+        working-directory: uno
+        run: make
+
+      - name: Build fuselibs
+        working-directory: fuselibs
+        run: ../uno/bin/uno doctor Source
+
+      - name: Build the Uno runtime assemblies
+        working-directory: fuse-preview
+        run: bash scripts/update-uno-runtime.sh
+        env:
+          UNO: ${{ github.workspace }}/uno/bin/uno
+
+      - name: Build and test
+        working-directory: fuse-preview
+        run: |
+          dotnet build fuse-preview.sln
+          dotnet test fuse-preview.sln --no-build
+
+      - name: Pack
+        working-directory: fuse-preview
+        run: |
+          npm ci
+          npm pack
+        env:
+          UNO: ${{ github.workspace }}/uno/bin/uno
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: fuse-preview/*.tgz
+
+  # Builds the test app for real. Needs native libraries that are not published yet (arm64
+  # iOS simulator builds of uno-base, HarfBuzz and ICU, and V8 for NDK 30), so it only runs
+  # when the repository variable SMOKE_BUILDS is 'true'.
+  smoke:
+    needs: build
+    if: ${{ vars.SMOKE_BUILDS == 'true' }}
+    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [android, ios-sim]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: fuse-preview
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.UNO_REPOSITORY }}
+          ref: ${{ env.UNO_REF }}
+          path: uno
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.FUSELIBS_REPOSITORY }}
+          ref: ${{ env.FUSELIBS_REF }}
+          path: fuselibs
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 6.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build uno, fuselibs and fuse-preview
+        run: |
+          (cd uno && make)
+          (cd fuselibs && ../uno/bin/uno doctor Source)
+          (cd fuse-preview && UNO=$GITHUB_WORKSPACE/uno/bin/uno bash scripts/update-uno-runtime.sh && dotnet build src/FusePreview.Cli)
+      - name: Build the test app for ${{ matrix.target }}
+        working-directory: fuse-preview
+        run: src/FusePreview.Cli/bin/Debug/net6.0/fuse-preview ${{ matrix.target }} testapp --build-only
