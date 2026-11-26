@@ -56,6 +56,9 @@ Give several targets to preview on all of them at once, for example
 `fuse-preview android ios-sim`. Each app is built in turn and installed as soon
 as its build is done, and every save updates all of them.
 
+The preview app is installed as *Name (preview)*, where *Name* is the
+project's `Title`, or the project name if it has none.
+
 `project` is a `.unoproj` file or the folder that contains one. If you leave it
 out, fuse-preview looks for a `.unoproj` in the current folder, then in each
 parent folder, so you can run it from anywhere inside the app.

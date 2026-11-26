@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Outracks;
 using Outracks.IO;
 using Outracks.Simulator.Bytecode;
@@ -59,7 +60,7 @@ namespace Fuse.Preview
 			AddPreamble(buildProject, preambleDir, projectDir, applicationClass, dependencies);
 			AddIcons(buildProject, preambleDir, projectDir);
 			ChangePackageName(buildProject);
-			ChangeTitle(buildProject, oldTitle => oldTitle + " (preview)");
+			NamePreviewApp(buildProject);
 
 			var buildOptions = new BuildOptions
 			{
@@ -118,9 +119,29 @@ namespace Fuse.Preview
 				buildProject.MutableProperties["iOS.BundleIdentifier"] = new SourceValue(buildProject.Source, iosPreviewBundleIdName);
 		}
 
-		void ChangeTitle(Project buildProject, Func<string,string> title)
+		// The preview app is named after the app, so previews of different projects can be
+		// told apart on a device. GetString only sees properties the .unoproj sets, while uno
+		// defaults Title to the project name, and the app labels to Title.
+		public static void NamePreviewApp(Project buildProject)
 		{
-			buildProject.MutableProperties["Title"] = new SourceValue(buildProject.Source, title(buildProject.GetString("Title")));
+			// Read everything first: a label such as "$(Title)" expands to the Title already set.
+			var title = buildProject.GetString("Title");
+			var labels = new[] { "Android.ApplicationLabel", "iOS.BundleName" }
+				.Select(label => new { label, value = buildProject.GetString(label) })
+				.ToArray();
+
+			Set(buildProject, "Title", PreviewName(string.IsNullOrWhiteSpace(title) ? buildProject.Name : title));
+			foreach (var l in labels)
+				if (!string.IsNullOrWhiteSpace(l.value))
+					Set(buildProject, l.label, PreviewName(l.value));
+		}
+
+		// The name comes first, as home screens cut long names short.
+		public static string PreviewName(string name) => name.Trim() + " (preview)";
+
+		static void Set(Project buildProject, string property, string value)
+		{
+			buildProject.MutableProperties[property] = new SourceValue(buildProject.Source, value);
 		}
 
 		void SetCacheDir(Project buildProject, AbsoluteDirectoryPath projectDir, AbsoluteDirectoryPath cacheDir)
