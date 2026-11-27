@@ -40,6 +40,8 @@
 		"*.ux:UXFile",
 		"./Dialogs/*.ux:UXFile",
 		"./Reflection/*.uno",
+		"iOS/QrScanner.h:ObjCHeader:iOS",
+		"iOS/QrScanner.mm:ObjCSource:iOS",
 	],
 }
 

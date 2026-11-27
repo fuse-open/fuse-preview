@@ -16,11 +16,16 @@ namespace Fuse.Preview
 	{
 		readonly BuildTarget _target;
 		readonly PreviewConnection _connection;
+		readonly bool _nativeBuild;
 
-		public UnoBuild(BuildTarget target, PreviewConnection connection)
+		/// <param name="nativeBuild">False to stop after uno has compiled the project, without
+		/// building the app, e.g. for apps that are installed already: the UX is compiled against
+		/// the project's types, which this is enough for.</param>
+		public UnoBuild(BuildTarget target, PreviewConnection connection, bool nativeBuild = true)
 		{
 			_target = target;
 			_connection = connection;
+			_nativeBuild = nativeBuild;
 		}
 
 		// The build, whose types the UX is compiled against; None if it failed. onIssue gets
@@ -40,6 +45,7 @@ namespace Fuse.Preview
 				try
 				{
 					var project = PreviewProject.Load(projectPath, defines, outputDir, _connection, out var options);
+					options.NativeBuild = _nativeBuild;
 					var result = new ProjectBuilder(log, _target, options).Build(project);
 					if (result.ErrorCount == 0)
 					{

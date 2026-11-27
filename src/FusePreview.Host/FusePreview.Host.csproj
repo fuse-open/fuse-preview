@@ -3,6 +3,7 @@
     <DefineConstants>$(DefineConstants);HOST</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.6.0" />
     <PackageReference Include="System.Reactive" Version="4.4.1" />
     <InternalsVisibleTo Include="FusePreview.Tests" />
     <ProjectReference Include="../FusePreview.Core/FusePreview.Core.csproj" />

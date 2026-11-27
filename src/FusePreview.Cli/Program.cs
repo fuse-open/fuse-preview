@@ -122,7 +122,7 @@ namespace FusePreview.Cli
 				};
 
 			// The server builds each target; each app is installed as soon as its build is done.
-			return PreviewRunner.StartHost(options.Port, project, options.Targets, launch, options.BuildOnly, options.Defines, options.Lan, options.Rebuild);
+			return PreviewRunner.StartHost(options.Port, project, options.Targets, launch, options.BuildOnly, options.Defines, options.Lan, options.Rebuild, options.Qr, options.QrInvert);
 		}
 
 		// Sends one command to the running preview and prints its answer.
@@ -222,6 +222,10 @@ namespace FusePreview.Cli
 			}
 			Console.WriteLine("  --no-rebuild            do not rebuild and reinstall the app when its code (.uno,");
 			Console.WriteLine("                          native code, .unoproj) changes; press b to rebuild");
+			Console.WriteLine("  --qr                    only compile and host, and show a QR code that the preview app");
+			Console.WriteLine("                          installed already scans to connect over the network (Scan QR");
+			Console.WriteLine("                          code); implies --lan and --no-launch, and --no-rebuild");
+			Console.WriteLine("  --qr-invert             --qr with the code white on black; some scanners cannot read it");
 			Console.WriteLine("  --lan                   let apps connect over the network, e.g. an Android device on");
 			Console.WriteLine("                          Wi-Fi" + (mac ? " (the ios target always does)" : ""));
 			Console.WriteLine("  --build-only            build each target, then exit (non-zero if a build failed)");

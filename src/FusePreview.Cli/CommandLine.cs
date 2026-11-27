@@ -27,6 +27,8 @@ namespace FusePreview.Cli
 		public bool Lan;
 		public bool Tablet;
 		public bool Rebuild = true;
+		public bool Qr;
+		public bool QrInvert;
 		public bool Verbose;
 
 		// --device values by target.
@@ -97,6 +99,15 @@ namespace FusePreview.Cli
 						break;
 					case "--lan":
 						options.Lan = true;
+						break;
+					case "--qr-invert":
+						options.QrInvert = true;
+						goto case "--qr";
+					case "--qr":
+						options.Qr = true;
+						options.Lan = true;
+						options.Launch = false;
+						options.Rebuild = false;
 						break;
 					case "--tablet":
 						options.Tablet = true;

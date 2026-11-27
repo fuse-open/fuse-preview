@@ -23,7 +23,7 @@ namespace Fuse.Preview
 		// code changes. Returns the exit code.
 		public static int StartHost(int port, string projectPath, IReadOnlyList<string> targets,
 			Action<string, string> onBuilt = null, bool buildOnly = false, IReadOnlyList<string> defines = null,
-			bool lan = false, bool rebuild = true)
+			bool lan = false, bool rebuild = true, bool qr = false, bool qrInvert = false)
 		{
 			var unsupported = Unsupported(targets);
 			if (unsupported != null)
@@ -55,7 +55,8 @@ namespace Fuse.Preview
 				EnsureLoopbackFree(connection.ProxyPort);
 				EnsureLoopbackFree(connection.HostPort);
 				proxy = new ProxyServer(connection, projectPath, defines.ToArray());
-				server = new SimulatorServer(connection, projectPath, targets, onBuilt, defines, rebuild && !buildOnly);
+				server = new SimulatorServer(connection, projectPath, targets, onBuilt, defines, rebuild && !buildOnly && !qr,
+					nativeBuild: !qr);
 			}
 			catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse
 				|| e.SocketErrorCode == SocketError.AccessDenied)
@@ -102,6 +103,13 @@ namespace Fuse.Preview
 				if (connection.Lan)
 					DescribeLan(connection);
 
+				if (qr)
+					server.AllBuilt.ContinueWith(built =>
+					{
+						if (built.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && built.Result)
+							PrintQrCode(connection, projectPath, qrInvert);
+					});
+
 				if (!Console.IsInputRedirected)
 				{
 					PreviewLog.Info("Press r to restart the apps, b to rebuild them, m to open the developer menu, d for design mode, h for help.");
@@ -115,6 +123,21 @@ namespace Fuse.Preview
 			}
 
 			return 0;
+		}
+
+		// For a preview app installed already to scan, to find this machine on the network.
+		static void PrintQrCode(PreviewConnection connection, string projectPath, bool invert)
+		{
+			var hosts = connection.LanAddresses().Select(a => a.ToString()).ToArray();
+			if (hosts.Length == 0)
+			{
+				PreviewLog.Error("No network address found for this machine, so there is no QR code to scan.");
+				return;
+			}
+
+			var link = new PreviewLink(PreviewLink.ProjectName(projectPath), connection.ProxyPort, hosts).ToString();
+			PreviewLog.Info("In the preview app on your device, on the same network, tap Scan QR code and scan this:"
+				+ Environment.NewLine + QrCode.Draw(link, PreviewLog.IsTerminal, invert) + link);
 		}
 
 		// Devices on Wi-Fi need one of these addresses, and the ports open in the firewall.

@@ -60,7 +60,7 @@ namespace Outracks.Simulator.Client
 
 		public ConnectingToProxy()
 		{
-			_proxyEndpoints = Context.ProxyEndpoints;
+			_proxyEndpoints = RememberedComputer.With(Context.ProxyEndpoints);
 		}
 
 		public override State OnEnterState()
@@ -560,6 +560,7 @@ namespace Outracks.Simulator.Client
 				"Connection lost",
 				exception.Message,
 				"",
+				new DialogButton("Scan QR code", new ScanningQrCode()),
 				new DialogButton("Change IP", new ChangeIp()),
 				new DialogButton("Reconnect", new ConnectingToProxy()))
 		{ }
@@ -584,6 +585,7 @@ namespace Outracks.Simulator.Client
 				"Failed to connect",
 				"Check that fuse-preview is running on your computer, and that this device is on the same network as it.",
 				exception.Message,
+				new DialogButton("Scan QR code", new ScanningQrCode()),
 				new DialogButton("Change IP", new ChangeIp()),
 				new DialogButton("Try again", new ConnectingToProxy()))
 		{ }
@@ -596,6 +598,106 @@ namespace Outracks.Simulator.Client
 				"fuse-preview is not running",
 				"Start it on your computer from the project folder, e.g. 'fuse-preview android' or 'fuse-preview ios-sim', then try again.",
 				"",
+				new DialogButton("Scan QR code", new ScanningQrCode()),
+				new DialogButton("Change IP", new ChangeIp()),
+				new DialogButton("Try again", new ConnectingToProxy()))
+		{ }
+	}
+
+	// Scans the QR code 'fuse-preview --qr' shows, which says where the computer is, and
+	// connects there. A code for another project is not used: its fuse-preview would refuse
+	// this app.
+	sealed class ScanningQrCode : State
+	{
+		readonly object _lock = new object();
+		bool _ended;
+		string _code;
+		string _failure;
+
+		public override State OnEnterState()
+		{
+			LoadingScreen.Show(Context.App, "Scan QR code", "Scan the QR code that 'fuse-preview --qr' shows on your computer.");
+			QrScanner.Scan(OnCode, OnFailed);
+			return this;
+		}
+
+		public override State OnException(Exception e)
+		{
+			return new NotConnected("Could not scan: " + e.Message);
+		}
+
+		void OnCode(string code)
+		{
+			lock (_lock)
+			{
+				_code = code;
+				_ended = true;
+			}
+		}
+
+		void OnFailed(string failure)
+		{
+			lock (_lock)
+			{
+				_failure = failure;
+				_ended = true;
+			}
+		}
+
+		public override State OnUpdate()
+		{
+			string code = null;
+			string failure = null;
+			lock (_lock)
+			{
+				if (!_ended)
+					return this;
+				code = _code;
+				failure = _failure;
+			}
+
+			if (code == null)
+				return new NotConnected(failure ?? "");
+
+			var link = PreviewLink.Parse(code);
+			if (link == null)
+				return new NotConnected("That is not a QR code from fuse-preview. Run 'fuse-preview <target> --qr' on your computer and scan the code it shows.");
+
+			var project = PreviewLink.ProjectName(Context.Project);
+			if (link.Project != project)
+				return new NotConnected("That QR code is for the project " + link.Project + ", and this app previews " + project
+					+ ". Scan the code fuse-preview shows for " + project + ", or install the app for " + link.Project + ".");
+
+			var endpoints = new List<IPEndPoint>();
+			foreach (var host in link.Hosts)
+			{
+				try
+				{
+					endpoints.Add(new IPEndPoint(IPAddress.Parse(host), link.Port));
+				}
+				catch (Exception)
+				{
+					// Not an address this device understands, e.g. IPv6 where it has none.
+				}
+			}
+			if (endpoints.Count == 0)
+				return new NotConnected("The QR code has no address this device can use.");
+
+			var found = endpoints.ToArray();
+			RememberedComputer.Remember(found);
+			return new ConnectingToProxy(found);
+		}
+	}
+
+	// After scanning ended without connecting, e.g. cancelled or a code for another project.
+	sealed class NotConnected : ShowingModalDialog
+	{
+		public NotConnected(string reason)
+			: base(
+				"Not connected",
+				reason.Length > 0 ? reason : "Scan the QR code 'fuse-preview --qr' shows, type the computer's IP, or try again.",
+				"",
+				new DialogButton("Scan QR code", new ScanningQrCode()),
 				new DialogButton("Change IP", new ChangeIp()),
 				new DialogButton("Try again", new ConnectingToProxy()))
 		{ }
@@ -614,6 +716,7 @@ namespace Outracks.Simulator.Client
 			{
 				new IPEndPoint(IPAddress.Parse(input), Context.ProxyEndpoints[0].Port)
 			};
+			RememberedComputer.Remember(endpoints);
 			return new ConnectingToProxy(endpoints);
 		}
 

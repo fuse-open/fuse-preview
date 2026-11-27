@@ -320,6 +320,34 @@ Installing on a device needs code signing: fuse-preview uses the development
 team set as `iOS.DevelopmentTeam` in the `.unoproj` or `ios.developmentTeam` in
 `.unoconfig`, or else the first one it finds among your signing certificates.
 
+### Connecting an installed app with a QR code
+
+Once the preview app is installed on a device, it does not need a cable, or a
+new install, to preview again, e.g. on another day or another Wi-Fi network:
+
+```
+fuse-preview android --qr        # or ios, for the app installed on an iPhone
+```
+
+This only compiles the project (no Gradle or Xcode build, so it takes seconds),
+hosts the preview on the network, and prints a QR code. Open the preview app on
+the device, on the same network as the computer: when it cannot connect, it
+offers **Scan QR code**. It then connects, and remembers where, so it finds the
+computer again next time without scanning. **Change IP** is remembered the same
+way.
+
+- `--qr` implies `--lan` and `--no-launch`, and turns off the automatic rebuild:
+  new Uno code needs the app built and installed again, so run fuse-preview
+  without `--qr` for that.
+- The code is black on white, as scanners expect. `--qr-invert` draws it white
+  on black, which suits a dark terminal better, but some scanners cannot read
+  it; if scanning fails, go back to `--qr`.
+- The code is for one project. An app of another project says so, rather than
+  connecting.
+- Android scans with Google's code scanner, which comes with Google Play
+  services and needs no camera permission. iOS asks for the camera the first
+  time.
+
 ### What updates live
 
 | You change                                       | What happens                          |

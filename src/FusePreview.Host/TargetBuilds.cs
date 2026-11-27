@@ -31,6 +31,7 @@ namespace Fuse.Preview
 		readonly IReadOnlyList<string> _defines;
 		readonly Action<string, string> _onBuilt;
 		readonly PreviewEvents _events;
+		readonly bool _nativeBuild;
 		readonly IReadOnlyList<TargetBuild> _builds;
 		readonly List<LockFile> _locks = new List<LockFile>();
 		readonly ReplaySubject<Optional<ProjectBuild>> _uxBuild = new ReplaySubject<Optional<ProjectBuild>>(1);
@@ -40,14 +41,16 @@ namespace Fuse.Preview
 
 		/// <param name="onBuilt">Called with each target and the app built for it.</param>
 		/// <param name="events">Gets each build's problems, for editors; may be null.</param>
+		/// <param name="nativeBuild">False to only compile the project, leaving out the app.</param>
 		public TargetBuilds(string projectPath, IReadOnlyList<string> targets,
 			PreviewConnection connection, IReadOnlyList<string> defines, Action<string, string> onBuilt,
-			PreviewEvents events = null)
+			PreviewEvents events = null, bool nativeBuild = true)
 		{
 			_projectPath = projectPath;
 			_defines = defines ?? new string[0];
 			_onBuilt = onBuilt;
 			_events = events;
+			_nativeBuild = nativeBuild;
 
 			var previewDir = Path.Combine(Path.GetDirectoryName(projectPath), "build", "preview");
 			_builds = targets
@@ -56,7 +59,7 @@ namespace Fuse.Preview
 				{
 					Name = g.Key,
 					Targets = g.ToList(),
-					Uno = new UnoBuild(PreviewRunner.TargetFor(g.First()), connection),
+					Uno = new UnoBuild(PreviewRunner.TargetFor(g.First()), connection, nativeBuild),
 					OutputDir = Path.Combine(previewDir, g.Key),
 				})
 				.ToList();
@@ -140,7 +143,8 @@ namespace Fuse.Preview
 					ThreadPool.QueueUserWorkItem(_ => _uxBuild.OnNext(result));
 				}
 
-				if (Install(build) == null)
+				// Without the native build there is no app; the apps installed already are used.
+				if (_nativeBuild && Install(build) == null)
 					allSucceeded = false;
 			}
 
@@ -180,7 +184,7 @@ namespace Fuse.Preview
 			_uxBuild.OnNext(uxBuild);
 			onAllBuilt();
 
-			foreach (var install in builds.SelectMany(b => Install(b) ?? new List<Thread>()).ToList())
+			foreach (var install in builds.Where(b => _nativeBuild).SelectMany(b => Install(b) ?? new List<Thread>()).ToList())
 				install.Join();
 
 			return true;

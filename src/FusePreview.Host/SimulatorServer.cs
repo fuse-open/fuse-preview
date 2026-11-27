@@ -41,14 +41,15 @@ namespace Fuse.Preview
 
 		/// <param name="onBuilt">Called with each target and the app built for it.</param>
 		/// <param name="rebuild">Whether to rebuild the app when its code changes.</param>
+		/// <param name="nativeBuild">False to only compile, for apps that are installed already.</param>
 		public SimulatorServer(PreviewConnection connection, string projectPath,
 			IReadOnlyList<string> targets, Action<string, string> onBuilt, IReadOnlyList<string> defines = null,
-			bool rebuild = true)
+			bool rebuild = true, bool nativeBuild = true)
 		{
 			_connection = connection;
 			_projectPath = projectPath;
 			_events = new PreviewEvents(projectPath);
-			_builds = new TargetBuilds(projectPath, targets, connection, defines, onBuilt, _events);
+			_builds = new TargetBuilds(projectPath, targets, connection, defines, onBuilt, _events, nativeBuild);
 			_output = new AppOutput(projectPath);
 			_rebuilds = new CodeRebuilds(_builds, _output, projectPath, m => Broadcast(m));
 
