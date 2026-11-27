@@ -43,11 +43,7 @@ namespace Outracks.Simulator.Parser
 
 		public PropertyType PropertyType
 		{
-			get
-			{
-				if (DataType.IsValueType || DataType.IsString) return PropertyType.Atomic;
-				else return PropertyType.Atomic;
-			}
+			get { return PropertyType.Atomic; }
 		}
 
 		public AutoBindingType AutoBindingType

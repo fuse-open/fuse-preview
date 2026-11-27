@@ -10,4 +10,8 @@
 searchPaths.sources += ../uno/lib
 searchPaths.sources += ../fuselibs/Source
 searchPaths.sources += packages
-uno.command: ../uno/bin/uno
+if WIN32 {
+    uno.command: ../uno/bin/uno.exe
+} else {
+    uno.command: ../uno/bin/uno
+}

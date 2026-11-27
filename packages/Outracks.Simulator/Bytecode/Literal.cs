@@ -4,12 +4,6 @@ using System.IO;
 namespace Outracks.Simulator.Bytecode
 {
 	public abstract class Literal : Expression
-//		, IMatchTypes<
-//			BooleanLiteral,
-//			StringLiteral,
-//			NumberLiteral,
-//			EnumLiteral,
-//			BlobLiteral>
 	{
 		public abstract char LiteralId { get; }
 		protected abstract void WriteLiteral(BinaryWriter writer);
@@ -29,22 +23,6 @@ namespace Outracks.Simulator.Bytecode
 			var t3 = self as NumberLiteral; if (t3 != null) return a3(t3);
 			var t4 = self as EnumLiteral; if (t4 != null) return a4(t4);
 			var t5 = self as BlobLiteral; if (t5 != null) return a5(t5);
-			throw new NonExhaustiveMatch();
-		}
-
-		public void Match(
-			Action<BooleanLiteral> a1,
-			Action<StringLiteral> a2,
-			Action<NumberLiteral> a3,
-			Action<EnumLiteral> a4,
-			Action<BlobLiteral> a5)
-		{
-			var self = this;
-			var t1 = self as BooleanLiteral; if (t1 != null) { a1(t1); return; }
-			var t2 = self as StringLiteral; if (t2 != null) { a2(t2); return; }
-			var t3 = self as NumberLiteral; if (t3 != null) { a3(t3); return; }
-			var t4 = self as EnumLiteral; if (t4 != null) { a4(t4); return; }
-			var t5 = self as BlobLiteral; if (t5 != null) { a5(t5); return; }
 			throw new NonExhaustiveMatch();
 		}
 

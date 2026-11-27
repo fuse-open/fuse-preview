@@ -1,12 +1,10 @@
-using System;
-using System.IO;
 using Fuse.Preview;
 using FusePreview.Cli;
 using Xunit;
 
 namespace FusePreview.Tests
 {
-	static class TempDir
+    static class TempDir
 	{
 		public static string Create()
 		{

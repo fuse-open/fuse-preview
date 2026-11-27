@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Fuse.Preview;
 
 namespace FusePreview.Cli
@@ -36,7 +37,11 @@ namespace FusePreview.Cli
 			return _devices.TryGetValue(target, out var device) ? device : null;
 		}
 
-		public static Options Parse(string[] args)
+		public static Options Parse(string[] args) =>
+			Parse(args, OperatingSystem.IsMacOS(), OperatingSystem.IsLinux() && RuntimeInformation.OSArchitecture == Architecture.Arm64);
+
+		// The host is given as parameters so the checks for other systems can be tested on a Mac.
+		internal static Options Parse(string[] args, bool isMacOS, bool isLinuxArm64 = false)
 		{
 			var options = new Options();
 
@@ -52,7 +57,12 @@ namespace FusePreview.Cli
 			}
 
 			if (options.Targets.Count == 0)
-				throw new UsageException("Unknown preview target '" + (args.Length > 0 ? args[0] : "") + "', expected one of: " + string.Join(", ", PreviewRunner.Targets) + ".");
+				throw new UsageException("Unknown preview target '" + (args.Length > 0 ? args[0] : "") + "', expected one of: " + string.Join(", ", PreviewRunner.TargetsOn(isMacOS)) + ".");
+
+			// iOS targets are recognised off macOS too, so the error says what they need rather
+			// than calling them unknown.
+			if (!isMacOS && options.Targets.Any(PreviewRunner.IsIos))
+				throw new UsageException(PreviewRunner.Unsupported(options.Targets, isMacOS, isLinuxArm64));
 
 			string plainDevice = null;
 
@@ -122,7 +132,9 @@ namespace FusePreview.Cli
 
 			// Only targets that pick or start a device themselves can pick a tablet.
 			if (options.Tablet && !options.Targets.Contains("android-emu") && !options.Targets.Contains("ios-sim"))
-				throw new UsageException("--tablet picks an iPad simulator or a tablet emulator, so it needs ios-sim or android-emu.");
+				throw new UsageException(isMacOS
+					? "--tablet picks an iPad simulator or a tablet emulator, so it needs ios-sim or android-emu."
+					: "--tablet picks a tablet emulator, so it needs android-emu.");
 
 			if (plainDevice != null)
 			{
@@ -159,6 +171,22 @@ namespace FusePreview.Cli
 		// preview can be started from anywhere inside the project. Returns an absolute path,
 		// which the host needs to make file paths relative to the project.
 		public static string Find(string path, string currentDirectory, out string error)
+		{
+			var project = FindAsGiven(path, currentDirectory, out error);
+			return project == null ? null : Canonical(project, OperatingSystem.IsWindows());
+		}
+
+		// The path is built into the preview app, so one project has to have one spelling, or
+		// the app is rebuilt whenever it changes. On Windows the drive letter keeps the case it
+		// was typed with, and VS Code's terminal starts in 'c:\' where others use 'C:\'.
+		internal static string Canonical(string path, bool isWindows)
+		{
+			if (isWindows && path.Length >= 2 && path[1] == ':' && char.IsLetter(path[0]))
+				return char.ToUpperInvariant(path[0]) + path.Substring(1);
+			return path;
+		}
+
+		static string FindAsGiven(string path, string currentDirectory, out string error)
 		{
 			error = null;
 

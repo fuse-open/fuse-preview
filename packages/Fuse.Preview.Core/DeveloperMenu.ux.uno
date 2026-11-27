@@ -21,25 +21,20 @@ namespace Outracks.Simulator
 			return name.EndsWith(".unoproj") ? name.Substring(0, name.Length - ".unoproj".Length) : name;
 		}
 
-		static Outracks.Simulator.Client.Application PreviewApp
-		{
-			get { return (Outracks.Simulator.Client.Application)Uno.Application.Current; }
-		}
-
 		void Restart(object sender, Uno.EventArgs args)
 		{
-			PreviewApp.RestartApp();
+			Outracks.Simulator.Client.Application.Instance.RestartApp();
 		}
 
 		void GoBack(object sender, Uno.EventArgs args)
 		{
-			PreviewApp.CloseDeveloperMenu();
+			Outracks.Simulator.Client.Application.Instance.CloseDeveloperMenu();
 			Fuse.Input.Keyboard.EmulateBackButtonTap();
 		}
 
 		void Close(object sender, Uno.EventArgs args)
 		{
-			PreviewApp.CloseDeveloperMenu();
+			Outracks.Simulator.Client.Application.Instance.CloseDeveloperMenu();
 		}
 	}
 }

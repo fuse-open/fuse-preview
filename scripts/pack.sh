@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds what the npm package ships (run by 'npm pack' and 'npm publish'):
-#   bin/            fuse-preview, Release, framework-dependent (run through dotnet-run)
+#   bin/            fuse-preview, Release, framework-dependent (started by lib/run.js)
 #   bin/.unoconfig  points uno at packages/
 #   packages/build  Release builds of the device packages, with their sources copied in
 #
@@ -8,8 +8,9 @@
 # directory, or node_modules. UNO selects the uno command (default: uno on PATH, then ../uno).
 set -e
 cd "$(dirname "$0")/.."
+ROOT=$PWD
 
-UNO=${UNO:-$(command -v uno || echo ../uno/bin/uno)}
+UNO=${UNO:-$(command -v uno || echo "$ROOT/../uno/bin/uno")}
 
 echo "Building fuse-preview"
 find bin -mindepth 1 ! -name fuse-preview.js -exec rm -rf {} + 2>/dev/null || :

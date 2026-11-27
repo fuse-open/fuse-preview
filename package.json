@@ -11,16 +11,17 @@
     "test": "dotnet test fuse-preview.sln",
     "prepack": "bash scripts/pack.sh"
   },
+  "engines": {
+    "node": ">=18"
+  },
   "files": [
     "bin/*",
     "bin/.unoconfig",
+    "lib/*",
     "index.js",
     "packages/build/*",
     "CHANGELOG.md"
   ],
-  "dependencies": {
-    "dotnet-run": "^2.0.0"
-  },
   "peerDependencies": {
     "@fuse-open/fuselibs": "^3.0.0-beta.11",
     "@fuse-open/uno": "^3.0.0-beta.12"

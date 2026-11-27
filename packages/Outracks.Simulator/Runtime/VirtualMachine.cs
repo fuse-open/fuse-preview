@@ -54,7 +54,7 @@ namespace Outracks.Simulator.Runtime
 
 		object Evaluate(Expression expression)
 		{
-			return expression.Match<object>(Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate);
+			return expression.Match<object>(Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate,Evaluate);
 		}
 
 		object Evaluate(ReadVariable e)
@@ -76,18 +76,6 @@ namespace Outracks.Simulator.Runtime
 			}
 
 			return _reflection.CreateDelegate(Evaluate(g.Object), g.MethodName.Name, parameters, g.DelegateType.FullName);
-		}
-
-		object Evaluate(IsType t)
-		{
-			return t.IncludeSubtypes
-				? _reflection.IsSubtype(Evaluate(t.Object), t.Type.FullName)
-				: _reflection.IsType(Evaluate(t.Object), t.Type.FullName);
-		}
-
-		object Evaluate(LogicalOr o)
-		{
-			return (bool)Evaluate(o.Left) || (bool)Evaluate(o.Right);
 		}
 
 		object Evaluate(Instantiate i)
@@ -129,12 +117,6 @@ namespace Outracks.Simulator.Runtime
 		object Evaluate(AddEventHandler e)
 		{
 			_reflection.AddEventHandler(Evaluate(e.Object), e.Event.Name, Evaluate(e.Handler));
-			return null;
-		}
-
-		object Evaluate(RemoveEventHandler e)
-		{
-			_reflection.RemoveEventHandler(Evaluate(e.Object), e.Event.Name, Evaluate(e.Handler));
 			return null;
 		}
 

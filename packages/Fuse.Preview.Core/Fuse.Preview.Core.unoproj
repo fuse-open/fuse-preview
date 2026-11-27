@@ -40,7 +40,6 @@
 		"*.ux:UXFile",
 		"./Dialogs/*.ux:UXFile",
 		"./Reflection/*.uno",
-		"./Reflection/*.uxl",
 	],
 }
 

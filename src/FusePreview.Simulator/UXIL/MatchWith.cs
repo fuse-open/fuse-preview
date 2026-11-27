@@ -155,7 +155,7 @@ namespace Outracks.Simulator.UXIL
 					(Vector<short> v) => "Uno.Short" + v.ComponentCount,
 					(Vector<byte> v) => "Uno.Byte" + v.ComponentCount,
 					(Vector<ushort> v) => "Uno.UShort" + v.ComponentCount,
-					(Vector<sbyte> v) => "Uno.Sbyte" + v.ComponentCount,
+					(Vector<sbyte> v) => "Uno.SByte" + v.ComponentCount,
 					(Vector<float> v) => "Uno.Float" + v.ComponentCount,
 					(Vector<double> v) => "Uno.Double" + v.ComponentCount));
 

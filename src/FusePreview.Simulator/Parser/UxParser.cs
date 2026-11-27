@@ -27,8 +27,6 @@ namespace Outracks.Simulator.Parser
 		/// <exception cref="UserCodeContainsErrors"></exception>
 		public Project Parse(System.Collections.Immutable.ImmutableList<UxFileContents> documents, IMarkupErrorLog reporter)
 		{
-			const string restartSuggestion = "changes to .uno code need fuse-preview to be restarted";
-
 			try
 			{
 				var ghostCompiler = _ghostCompilerFactory.CreateGhostCompiler(documents);
@@ -47,7 +45,7 @@ namespace Outracks.Simulator.Parser
 			}
 			catch (UnknownBaseClass e)
 			{
-				reporter.ReportError(e.DeclaringFile, 1, "Unknown base class " + e.BaseClassName + " for class " + e.DeclaredClassName + " (" + restartSuggestion + ")");
+				reporter.ReportError(e.DeclaringFile, 1, "Unknown base class " + e.BaseClassName + " for class " + e.DeclaredClassName + " (a class in .uno code is known once the app has been rebuilt with it)");
 				throw;
 			}
 			catch (UnknownMemberType e)
@@ -62,7 +60,6 @@ namespace Outracks.Simulator.Parser
 			}
 			catch (UnknownError e)
 			{
-				// TODO: this reports an unavidable already reported NRE.. should get rid of that somehow
 				reporter.ReportError(e.Message);
 				throw;
 			}
@@ -110,12 +107,10 @@ namespace Outracks.Simulator.Parser
 					Optional.None(),
 					e.Message);
 			}
-			catch (Exception e) // this dumb
+			catch (Exception e)
 			{
 				throw new UnknownError(e.Message);
 			}
 		}
-
-
 	}
 }

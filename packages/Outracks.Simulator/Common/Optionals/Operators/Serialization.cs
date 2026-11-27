@@ -6,13 +6,6 @@ namespace Outracks
 {
 	public static partial class Optional
 	{
-		public static Optional<T> Read<T>(BinaryReader reader, Func<T> readSome)
-		{
-			return reader.ReadBoolean()
-				? Optional.Some(readSome())
-				: Optional.None<T>();
-		}
-
 		public static Optional<T> Read<T>(BinaryReader reader, Func<BinaryReader, T> readSome)
 		{
 			return reader.ReadBoolean()

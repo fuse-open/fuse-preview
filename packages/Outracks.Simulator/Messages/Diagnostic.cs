@@ -4,22 +4,10 @@ using Uno;
 
 namespace Outracks.Simulator.Protocol
 {
-	public enum DiagnosticType
-	{
-		Error,
-		Warning,
-		InternalError,
-		Deprecated,
-		Unsupported,
-		PerformanceWarning
-	}
-
 	public sealed class Diagnostic : IBinaryMessage
 	{
 		public static readonly string MessageType = "Diagnostic";
 		public string Type { get { return MessageType; } }
-
-		public DiagnosticType DiagnosticType { get; private set; }
 
 		public string DeviceId { get; private set; }
 		public string DeviceName { get; private set; }
@@ -127,7 +115,7 @@ namespace Outracks.Simulator.Protocol
 		public string DeviceName { get; private set; }
 
 		/// <summary>
-		/// A GUID that identifies this diagnostic to dismiss.
+		/// The DiagnosticId of the diagnostic to dismiss.
 		/// </summary>
 		public int DiagnosticId { get; private set; }
 

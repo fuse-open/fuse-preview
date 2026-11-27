@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using Fuse.Preview;
 
 namespace FusePreview.Cli
@@ -9,6 +10,40 @@ namespace FusePreview.Cli
 	static class Program
 	{
 		static int Main(string[] args)
+		{
+			// The Windows console defaults to the OEM code page, which turns project paths and
+			// device logs outside it into '?'. SetConsoleOutputCP changes the console shared with
+			// the parent shell, so the old code page is put back on exit. A process started
+			// without a console has none to change.
+			Encoding previous = null;
+			if (OperatingSystem.IsWindows())
+			{
+				try
+				{
+					previous = Console.OutputEncoding;
+					Console.OutputEncoding = new UTF8Encoding(false);
+				}
+				catch (IOException)
+				{
+					previous = null;
+				}
+			}
+
+			try
+			{
+				return RunMain(args);
+			}
+			finally
+			{
+				if (previous != null)
+				{
+					try { Console.OutputEncoding = previous; }
+					catch (IOException) { }
+				}
+			}
+		}
+
+		static int RunMain(string[] args)
 		{
 			if (args.Length == 0 || args.Contains("-h") || args.Contains("--help"))
 			{
@@ -35,12 +70,15 @@ namespace FusePreview.Cli
 				return 1;
 			}
 
-			if (options.Verbose)
+			var unsupported = PreviewRunner.Unsupported(options.Targets);
+			if (unsupported != null)
 			{
-				PreviewLog.Verbose = true;
-				// The UX compiler reads this too, and does not know about PreviewLog.
-				Environment.SetEnvironmentVariable("FUSE_PREVIEW_DEBUG", "1");
+				Console.Error.WriteLine(unsupported);
+				return 1;
 			}
+
+			if (options.Verbose)
+				PreviewLog.Verbose = true;
 
 			var project = ProjectLocator.Find(options.Project, Directory.GetCurrentDirectory(), out var error);
 			if (project == null)
@@ -87,18 +125,19 @@ namespace FusePreview.Cli
 
 		static void Usage()
 		{
+			var mac = OperatingSystem.IsMacOS();
 			Console.WriteLine("Usage: fuse-preview <target>... [project] [options]");
 			Console.WriteLine();
 			Console.WriteLine("Targets (give several to preview on all of them at once):");
 			Console.WriteLine("  android      preview on a device, or the only emulator attached");
 			Console.WriteLine("  android-emu  preview on an emulator, starting one if none is running");
-			Console.WriteLine("  ios          preview on an iOS device (needs --device)");
-			Console.WriteLine("  ios-sim      preview on the iOS simulator");
+			Console.WriteLine("  ios          preview on an iOS device (macOS only; needs --device)");
+			Console.WriteLine("  ios-sim      preview on the iOS simulator (macOS only)");
 			Console.WriteLine();
 			Console.WriteLine("project is a .unoproj or its directory. Without it, the .unoproj in the");
 			Console.WriteLine("current directory or the closest parent directory is used.");
 			Console.WriteLine();
-			Console.WriteLine("Example: fuse-preview android ios-sim");
+			Console.WriteLine("Example: fuse-preview android " + (mac ? "ios-sim" : "android-emu"));
 			Console.WriteLine();
 			Console.WriteLine("Options:");
 			Console.WriteLine("  --port <n>              proxy port; the host uses the next one (default " + Options.DefaultPort + ")");
@@ -106,12 +145,20 @@ namespace FusePreview.Cli
 			Console.WriteLine("  --device <target>=<id>  the same for one of several targets; repeat for others");
 			Console.WriteLine("  --avd <name>            emulator to start for android-emu (default: the first AVD)");
 			Console.WriteLine("  --no-launch             build and host, but do not install the app");
-			Console.WriteLine("  --tablet                preview on an iPad simulator (ios-sim) or a tablet emulator");
-			Console.WriteLine("                          (android-emu, which makes one if there is none)");
+			if (mac)
+			{
+				Console.WriteLine("  --tablet                preview on an iPad simulator (ios-sim) or a tablet emulator");
+				Console.WriteLine("                          (android-emu, which makes one if there is none)");
+			}
+			else
+			{
+				Console.WriteLine("  --tablet                preview on a tablet emulator (android-emu, which makes one");
+				Console.WriteLine("                          if there is none)");
+			}
 			Console.WriteLine("  --no-rebuild            do not rebuild and reinstall the app when its code (.uno,");
 			Console.WriteLine("                          native code, .unoproj) changes; press b to rebuild");
 			Console.WriteLine("  --lan                   let apps connect over the network, e.g. an Android device on");
-			Console.WriteLine("                          Wi-Fi (the ios target always does)");
+			Console.WriteLine("                          Wi-Fi" + (mac ? " (the ios target always does)" : ""));
 			Console.WriteLine("  --build-only            build each target, then exit (non-zero if a build failed)");
 			Console.WriteLine("  -D<NAME>                build with this define, like 'uno build -D', e.g.");
 			Console.WriteLine("                          -DENABLE_IMPLICIT_GRAPHICSVIEW to render with OpenGL");

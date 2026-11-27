@@ -24,6 +24,24 @@
   </PropertyGroup>
 
   <!--
+    uno's own assemblies, which fuse-preview runs in-process, and the Uno runtime assemblies.
+    uno/bin also has copies of the System.* and Microsoft.Win32.* packages uno uses, but only
+    their portable builds, which throw PlatformNotSupportedException on Windows; uno itself
+    loads the Windows builds from bin/runtimes/win through its deps.json. Taking those packages
+    from NuGet instead gives fuse-preview the same runtimes/ folders and deps.json entries.
+    The versions are uno's (uno/bin/uno.deps.json); the other System.* packages in uno/bin
+    come in as their dependencies. ImageSharp is shared by uno and the preview icon, so it is
+    one package reference too.
+  -->
+  <ItemGroup>
+    <Reference Include="$(UnoLib)/*.dll" />
+    <Reference Include="$(UnoBin)/*.dll" Exclude="$(UnoBin)/System.*.dll;$(UnoBin)/Microsoft.Win32.*.dll;$(UnoBin)/SixLabors.*.dll" />
+    <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="6.0.1" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="6.0.3" />
+    <PackageReference Include="SixLabors.ImageSharp" Version="2.1.11" />
+  </ItemGroup>
+
+  <!--
     The files shared with the device import Uno namespaces (Uno.Collections, Uno.Text, Uno.IO)
     in place of these; unqualified names such as List, Stream and StringBuilder resolve to .NET.
   -->

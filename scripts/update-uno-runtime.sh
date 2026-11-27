@@ -9,7 +9,12 @@ set -e
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 
-UNO=${UNO:-$(command -v uno || echo ../uno/bin/uno)}
+UNO=${UNO:-$(command -v uno || echo "$ROOT/../uno/bin/uno")}
+# The build below runs in another directory, so a relative path must be made absolute.
+case "$UNO" in
+    /* | [A-Za-z]:*) ;;
+    */*) UNO="$(cd "$(dirname "$UNO")" && pwd)/$(basename "$UNO")" ;;
+esac
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 

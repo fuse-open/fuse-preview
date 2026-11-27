@@ -6,8 +6,6 @@ namespace Outracks.Simulator.Bytecode
 		public const char Literal = 'b';
 		public const char Lambda = 'c';
 		public const char MethodGroup = 'd';
-		public const char IsType = 'e';
-		public const char LogicalOr = 'f';
 		public const char Instantiate = 'g';
 		public const char CallLambda = 'h';
 		public const char CallStaticMethod = 'i';
@@ -16,6 +14,5 @@ namespace Outracks.Simulator.Bytecode
 		public const char ReadProperty = 'l';
 		public const char WriteProperty = 'm';
 		public const char AddEventHandler = 'n';
-		public const char RemoveEventHandler = 'o';
 	}
 }

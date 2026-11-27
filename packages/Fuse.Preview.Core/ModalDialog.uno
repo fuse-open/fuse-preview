@@ -208,7 +208,7 @@ namespace Outracks.Simulator.Client
 				};
 
 				var action = Closure.Apply(OnButtonClicked, button);
-				var handler = (Fuse.Gestures.ClickedHandler) new ForgetAction<object, Fuse.Gestures.ClickedArgs>(action).Execute;
+				var handler = (Fuse.Gestures.ClickedHandler) new ForgetArguments<object, Fuse.Gestures.ClickedArgs>(action).Execute;
 				Fuse.Gestures.Clicked.AddHandler(node, handler);
 				buttons.Add(node);
 			}

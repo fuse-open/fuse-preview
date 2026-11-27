@@ -6,7 +6,6 @@
 		"Uno.Net.Sockets"
 	],
 	"Includes": [
-		"*.cs:SourceFile",
 		"Bytecode/*.cs:SourceFile",
 		"Messages/*.cs:SourceFile",
 		"Runtime/*.cs:SourceFile",

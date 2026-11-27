@@ -25,14 +25,30 @@ namespace Fuse.Preview.Launch
 
 		public static string Home()
 		{
-			var home = Environment.GetEnvironmentVariable("ANDROID_AVD_HOME");
-			if (!string.IsNullOrEmpty(home))
-				return home;
+			return Home(Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+		}
 
-			var user = Environment.GetEnvironmentVariable("ANDROID_USER_HOME");
-			if (string.IsNullOrEmpty(user))
-				user = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".android");
-			return Path.Combine(user, "avd");
+		// Where the emulator looks, in its order. ANDROID_EMULATOR_HOME and ANDROID_SDK_HOME are
+		// older, but still the usual way on Windows to move .android out of a profile whose path
+		// the emulator cannot handle.
+		internal static string Home(Func<string, string> env, string userProfile)
+		{
+			var avdHome = env("ANDROID_AVD_HOME");
+			if (!string.IsNullOrEmpty(avdHome))
+				return avdHome;
+
+			foreach (var key in new[] { "ANDROID_USER_HOME", "ANDROID_EMULATOR_HOME" })
+			{
+				var user = env(key);
+				if (!string.IsNullOrEmpty(user))
+					return Path.Combine(user, "avd");
+			}
+
+			var sdkHome = env("ANDROID_SDK_HOME");
+			if (!string.IsNullOrEmpty(sdkHome))
+				return Path.Combine(sdkHome, ".android", "avd");
+
+			return Path.Combine(userProfile, ".android", "avd");
 		}
 
 		public static List<Avd> List(string home)
@@ -104,8 +120,11 @@ namespace Fuse.Preview.Launch
 			{
 				["avd.ini.encoding"] = "UTF-8",
 				["path"] = dir,
-				["path.rel"] = "avd/" + TabletName + ".avd",
 			};
+			// path.rel is relative to the .android directory, which only holds the AVDs when
+			// they are in its "avd" subdirectory.
+			if (Path.GetFileName(Path.TrimEndingDirectorySeparator(home)) == "avd")
+				pointer["path.rel"] = "avd/" + TabletName + ".avd";
 			if (source.Target != null)
 				pointer["target"] = source.Target;
 			WriteIni(Path.Combine(home, TabletName + ".ini"), pointer);

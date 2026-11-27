@@ -1,13 +1,10 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using Fuse.Preview.Launch;
 using Xunit;
 
 namespace FusePreview.Tests
 {
-	public class AndroidAvdsTests : IDisposable
+    public class AndroidAvdsTests : IDisposable
 	{
 		readonly string _dir = TempDir.Create();
 		string Home => Path.Combine(_dir, "avd");
@@ -64,6 +61,37 @@ namespace FusePreview.Tests
 		{
 			Avd("Pixel_10", 1080, 2424, 420);
 			Assert.Null(AndroidAvds.CreateTablet(Home, Sdk));
+		}
+		static string AvdHome(params (string Key, string Value)[] env) =>
+			AndroidAvds.Home(key => env.FirstOrDefault(e => e.Key == key).Value, Path.Combine("users", "me"));
+
+		[Fact]
+		public void TheAvdHomeFollowsTheEmulatorsVariables()
+		{
+			Assert.Equal(Path.Combine("users", "me", ".android", "avd"), AvdHome());
+			Assert.Equal("x", AvdHome(("ANDROID_AVD_HOME", "x"), ("ANDROID_USER_HOME", "u")));
+			Assert.Equal(Path.Combine("u", "avd"), AvdHome(("ANDROID_USER_HOME", "u"), ("ANDROID_EMULATOR_HOME", "e")));
+			Assert.Equal(Path.Combine("e", "avd"), AvdHome(("ANDROID_EMULATOR_HOME", "e"), ("ANDROID_SDK_HOME", "s")));
+			Assert.Equal(Path.Combine("s", ".android", "avd"), AvdHome(("ANDROID_SDK_HOME", "s")));
+			Assert.Equal(Path.Combine("users", "me", ".android", "avd"), AvdHome(("ANDROID_AVD_HOME", "")));
+		}
+
+		[Fact]
+		public void ATabletOutsideAnAvdDirectoryHasNoRelativePath()
+		{
+			var home = Path.Combine(_dir, "devices");
+			var dir = Path.Combine(home, "Pixel_10.avd");
+			Directory.CreateDirectory(dir);
+			File.WriteAllLines(Path.Combine(home, "Pixel_10.ini"), new[] { "path=" + dir });
+			File.WriteAllLines(Path.Combine(dir, "config.ini"), new[] { "image.sysdir.1=system-images/android-37/arm64-v8a/" });
+			Directory.CreateDirectory(Path.Combine(Sdk, "system-images/android-37/arm64-v8a"));
+
+			Assert.Equal(AndroidAvds.TabletName, AndroidAvds.CreateTablet(home, Sdk));
+			Assert.DoesNotContain(File.ReadAllLines(Path.Combine(home, AndroidAvds.TabletName + ".ini")), l => l.StartsWith("path.rel="));
+
+			Avd("Pixel_10", 1080, 2424, 420);
+			AndroidAvds.CreateTablet(Home, Sdk);
+			Assert.Contains("path.rel=avd/" + AndroidAvds.TabletName + ".avd", File.ReadAllLines(Path.Combine(Home, AndroidAvds.TabletName + ".ini")));
 		}
 	}
 }

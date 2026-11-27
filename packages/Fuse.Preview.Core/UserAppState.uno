@@ -15,27 +15,16 @@ namespace Outracks.Simulator.Client
 
 	sealed class UserAppState
 	{
-		// This list should be up-to-date with https://www.fusetools.com/docs/fuse/app
-
+		// What the previewed UX sets on the app, to undo it before the UX runs again.
 		public readonly float4 Background;
 		public readonly Node[] Children;
-		// (Current)
-		// (PreviousUpdateDuration)
 		public readonly Resource[] Resources;
-		public readonly float4 ClearColor;
-		// FrameInterval?
-		// FrameTime?
 
-		public UserAppState(
-			float4 background,
-			Node[] children,
-			Resource[] resources,
-			float4 clearColor)
+		public UserAppState(float4 background, Node[] children, Resource[] resources)
 		{
 			Background = background;
 			Children = children;
 			Resources = resources;
-			ClearColor = clearColor;
 		}
 
 		public static UserAppState Default { get; set; }
@@ -45,8 +34,7 @@ namespace Outracks.Simulator.Client
 			return new UserAppState(
 				app.Background,
 				app.Children.ToArray(),
-				app.Resources.ToArray(),
-				app.ClearColor);
+				app.Resources.ToArray());
 		}
 
 		public void ApplyTo(FakeApp app)
@@ -54,7 +42,6 @@ namespace Outracks.Simulator.Client
 			if (app.Background != Background) app.Background = Background;
 			SetIfNotEqual(app.Children, Children);
 			SetIfNotEqual(app.Resources, Resources);
-			if (app.ClearColor != ClearColor) app.ClearColor = ClearColor;
 		}
 
 		static void SetIfNotEqual<T>(IList<T> list, T[] elements)

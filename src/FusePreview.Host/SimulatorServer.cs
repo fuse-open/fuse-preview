@@ -20,7 +20,7 @@ namespace Fuse.Preview
 		readonly PreviewConnection _connection;
 		readonly string _projectPath;
 		readonly TargetBuilds _builds;
-		readonly Reifier _reifier;
+		readonly UxCompiler _compiler = new UxCompiler();
 		readonly AppOutput _output;
 		readonly CodeRebuilds _rebuilds;
 		readonly IObservable<IList<string>> _changes;
@@ -30,14 +30,13 @@ namespace Fuse.Preview
 
 		/// <param name="onBuilt">Called with each target and the app built for it.</param>
 		/// <param name="rebuild">Whether to rebuild the app when its code changes.</param>
-		public SimulatorServer(PreviewConnection connection, string projectPath, string unoVersion,
+		public SimulatorServer(PreviewConnection connection, string projectPath,
 			IReadOnlyList<string> targets, Action<string, string> onBuilt, IReadOnlyList<string> defines = null,
 			bool rebuild = true)
 		{
 			_connection = connection;
 			_projectPath = projectPath;
-			_builds = new TargetBuilds(projectPath, unoVersion, targets, connection, defines, onBuilt);
-			_reifier = new Reifier(_builds.UxBuild);
+			_builds = new TargetBuilds(projectPath, targets, connection, defines, onBuilt);
 			_output = new AppOutput(projectPath);
 			_rebuilds = new CodeRebuilds(_builds, _output, projectPath, m => Broadcast(m));
 
@@ -103,7 +102,7 @@ namespace Fuse.Preview
 
 		void Serve(TcpClient client)
 		{
-			var session = new AppSession(client, _connection, _projectPath, _builds, _reifier, _output, _changes, _rebuilds);
+			var session = new AppSession(client, _connection, _projectPath, _builds, _compiler, _output, _changes, _rebuilds);
 			try
 			{
 				session.Run(() => _running, () => { lock (_sessions) _sessions.Add(session); });

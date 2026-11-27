@@ -12,14 +12,10 @@ using Fuse.Input;
 
 namespace Outracks.Simulator.Client
 {
-	using Runtime;
 	using Bytecode;
 	using Protocol;
 	using Runtime;
-	using Fuse;
-	using Fuse.Input;
-	
-	
+
 	public class Application : Fuse.App, IPointerEventResponder
 	{
 		State _state = new Uninitialized();
@@ -27,6 +23,11 @@ namespace Outracks.Simulator.Client
 		readonly ConcurrentQueue<Action> _dispatcher = new ConcurrentQueue<Action>();
 
 		public IReflection Reflection { get; set; }
+
+		public static Application Instance
+		{
+			get { return (Application)Uno.Application.Current; }
+		}
 
 		// fuse-preview generates a subclass that passes where to find it, and the token it
 		// accepts from this app.
@@ -48,14 +49,14 @@ namespace Outracks.Simulator.Client
 				// is excluded from hit testing.
 				var overlay = new Panel();
 				overlay.HitTestMode = Fuse.Elements.HitTestMode.None;
-				ResetEverything(true, overlay);
+				ResetEverything(overlay);
 			}
 
 			_developerMenu = new Outracks.Simulator.DeveloperMenu();
 			_errorOverlay = new Outracks.Simulator.ErrorOverlay();
 		}
 
-		public void ResetEverything(bool initial, object overlay = null)
+		public void ResetEverything(object overlay = null)
 		{
 			// The menu is one of the children cleared below, and must not be taken for the overlay.
 			if (_developerMenu != null && Children.Contains(_developerMenu))
@@ -153,16 +154,11 @@ namespace Outracks.Simulator.Client
 		
 		public void OnPointerPressed(PointerPressedArgs args)
 		{
-			if defined(!DOTNET)
-			{
-				pointers.Add(args);
-				if (pointers.Count == 3)
-					Fuse.Timer.Wait(1, OnThreeFingerHold);
-			}
-			
-			//SetState(_state.OnPointerPressed(args));
-			//if (!args.IsHandled)
-				_defaultPointerEventResponder.OnPointerPressed(args);
+			pointers.Add(args);
+			if (pointers.Count == 3)
+				Fuse.Timer.Wait(1, OnThreeFingerHold);
+
+			_defaultPointerEventResponder.OnPointerPressed(args);
 		}
 
 		Outracks.Simulator.DeveloperMenu _developerMenu;
@@ -219,9 +215,7 @@ namespace Outracks.Simulator.Client
 
 		public void OnPointerMoved(PointerMovedArgs args)
 		{
-			//SetState(_state.OnPointerPressed(args));
-			//if (!args.Handled)
-				_defaultPointerEventResponder.OnPointerMoved(args);
+			_defaultPointerEventResponder.OnPointerMoved(args);
 		}
 
 		public void OnPointerReleased(PointerReleasedArgs args)
@@ -233,16 +227,12 @@ namespace Outracks.Simulator.Client
 					break;
 				}
 
-			//SetState(_state.OnPointerPressed(args));
-			//if (!args.Handled)
-				_defaultPointerEventResponder.OnPointerReleased(args);
+			_defaultPointerEventResponder.OnPointerReleased(args);
 		}
 
 		public void OnPointerWheelMoved(PointerWheelMovedArgs args)
 		{
-			//SetState(_state.OnPointerPressed(args));
-			//if (!args.Handled)
-				_defaultPointerEventResponder.OnPointerWheelMoved(args);
+			_defaultPointerEventResponder.OnPointerWheelMoved(args);
 		}
 
 
@@ -256,23 +246,15 @@ namespace Outracks.Simulator.Client
 
 		protected override void OnUpdate()
 		{
+			// Only the last exception counts; one thrown while already showing a failure is
+			// not shown over it.
 			Exception exception = null, t;
-			//drop all but last one
 			while (_exception.TryDequeue(out t))
 				exception = t;
-			if (exception != null)
+			if (exception != null && !(_state is Faulted || _state is Crashed))
 			{
-				//A quick fix, a more proper fix would be https://github.com/fusetools/Fuse/issues/2174
-				if (_state is Faulted || _state is Crashed)
-				{
-					//debug_log exception.Message;
-					//debug_log "Failure state within a failed state. Simply ignoring that.";
-				}
-				else
-				{
-					ResetEverything(false);
-					SetState(_state.OnException(exception));
-				}
+				ResetEverything();
+				SetState(_state.OnException(exception));
 			}
 			
 			Action action;

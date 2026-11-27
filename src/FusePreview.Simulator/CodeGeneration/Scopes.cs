@@ -8,7 +8,7 @@ namespace Outracks.Simulator.CodeGeneration
 {
 	public static class Scopes
 	{
-		public static Lambda GenerateScopeConstructor(this DocumentScope scope, TypeName simulatedType, TypeName producedType, Context ctx)
+		public static Lambda GenerateScopeConstructor(this DocumentScope scope, TypeName producedType, Context ctx)
 		{
 			var nodesToDeclare = scope.NodesDeclaredInScope();
 			var nodesToInitialize = scope.NodesToInitializeInScope();
@@ -53,7 +53,7 @@ namespace Outracks.Simulator.CodeGeneration
 						new BindVariable(self,
  							isApp
 							? new ReadVariable(Variable.This) // use object passed to ctor as this for the App tag
-							: producedType.Instantiate(baseParameters, newCtx, newCtx.TryGetTagHash(scope)))
+							: producedType.Instantiate(baseParameters, newCtx))
 					}
                     .Concat(nodesToDeclare.GetDeclarations(newCtx)),
 				statements:

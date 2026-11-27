@@ -83,20 +83,14 @@ namespace Outracks.Simulator.CodeGeneration
 			var typeName = non.DataType.GetTypeName();
 			var arguments = non.ConstructorArguments().GetExpressions(ctx);
 
-			return Instantiate(typeName, arguments, ctx, ctx.TryGetTagHash(non));
+			return Instantiate(typeName, arguments, ctx);
 		}
 
-		public static Expression Instantiate(this TypeName typeName, Expression[] arguments, Context ctx, Optional<ObjectIdentifier> tagHash)
+		public static Expression Instantiate(this TypeName typeName, Expression[] arguments, Context ctx)
 		{
-			var obj = ctx.TryGetUxConstructorFunction(typeName).MatchWith(
+			return ctx.TryGetUxConstructorFunction(typeName).MatchWith(
 				some: ex => (Expression)new CallLambda(ex, arguments),
-				none: () =>  (Expression)new Instantiate(typeName, arguments));
-
-			if (!tagHash.HasValue)
-				return obj;
-
-			return ExpressionConverter.BytecodeFromSimpleLambda(() =>
-				ObjectTagRegistry.RegisterObjectTag(obj, tagHash.Value.ToString()));
+				none: () => (Expression)new Instantiate(typeName, arguments));
 		}
 
 		// UXIL extensions:

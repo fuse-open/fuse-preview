@@ -1,79 +1,120 @@
 using System;
-using System.Threading;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
 using Outracks;
-using Outracks.IO;
 using Outracks.Simulator.Parser;
-using Outracks.Simulator.Protocol;
 using Uno;
 using Uno.Build;
-using Uno.Build.Packages;
-using Uno.Build.Targets;
-using Uno.IO;
 using Uno.Logging;
-using LogLevel = Uno.Logging.LogLevel;
+using Uno.UX.Markup.Reflection;
 
 namespace Fuse.Preview
 {
-	public class UnoBuild : ISimulatorBuilder
+	// Builds the preview app of a project for one target with uno, printing uno's output.
+	sealed class UnoBuild
 	{
-		#pragma warning disable 0414
-		LockFile lockFile = null;
-		#pragma warning restore 0414
 		readonly BuildTarget _target;
+		readonly PreviewConnection _connection;
 
-		public UnoBuild(string version, BuildTarget target, PreviewConnection connection)
+		public UnoBuild(BuildTarget target, PreviewConnection connection)
 		{
 			_target = target;
-			_fileSystem = new Shell();
-			var cacheCleaner = new CacheCleaner(_fileSystem, version);
-			_simulatorBuilder = new SimulatorBuilder(_fileSystem, cacheCleaner, isHost: true, registerLock: (e) => lockFile = e, connection: connection);
+			_connection = connection;
 		}
 
-		readonly SimulatorBuilder _simulatorBuilder;
-		readonly IFileSystem _fileSystem;
-
-		public Optional<ProjectBuild> TryBuild(BuildProject args, Log logger)
+		// The build, whose types the UX is compiled against; None if it failed. onIssue gets
+		// the errors and warnings, which are printed with the rest of uno's output too.
+		public Optional<ProjectBuild> Build(string projectPath, IReadOnlyList<string> defines, string outputDir,
+			Action<BuildIssueDetected> onIssue)
 		{
-			try
+			using (var output = new LineWriter(PreviewLog.Info))
 			{
-				// Without directToDevice the iOS target defers to Xcode instead of
-				// producing a bundle we can install.
-				var project = _simulatorBuilder.CreateSimulatorProject(args, _target, true);
-
-				var projectBuilder = new ProjectBuilder(logger, _target, project.Options);
-
-				if (project.IsVerboseBuild)
-					logger.Level = LogLevel.Verbose;
-
-				var buildResult = projectBuilder.Build(project.Project);
-
-				if (buildResult.ErrorCount != 0)
+				var log = new Log(new IssueList(onIssue), output);
+				try
 				{
-					return Optional.None();
+					var project = PreviewProject.Load(projectPath, defines, outputDir, _connection, out var options);
+					var result = new ProjectBuilder(log, _target, options).Build(project);
+					if (result.ErrorCount == 0)
+						return new ProjectBuild(projectPath, new CompilerDataTypeProvider(result.Compiler));
 				}
+				catch (SourceException e)
+				{
+					log.Error(e.Source, null, e.Message);
+				}
+				catch (Exception e)
+				{
+					log.Error(e.Message);
+				}
+				return Optional.None();
+			}
+		}
 
-				var b = new LocalBuild(buildResult, AbsoluteFilePath.Parse(args.ProjectPath));
+		sealed class IssueList : IErrorList
+		{
+			readonly Action<BuildIssueDetected> _onIssue;
 
-				// Simulator metadata only exists for the CIL backend; device builds
-				// do not run the app locally, so the assembly path stands in.
-				var metadata = _target.Identifier == PreviewTarget.DotNet.Identifier
-					? b.SaveSimulatorMetadata(_fileSystem).NativePath
-					: b.Path.NativePath;
+			public IssueList(Action<BuildIssueDetected> onIssue)
+			{
+				_onIssue = onIssue ?? (_ => { });
+			}
 
-				return new ProjectBuild(b.Path.NativePath, metadata, b.GetTypeInformation());
-			}
-			catch (ThreadAbortException)
+			public void AddFatalError(Source src, string code, string msg) => Add(BuildIssueType.FatalError, src, msg);
+			public void AddError(Source src, string code, string msg) => Add(BuildIssueType.Error, src, msg);
+			public void AddWarning(Source src, string code, string msg) => Add(BuildIssueType.Warning, src, msg);
+			public void AddMessage(Source src, string code, string msg) => Add(BuildIssueType.Message, src, msg);
+
+			void Add(BuildIssueType type, Source src, string msg) =>
+				_onIssue(new BuildIssueDetected(type, msg, src.ToSourceReference()));
+		}
+
+		// Prints what uno writes a line at a time, leaving out blank lines.
+		sealed class LineWriter : TextWriter
+		{
+			readonly Action<string> _print;
+			readonly StringBuilder _line = new StringBuilder();
+
+			public LineWriter(Action<string> print)
 			{
+				_print = print;
 			}
-			catch (SourceException e)
+
+			public override Encoding Encoding => Encoding.UTF8;
+
+			// The native build tools' output comes in on other threads.
+			public override void Write(char value)
 			{
-				logger.Error(e.Source, null, e.Message);
+				lock (_line)
+				{
+					if (value == '\n')
+						PrintLine();
+					else
+						_line.Append(value);
+				}
 			}
-			catch (Exception e)
+
+			public override void Write(string value)
 			{
-				logger.Error(e.Message);
+				lock (_line)
+					foreach (var c in value ?? "")
+						Write(c);
 			}
-			return Optional.None();
+
+			void PrintLine()
+			{
+				var line = _line.ToString().TrimEnd();
+				_line.Clear();
+				if (line.Trim().Length > 0)
+					_print(line);
+			}
+
+			protected override void Dispose(bool disposing)
+			{
+				lock (_line)
+					if (_line.Length > 0)
+						PrintLine();
+				base.Dispose(disposing);
+			}
 		}
 	}
 }

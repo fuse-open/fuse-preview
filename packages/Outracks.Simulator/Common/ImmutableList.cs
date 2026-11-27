@@ -38,32 +38,6 @@ namespace Outracks.Simulator
 			return new ImmutableList<T>(copy);
 		}
 
-		public ImmutableList<T> InsertRange(int index, IEnumerable<T> items)
-		{
-			var itemsArray = items.ToArray();
-			var copy = new T[Count + itemsArray.Length];
-			for (int i = 0; i < itemsArray.Length; i++)
-				copy[i] = itemsArray[i];
-			for (int i = 0; i < Count; i++)
-				copy[itemsArray.Length + i] = _array[i];
-			return new ImmutableList<T>(copy);
-		}
-
-		public ImmutableList<T> Replace(T element, T replacement)
-		{
-			var copy = new T[Count];
-			for (int i = 0; i < Count; i++)
-				copy[i] = _array[i].Equals(element)
-					? replacement
-					: _array[i];
-			return new ImmutableList<T>(copy);
-		}
-
-		public T Get(int i)
-		{
-			return _array[i];
-		}
-
 		public T this[int i]
 		{
 			get { return _array[i]; }
@@ -90,17 +64,12 @@ namespace Outracks.Simulator
 
 		public static ImmutableList<T> Create<T>(params T[] elements)
 		{
-			return new ImmutableList<T>(elements); // TODO: consider if we should copy array
+			return new ImmutableList<T>(elements);
 		}
 
 		public static ImmutableList<T> ToImmutableList<T>(this IEnumerable<T> self)
 		{
 			return new ImmutableList<T>(self.ToArray());
-		}
-
-		public static void Write<T>(ImmutableList<T> array, BinaryWriter writer, Action<T, BinaryWriter> elementWriter)
-		{
-			Write(writer, array, elementWriter);
 		}
 
 		public static void Write<T>(this BinaryWriter writer, IEnumerable<T> array, Action<T, BinaryWriter> elementWriter)
@@ -120,14 +89,6 @@ namespace Outracks.Simulator
 		public static ImmutableList<T> Read<T>(BinaryReader reader, Func<BinaryReader, T> elementReader)
 		{
 			return ReadImmutableList(reader, elementReader);
-		}
-
-		public static void WriteImmutableList(BinaryWriter writer, IEnumerable<object> elements, Action<object> writeElement)
-		{
-			var elementsArray = elements.ToArray();
-			writer.Write(elementsArray.Length);
-			foreach (var element in elementsArray)
-				writeElement(element);
 		}
 
 		public static ImmutableList<T> ReadImmutableList<T>(this BinaryReader reader, Func<BinaryReader, T> elementReader)

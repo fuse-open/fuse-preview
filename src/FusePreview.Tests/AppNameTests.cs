@@ -1,11 +1,10 @@
-using System.IO;
 using Fuse.Preview;
 using Uno.ProjectFormat;
 using Xunit;
 
 namespace FusePreview.Tests
 {
-	public class AppNameTests
+    public class AppNameTests
 	{
 		static Project Named(string json)
 		{
@@ -13,7 +12,7 @@ namespace FusePreview.Tests
 			var path = Path.Combine(dir, "sticky-headers.unoproj");
 			File.WriteAllText(path, json);
 			var project = Project.Load(path);
-			SimulatorBuilder.NamePreviewApp(project);
+			PreviewProject.NamePreviewApp(project);
 			return project;
 		}
 

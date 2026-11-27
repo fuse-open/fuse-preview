@@ -39,30 +39,4 @@ namespace Outracks.Simulator.Protocol
 			return new DebugLog(deviceId, deviceName, message);
 		}
 	}
-
-
-	public sealed class TriggerProgress : IBinaryMessage
-	{
-		public static readonly string MessageType = "TriggerProgress";
-
-		public string Type { get { return MessageType; } }
-		public double Progress { get; private set; }
-
-		public TriggerProgress(double progress)
-		{
-			Progress = progress;
-		}
-		TriggerProgress() { }
-
-		public void WriteDataTo(BinaryWriter writer)
-		{
-			writer.Write(Progress);
-		}
-
-		public static TriggerProgress ReadDataFrom(BinaryReader reader)
-		{
-			var progress = reader.ReadDouble();
-			return new TriggerProgress(progress);
-		}
-	}
 }

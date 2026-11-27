@@ -167,17 +167,7 @@ namespace Fuse.Preview
 			if (message is DebugLog log)
 				return log.Message.Trim();
 
-			if (!(message is BuildIssueDetected issue))
-				return message.Type;
-
-			var location = issue.Source.HasValue
-				? " at " + issue.Source.Value.File
-					+ (issue.Source.Value.Location.HasValue
-						? ":" + issue.Source.Value.Location.Value.Line
-						: "")
-				: "";
-
-			return issue.Severity + ": " + issue.Message + location;
+			return message.Type;
 		}
 	}
 }

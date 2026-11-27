@@ -23,7 +23,7 @@ namespace Outracks.Simulator.Client
 	{
 		public override State OnUpdate()
 		{
-			if (((Application)Uno.Application.Current).Reflection != null)
+			if (Application.Instance.Reflection != null)
 				return new ConnectingToProxy();
 
 			return this;
@@ -31,7 +31,7 @@ namespace Outracks.Simulator.Client
 
 		public override State OnException(Exception e)
 		{
-			return new Faulted(isOnline: false, exception: e, buttons: new DialogButton("Try again", this));
+			return new Faulted(e, new DialogButton("Try again", this));
 		}
 	}
 
@@ -41,8 +41,8 @@ namespace Outracks.Simulator.Client
 	{
 		public override State OnException(Exception e)
 		{
-			if (e is Outracks.Simulator.DesignerNotRunning)
-				return new DesignerNotRunning();
+			if (e is PreviewNotRunning)
+				return new NoPreviewRunning();
 			return new FailedToConnect(e);
 		}
 	}
@@ -65,25 +65,8 @@ namespace Outracks.Simulator.Client
 
 		public override State OnEnterState()
 		{
-			if defined(DOTNET)
-			{
-				var args = Uno.Environment.GetCommandLineArgs();
-				var index = Array.IndexOf(args, "--host");
-				if (index != -1)
-				{
-					return new ConnectingToHost(new [] { new IPEndPoint(IPAddress.Parse(args[index+1]), int.Parse(args[index+2])) });
-				}
-			}
-
 			_connecting = ProxyClient.GetSimulatorEndpoint(_proxyEndpoints, Context.Project, Context.Defines);
-			if defined(!DOTNET)
-			{
-				LoadingScreen.Show(Context.App, "Connecting", "Connecting to computer...");
-			}
-			else
-			{	
-				LoadingScreen.Show(Context.App, "Loading", "Loading project...");
-			}
+			LoadingScreen.Show(Context.App, "Connecting", "Connecting to computer...");
 			return this;
 		}
 
@@ -110,14 +93,7 @@ namespace Outracks.Simulator.Client
 		public override State OnEnterState()
 		{
 			_connecting = ConnectToFirstRespondingEndpoint.Execute(_simulatorEndpoints);
-			if defined(!DOTNET)
-			{
-				LoadingScreen.Show(Context.App, "Connecting", "Fetching project data from computer");
-			}
-			else
-			{
-				LoadingScreen.Show(Context.App, "Loading", "Loading data...");
-			}
+			LoadingScreen.Show(Context.App, "Connecting", "Fetching project data from computer");
 
 			return this;
 		}
@@ -141,10 +117,10 @@ namespace Outracks.Simulator.Client
 
 	abstract class Connected : State
 	{
-		protected readonly ISimulatorClient Client;
+		protected readonly SimulatorClient Client;
 
 		protected Connected(
-			ISimulatorClient client)
+			SimulatorClient client)
 		{
 			Client = client;
 		}
@@ -156,7 +132,6 @@ namespace Outracks.Simulator.Client
 			else
 				throw new InvalidOperationException("PREVIEW is not defined");
 
-			Client.Send(new RegisterName(DeviceInfo.GUID, DeviceInfo.Name));
 			Fuse.Diagnostics.DiagnosticReported += OnDiagnosticReported;
 			Fuse.Diagnostics.DiagnosticDismissed += OnDiagnosticDismissed;
 			return this;
@@ -181,7 +156,7 @@ namespace Outracks.Simulator.Client
 		public override State OnUpdate()
 		{
 			IBinaryMessage message;
-			while (Client.IncommingMessages.TryDequeue(out message))
+			while (Client.IncomingMessages.TryDequeue(out message))
 			{
 				var newState = NextState(message);
 				if (newState != this) 
@@ -197,21 +172,21 @@ namespace Outracks.Simulator.Client
 
 			if (bcg.HasValue)
 			{
-				PreviewApp.Errors.ClearUxErrors();
+				Application.Instance.Errors.ClearUxErrors();
 				return OnReify(bcg.Value);
 			}
 
 			var failed = message.TryParse(UxCompileFailed.MessageType, (Func<System.IO.BinaryReader, UxCompileFailed>)UxCompileFailed.ReadDataFrom);
 			if (failed.HasValue)
 			{
-				PreviewApp.Errors.ShowUxErrors(failed.Value.Issues);
+				Application.Instance.Errors.ShowUxErrors(failed.Value.Issues);
 				return this;
 			}
 
 			var rebuild = message.TryParse(AppRebuild.MessageType, (Func<System.IO.BinaryReader, AppRebuild>)AppRebuild.ReadDataFrom);
 			if (rebuild.HasValue)
 			{
-				PreviewApp.Errors.ShowRebuild(rebuild.Value.State, rebuild.Value.Lines);
+				Application.Instance.Errors.ShowRebuild(rebuild.Value.State, rebuild.Value.Lines);
 				return this;
 			}
 
@@ -232,14 +207,10 @@ namespace Outracks.Simulator.Client
 
 		// Commands typed in the fuse-preview terminal. Unknown ones are ignored, so a newer
 		// fuse-preview can talk to an older app.
-		protected static Application PreviewApp
-		{
-			get { return (Application)Uno.Application.Current; }
-		}
 
 		State OnCommand(PreviewCommand command)
 		{
-			var app = PreviewApp;
+			var app = Application.Instance;
 
 			if (command.Name == PreviewCommand.OpenMenu)
 				app.OpenDeveloperMenu();
@@ -293,7 +264,7 @@ namespace Outracks.Simulator.Client
 				if (!_activeDiagnostics.ContainsKey(d))
 					_activeDiagnostics.Add(d, diag);
 			}
-			PreviewApp.PostDiagnostic(d, true);
+			Application.Instance.PostDiagnostic(d, true);
 		}
 
 		private void OnDiagnosticDismissed(Fuse.Diagnostic d)
@@ -307,7 +278,7 @@ namespace Outracks.Simulator.Client
 					_activeDiagnostics.Remove(d);
 				}
 			}
-			PreviewApp.PostDiagnostic(d, false);
+			Application.Instance.PostDiagnostic(d, false);
 		}
 
 		public void DismissAllActiveDiagnostics()
@@ -320,7 +291,7 @@ namespace Outracks.Simulator.Client
 				}
 				_activeDiagnostics.Clear();
 			}
-			PreviewApp.PostClearDiagnostics();
+			Application.Instance.PostClearDiagnostics();
 		}
 
 		private void SendDebugLog(Uno.Diagnostics.LogLevel level, string text)
@@ -336,7 +307,7 @@ namespace Outracks.Simulator.Client
 
 	sealed class Idle : Connected
 	{
-		public Idle(ISimulatorClient client) 
+		public Idle(SimulatorClient client) 
 			: base(client) 
 		{ }
 
@@ -360,7 +331,7 @@ namespace Outracks.Simulator.Client
 		readonly bool _fresh;
 
 		// A fresh reify starts the app over; otherwise state such as the current page is kept.
-		public Reifying(ISimulatorClient client, BytecodeGenerated reify, bool fresh = false)
+		public Reifying(SimulatorClient client, BytecodeGenerated reify, bool fresh = false)
 			: base(client)
 		{
 			_reify = reify;
@@ -373,7 +344,7 @@ namespace Outracks.Simulator.Client
 			DismissAllActiveDiagnostics();
 
 			if (_fresh)
-				((Application)Uno.Application.Current).ResetEverything(false);
+				Application.Instance.ResetEverything();
 
 			object previousState = null;
 			if (!_fresh && Context.App.RootViewport != null)
@@ -396,14 +367,15 @@ namespace Outracks.Simulator.Client
 		}
 	}
 
-	// HACK: This avoids missing entity causing https://github.com/fusetools/Fuse/issues/3149
+	// The bytecode calls SimulatedProperties by name (see UxProperties.cs), so the linker has
+	// to be told to keep them.
 	[Require("Entity", "Uno.UX.SimulatedProperties.Set(Uno.UX.PropertyObject,string,object,Uno.UX.IPropertyListener)")]
 	[Require("Entity", "Uno.UX.SimulatedProperties.Get(Uno.UX.PropertyObject,string)")]
 	public static class VirtualMachine
 	{
 		public static object Execute(Lambda lambda, params object[] arguments)
 		{
-			return Execute(((Application)Uno.Application.Current).Reflection, lambda, arguments);
+			return Execute(Application.Instance.Reflection, lambda, arguments);
 		}
 
 		public static object Execute(IReflection reflection, Lambda lambda, params object[] arguments)
@@ -420,7 +392,7 @@ namespace Outracks.Simulator.Client
 		UserAppState _userApp;
 
 		public Running(
-			ISimulatorClient client,
+			SimulatorClient client,
 			UserAppState userApp,
 			BytecodeGenerated runningReify)
 			: base(client)
@@ -478,7 +450,7 @@ namespace Outracks.Simulator.Client
 		readonly BytecodeGenerated _lastReify;
 		readonly Exception _exception;
 
-		public Crashed(ISimulatorClient client, BytecodeGenerated lastReify, Exception exception)
+		public Crashed(SimulatorClient client, BytecodeGenerated lastReify, Exception exception)
 			: base(client)
 		{
 			_lastReify = lastReify;
@@ -488,14 +460,14 @@ namespace Outracks.Simulator.Client
 		public override State OnEnterState()
 		{
 			base.OnEnterState();
-			PreviewApp.Errors.ShowCrash(_exception);
+			Application.Instance.Errors.ShowCrash(_exception);
 			return this;
 		}
 
 		public override void OnLeaveState()
 		{
 			base.OnLeaveState();
-			PreviewApp.Errors.ClearCrash();
+			Application.Instance.Errors.ClearCrash();
 		}
 
 		protected override State OnFaulted(Exception e)
@@ -513,7 +485,7 @@ namespace Outracks.Simulator.Client
 
 	internal static class Exceptions
 	{
-		public static void Send(ISimulatorClient client, List<Exception> exceptions)
+		public static void Send(SimulatorClient client, List<Exception> exceptions)
 		{
 			for (var i = 0; i < exceptions.Count; ++i)
 			{
@@ -548,11 +520,11 @@ namespace Outracks.Simulator.Client
 
 	sealed class Faulted : ShowingModalDialog
 	{
-		public Faulted(bool isOnline, Exception exception, params DialogButton[] buttons)
+		// Before the app is connected, so the terminal knows nothing of it.
+		public Faulted(Exception exception, params DialogButton[] buttons)
 			: base(
 				"The preview stopped with an exception",
-				exception.GetType().ToString() + ": " + exception.Message
-					+ (isOnline ? "\n\nThe stack trace is in the fuse-preview terminal." : ""),
+				exception.GetType().ToString() + ": " + exception.Message,
 				"",
 				buttons)
 		{ }
@@ -598,9 +570,9 @@ namespace Outracks.Simulator.Client
 		{ }
 	}
 
-	sealed class DesignerNotRunning : ShowingModalDialog
+	sealed class NoPreviewRunning : ShowingModalDialog
 	{
-		public DesignerNotRunning()
+		public NoPreviewRunning()
 			: base(
 				"fuse-preview is not running",
 				"Start it on your computer from the project folder, e.g. 'fuse-preview android' or 'fuse-preview ios-sim', then try again.",

@@ -19,8 +19,6 @@ namespace Outracks.Simulator.Client
 	public class FakeApp : Panel, Fuse.IRootVisualProvider
 	{
 		readonly App _app;
-		
-		public AppBase App { get { return _app; } }
 
 		Visual Fuse.IRootVisualProvider.Root { get { return RootViewport; } }
 
@@ -28,7 +26,6 @@ namespace Outracks.Simulator.Client
 		{
 			_app = app;
 			Background = Uno.Color.Parse("#31343a");
-			ClearColor = Uno.Color.Parse("#31343a");
 		}
 
 		new public float4 Background
@@ -40,12 +37,6 @@ namespace Outracks.Simulator.Client
 		new public IList<Resource> Resources
 		{
 			get { return _app.Resources; }
-		}
-
-		public float4 ClearColor
-		{
-			get { return _app.Background; }
-			set { _app.Background = value; }
 		}
 
 		public RootViewport RootViewport

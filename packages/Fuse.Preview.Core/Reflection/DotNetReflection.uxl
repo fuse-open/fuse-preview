@@ -1,3 +1,0 @@
-<Extensions Backend="CIL">
-    <Require Assembly="@(Config.Fuse.Simulator:Path)" />
-</Extensions>

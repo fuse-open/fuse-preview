@@ -54,11 +54,8 @@ namespace Outracks.Simulator.Runtime
 		object CreateDelegate(object instance, string methodName, string[] methodArgumentTypes, string delegateTypeName);
 
 		void AddEventHandler(object instance, string member, object handlerDelegate);
-		void RemoveEventHandler(object instance, string member, object handlerDelegate);
 
 		object Instantiate(string typeName, params object[] args);
-		bool IsSubtype(object obj, string typeName);
-		bool IsType(object obj, string typeName);
 		object GetEnumValue(string enumType, string valueName);
 	}
 }

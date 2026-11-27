@@ -153,7 +153,7 @@ namespace Outracks.Simulator
 			}
 
 			SetStyle(info);
-			PreviewApp.UpdateErrorOverlay();
+			Outracks.Simulator.Client.Application.Instance.UpdateErrorOverlay();
 		}
 
 		// Blue for news, red for errors.
@@ -233,20 +233,16 @@ namespace Outracks.Simulator
 			return text;
 		}
 
-		static Outracks.Simulator.Client.Application PreviewApp
-		{
-			get { return (Outracks.Simulator.Client.Application)Uno.Application.Current; }
-		}
 
 		void Restart(object sender, Uno.EventArgs args)
 		{
-			PreviewApp.RestartApp();
+			Outracks.Simulator.Client.Application.Instance.RestartApp();
 		}
 
 		void Dismiss(object sender, Uno.EventArgs args)
 		{
 			_dismissed = true;
-			PreviewApp.UpdateErrorOverlay();
+			Outracks.Simulator.Client.Application.Instance.UpdateErrorOverlay();
 		}
 	}
 }

@@ -16,22 +16,13 @@ namespace Outracks.Simulator.Client
 	using Fuse;
 	using Fuse.Input;
 	
-	public enum InputMode
-	{
-		Interactive,
-		Design,
-	}
-
 	public static class Context
 	{
-		public static InputMode InputMode { get; private set; }
 		public static FakeApp App { get; private set; }
 		public static IPEndPoint[] ProxyEndpoints { get; private set; }
 		public static string Project { get; private set; }
 		public static string[] Defines { get; private set; }
 		public static string Token { get; private set; }
-
-		public static IReflection Reflection { get; set; }
 
 		public static void SetApp(FakeApp app)
 		{

@@ -1,11 +1,9 @@
 #!/usr/bin/env node
-const path = require("path")
-const run = require("dotnet-run")
+const run = require("../lib/run")
 
-// Ctrl+C reaches fuse-preview too, which stops the proxy and any emulator it
-// started; wait for it to exit instead of leaving it running behind the prompt.
-process.on("SIGINT", () => {})
-
-run(path.join(__dirname, "fuse-preview.dll"),
-    process.argv.slice(2))
-    .then(process.exit)
+// Ctrl+C and kill signals are forwarded to fuse-preview, and the launcher waits for it to
+// exit, so the proxy and any emulator it started are stopped rather than left running
+// behind the prompt. A terminal's Ctrl+C reaches fuse-preview twice, which is harmless:
+// its handler only sets a stop event.
+run(process.argv.slice(2), { forwardSignals: true })
+    .then(code => process.exit(code))

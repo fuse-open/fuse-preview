@@ -8,16 +8,11 @@ namespace Outracks.Simulator.Bytecode
 	{
 		public readonly Lambda Reify;
 		public readonly ImmutableList<ProjectDependency> Dependencies;
-		public readonly ProjectMetadata Metadata;
 
-		public ProjectBytecode(
-			Lambda reify,
-			IEnumerable<ProjectDependency> dependencies,
-			ProjectMetadata metadata)
+		public ProjectBytecode(Lambda reify, IEnumerable<ProjectDependency> dependencies)
 		{
 			Reify = reify;
 			Dependencies = dependencies.ToImmutableList();
-			Metadata = metadata;
 		}
 
 		public override string ToString()
@@ -27,17 +22,15 @@ namespace Outracks.Simulator.Bytecode
 
 		public void WriteDataTo(BinaryWriter writer)
 		{
-			Metadata.WriteDataTo(writer);
 			Lambda.Write(Reify, writer);
 			List.Write(writer, Dependencies, (Action<ProjectDependency, BinaryWriter>)ProjectDependency.Write);
 		}
 
 		public static ProjectBytecode ReadDataFrom(BinaryReader reader)
 		{
-			var metadata = ProjectMetadata.ReadDataFrom(reader);
 			var lambda = Lambda.Read(reader);
 			var dependencies = List.Read(reader, (Func<BinaryReader, ProjectDependency>)ProjectDependency.Read);
-			return new ProjectBytecode(lambda, dependencies, metadata);
+			return new ProjectBytecode(lambda, dependencies);
 		}
 
 	}

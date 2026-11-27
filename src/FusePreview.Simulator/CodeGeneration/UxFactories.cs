@@ -12,7 +12,6 @@ namespace Outracks.Simulator.CodeGeneration
 			return new Instantiate(
 				TypeName.Parse(typeof(UxTemplate).FullName),
 				tn.GenerateScopeConstructor(
-					simulatedType: tn.ProducedType.GetTypeName(),
 					producedType: tn.ProducedType.GetTypeName(),
 					ctx: ctx),
                 new StringLiteral(tn.Case),

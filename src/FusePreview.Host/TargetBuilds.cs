@@ -7,7 +7,6 @@ using System.Reactive.Subjects;
 using System.Threading;
 using System.Threading.Tasks;
 using Outracks;
-using Outracks.IO;
 using Outracks.Simulator;
 using Outracks.Simulator.Parser;
 using Outracks.Simulator.Protocol;
@@ -23,13 +22,13 @@ namespace Fuse.Preview
 		{
 			public string Name;
 			public List<string> Targets;
-			public Builder Builder;
+			public UnoBuild Uno;
 			public string OutputDir;
 			public bool Locked;
 		}
 
 		readonly string _projectPath;
-		readonly ImmutableList<string> _defines;
+		readonly IReadOnlyList<string> _defines;
 		readonly Action<string, string> _onBuilt;
 		readonly IReadOnlyList<TargetBuild> _builds;
 		readonly List<LockFile> _locks = new List<LockFile>();
@@ -39,11 +38,11 @@ namespace Fuse.Preview
 		volatile bool _running = true;
 
 		/// <param name="onBuilt">Called with each target and the app built for it.</param>
-		public TargetBuilds(string projectPath, string unoVersion, IReadOnlyList<string> targets,
+		public TargetBuilds(string projectPath, IReadOnlyList<string> targets,
 			PreviewConnection connection, IReadOnlyList<string> defines, Action<string, string> onBuilt)
 		{
 			_projectPath = projectPath;
-			_defines = (defines ?? new string[0]).ToImmutableList();
+			_defines = defines ?? new string[0];
 			_onBuilt = onBuilt;
 
 			var previewDir = Path.Combine(Path.GetDirectoryName(projectPath), "build", "preview");
@@ -53,14 +52,14 @@ namespace Fuse.Preview
 				{
 					Name = g.Key,
 					Targets = g.ToList(),
-					Builder = new Builder(new UnoBuild(unoVersion, PreviewRunner.TargetFor(g.First()), connection)),
+					Uno = new UnoBuild(PreviewRunner.TargetFor(g.First()), connection),
 					OutputDir = Path.Combine(previewDir, g.Key),
 				})
 				.ToList();
 		}
 
-		// The first build that succeeds, which the UX is compiled against; None when no build
-		// succeeded, so apps that connect are told to rebuild instead of getting nothing.
+		// The build the UX is compiled against: the first that succeeded, then the latest
+		// rebuild. None when no build succeeded.
 		public IObservable<Optional<ProjectBuild>> UxBuild => _uxBuild;
 
 		// Completes when every target has been built or given up on: true if all succeeded.
@@ -137,17 +136,8 @@ namespace Fuse.Preview
 					ThreadPool.QueueUserWorkItem(_ => _uxBuild.OnNext(result));
 				}
 
-				var artifact = PreviewRunner.FindArtifact(build.OutputDir, build.Targets[0]);
-				if (artifact == null)
-				{
-					PreviewLog.Error("The " + build.Name + " build left no app to install in " + build.OutputDir + ".");
+				if (Install(build) == null)
 					allSucceeded = false;
-					continue;
-				}
-
-				if (_onBuilt != null)
-					foreach (var target in build.Targets)
-						new Thread(() => _onBuilt(target, artifact)) { IsBackground = true }.Start();
 			}
 
 			return allSucceeded;
@@ -163,8 +153,9 @@ namespace Fuse.Preview
 		{
 			AllBuilt.Wait();
 
-			var results = new List<Tuple<TargetBuild, ProjectBuild>>();
-			foreach (var build in _builds.Where(b => b.Locked))
+			var builds = _builds.Where(b => b.Locked).ToList();
+			ProjectBuild uxBuild = null;
+			foreach (var build in builds)
 			{
 				if (!_running)
 					return false;
@@ -175,66 +166,58 @@ namespace Fuse.Preview
 				var result = Build(build, onIssue);
 				if (!result.HasValue)
 					return false;
-				results.Add(Tuple.Create(build, result.Value));
+				uxBuild = uxBuild ?? result.Value;
 			}
 
-			if (results.Count == 0)
+			if (uxBuild == null)
 				return false;
 
 			_hasUxBuild = true;
-			_uxBuild.OnNext(results[0].Item2);
+			_uxBuild.OnNext(uxBuild);
 			onAllBuilt();
 
-			if (_onBuilt == null)
-				return true;
-
-			var launches = new List<Thread>();
-			foreach (var built in results)
-			{
-				var artifact = PreviewRunner.FindArtifact(built.Item1.OutputDir, built.Item1.Targets[0]);
-				if (artifact == null)
-				{
-					PreviewLog.Error("The " + built.Item1.Name + " build left no app to install in " + built.Item1.OutputDir + ".");
-					continue;
-				}
-
-				foreach (var target in built.Item1.Targets)
-				{
-					var launch = new Thread(() => _onBuilt(target, artifact)) { IsBackground = true };
-					launch.Start();
-					launches.Add(launch);
-				}
-			}
-
-			foreach (var launch in launches)
-				launch.Join();
+			foreach (var install in builds.SelectMany(b => Install(b) ?? new List<Thread>()).ToList())
+				install.Join();
 
 			return true;
 		}
 
-		Optional<ProjectBuild> Build(TargetBuild build, Action<BuildIssueDetected> onIssue)
+		// Starts installing the app built for each of the build's targets, and returns the
+		// installs; null when the build left no app.
+		List<Thread> Install(TargetBuild build)
 		{
-			using (var ended = new ManualResetEventSlim())
-			using (build.Builder
-				.Build(Observable.Return(new BuildProject(_projectPath, _defines, false, false, build.OutputDir)))
-				.Subscribe(m =>
-				{
-					// Show the build output as uno writes it; issues are part of that output.
-					if (m is BuildLogged logged && logged.Text.Trim().Length > 0)
-						PreviewLog.Info(logged.Text.TrimEnd());
-
-					if (m is BuildIssueDetected issue && onIssue != null)
-						onIssue(issue);
-
-					if (m is Ended)
-						ended.Set();
-				}))
+			var artifact = PreviewRunner.FindArtifact(build.OutputDir, build.Targets[0]);
+			if (artifact == null)
 			{
-				ended.Wait();
+				PreviewLog.Error("The " + build.Name + " build left no app to install in " + build.OutputDir + ".");
+				return null;
 			}
 
-			return build.Builder.Result.Take(1).Wait();
+			var installs = new List<Thread>();
+			if (_onBuilt != null)
+				foreach (var target in build.Targets)
+				{
+					// An exception on this thread would otherwise end the whole preview.
+					var install = new Thread(() =>
+					{
+						try
+						{
+							_onBuilt(target, artifact);
+						}
+						catch (Exception e)
+						{
+							PreviewLog.Error("Installing on " + target + " failed: " + e.Message);
+							PreviewLog.Debug(e.ToString());
+						}
+					}) { IsBackground = true };
+					install.Start();
+					installs.Add(install);
+				}
+			return installs;
 		}
+
+		Optional<ProjectBuild> Build(TargetBuild build, Action<BuildIssueDetected> onIssue) =>
+			build.Uno.Build(_projectPath, _defines, build.OutputDir, onIssue);
 
 		// Two previews of the same project and target would build into the same directory.
 		bool TryLock(TargetBuild build)
@@ -242,7 +225,7 @@ namespace Fuse.Preview
 			try
 			{
 				Directory.CreateDirectory(build.OutputDir);
-				var lockFile = new LockFile(AbsoluteFilePath.Parse(Path.Combine(build.OutputDir, ".lock")));
+				var lockFile = new LockFile(Path.Combine(build.OutputDir, ".lock"));
 				lock (_locks)
 					_locks.Add(lockFile);
 				build.Locked = true;

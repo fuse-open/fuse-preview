@@ -1,5 +1,3 @@
-using System;
-using System.IO;
 using System.Threading;
 using Fuse.Preview;
 using Outracks;
@@ -8,8 +6,8 @@ using Xunit;
 
 namespace FusePreview.Tests
 {
-	// Console output is shared by the whole test run, so these run one at a time.
-	[Collection("Console")]
+    // Console output is shared by the whole test run, so these run one at a time.
+    [Collection("Console")]
 	public class AppOutputTests
 	{
 		static string Printed(Action<AppOutput.FromApp> report)

@@ -67,10 +67,5 @@ namespace Outracks.Simulator.Bytecode
 			return new Variable(
 				reader.ReadString());
 		}
-
-		public static string GetName(Variable arg)
-		{
-			return arg.Name;
-		}
 	}
 }

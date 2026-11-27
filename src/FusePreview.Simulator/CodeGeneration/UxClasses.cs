@@ -9,7 +9,6 @@ namespace Outracks.Simulator.CodeGeneration
 		public static Expression GetClassExpression(this ClassNode cn, Context ctx)
 		{
 			return cn.GenerateScopeConstructor(
-				simulatedType: cn.GeneratedClassName.ToTypeName(),
 				producedType: cn.BaseType.GetTypeName(),
 				ctx: ctx);
 		}

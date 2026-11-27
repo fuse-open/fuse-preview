@@ -1,165 +1,108 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Net.Sockets;
-using System.Reactive;
-using System.Reactive.Subjects;
-using Outracks;
-using Outracks.IPC;
-using Uno.ProjectFormat;
+using System.Threading;
 
 namespace Fuse.Preview
 {
-	public class ProxyServer : IDisposable
+	// The port the preview apps connect to first. An app says which project it was built from
+	// and with which defines, and is told the addresses of the host, which serves the preview.
+	// Each app gets one answer, then the connection is closed.
+	public sealed class ProxyServer : IDisposable
 	{
 		public const int DefaultPort = 12124;
 
-		public static ProxyServer Start(Action<string> log, PreviewConnection connection)
-		{
-			return new ProxyServer(log, new AndroidPortReverser(), connection);
-		}
-
-		readonly Dictionary<int, ProxyProjectEntry> _projects = new Dictionary<int, ProxyProjectEntry>();
-		readonly ISocketServer _socketServer;
-
-		readonly Action<string> _logWarning;
-		readonly AndroidPortReverser _portReverser;
+		readonly TcpListener _listener;
 		readonly PreviewConnection _connection;
+		readonly string _projectPath;
+		readonly string[] _defines;
+		volatile bool _running = true;
 
-		public ProxyServer(Action<string> logWarning, AndroidPortReverser portReverser, PreviewConnection connection)
+		public ProxyServer(PreviewConnection connection, string projectPath, string[] defines)
 		{
 			_connection = connection;
-			_socketServer = SocketServer.Start(connection.ListenAddress, connection.ProxyPort, ClientThread);
-			_logWarning = logWarning;
-			_portReverser = portReverser;
-			_isEmpty.OnNext(Unit.Default);
+			_projectPath = projectPath;
+			_defines = defines;
+			_listener = new TcpListener(connection.ListenAddress, connection.ProxyPort);
+			_listener.Start();
+			new Thread(AcceptLoop) { IsBackground = true, Name = "Preview proxy" }.Start();
 		}
 
-		readonly Subject<Unit> _isEmpty = new Subject<Unit>();
-
-		public void AddProject(int port, string code, string projectPath, string[] defines)
+		void AcceptLoop()
 		{
-			lock (_projects)
+			while (_running)
 			{
-				_projects[port] = new ProxyProjectEntry
+				TcpClient client;
+				try
 				{
-					Port = port,
-					Code = code,
-					Project = Project.Load(projectPath),
-					Defines = defines,
-				};
+					client = _listener.AcceptTcpClient();
+				}
+				catch (SocketException) { return; }
+				catch (ObjectDisposedException) { return; }
+				catch (InvalidOperationException) { return; }
+
+				new Thread(() => Answer(client)) { IsBackground = true }.Start();
 			}
 		}
 
-		void ClientThread(NetworkStream stream, EndPoint proxyClientAddress)
+		void Answer(TcpClient client)
 		{
-			using (var streamReader = new BinaryReader(stream))
-			using (var streamWriter = new BinaryWriter(stream))
+			using (client)
 			{
-				bool codeIsIncorrect = true;
-				while (codeIsIncorrect)
+				try
 				{
-					var codeOrPath = streamReader.ReadString();
-					var code = "";
-					var path = "";
-					if (codeOrPath.Contains(Path.DirectorySeparatorChar))
-						path = codeOrPath;
-					else
-						code = codeOrPath;
+					client.ReceiveTimeout = 10000;
+					var stream = client.GetStream();
+					var reader = new BinaryReader(stream);
+					var writer = new BinaryWriter(stream);
 
-					var defines = streamReader.ReadString().Split(" ").Where(d => !string.IsNullOrWhiteSpace(d)).ToArray();
+					var project = reader.ReadString();
+					var defines = reader.ReadString().Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-					GetMatchingProject(path, code, defines).MatchWith(
-						some: entry =>
-						{
-							// ReSharper disable AccessToDisposedClosure
-							streamWriter.Write("SUCCESS");
-							WriteEndPoints(streamWriter, entry.Port);
-							streamWriter.Write(entry.Project.Name);
+					// An app built from another project, by a fuse-preview that used this port.
+					if (!SameProject(project, _projectPath, PathsIgnoreCase))
+					{
+						PreviewLog.Debug("An app built from " + project + " connected; this preview is of " + _projectPath);
+						writer.Write("DESIGNER_NOT_RUNNING");
+						writer.Flush();
+						return;
+					}
 
-							streamWriter.WriteArray(
-								System.Linq.Enumerable.Empty<Uno.Build.Packages.PackageReference>(),
-								(writer, data) =>
-								{
-									writer.Write("");
-									writer.Write("0.0.0");
-								});
+					if (!defines.OrderBy(d => d).SequenceEqual(_defines.OrderBy(d => d)))
+						PreviewLog.Info("The app was built with other defines (" + Describe(defines) + ") than this preview ("
+							+ Describe(_defines) + "). This is normally OK.");
 
-							streamWriter.WriteArray(
-								entry.Project.ProjectReferences,
-								(writer, data) =>
-								{
-									writer.Write(data.ProjectPath);
-								});
-
-							codeIsIncorrect = false;
-
-						},
-						none: () => streamWriter.Write("DESIGNER_NOT_RUNNING"));
-
-
-					streamWriter.Flush();
+					var addresses = _connection.AppAddresses().ToArray();
+					writer.Write("SUCCESS");
+					writer.Write(addresses.Length);
+					foreach (var address in addresses)
+					{
+						writer.Write(address.ToString());
+						writer.Write(_connection.HostPort);
+					}
+					writer.Flush();
+				}
+				catch (Exception e) when (e is IOException || e is SocketException || e is ObjectDisposedException)
+				{
+					PreviewLog.Debug("Preview app left the proxy: " + e.Message);
 				}
 			}
 		}
 
-		Optional<ProxyProjectEntry> GetMatchingProject(string path, string code, string[] defines)
-		{
-			ProxyProjectEntry[] entries;
-			lock (_projects)
-				entries = _projects.Values.ToArray();
+		// Windows and macOS file systems ignore case, and on Windows the same folder is often
+		// spelled with another case, e.g. 'c:\' in VS Code's terminal and 'C:\' elsewhere.
+		static readonly bool PathsIgnoreCase = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
 
-			foreach (var entry in entries)
-			{
-				var match = entry.Project.FullPath == path || entry.Code == code;
+		internal static bool SameProject(string a, string b, bool ignoreCase) =>
+			string.Equals(a, b, ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
-				//Ignore defines for now https://github.com/fusetools/Fuse/issues/2359#issuecomment-256032410
-				if (match && !defines.SetEquals(entry.Defines))
-				{
-					_logWarning("Warning: The preview running on the device has a different set of defines than the one running on your computer. This is normally OK.");
-
-					if (defines.Any())
-						_logWarning("The defines on the device are: " + ("'" + string.Join("','", defines) + "'."));
-					else
-						_logWarning("There are no defines on your device.");
-
-					if (entry.Defines.Any())
-						_logWarning("The defines on the your computer are: " + ("'" + string.Join("','", entry.Defines) + "'."));
-					else
-						_logWarning("There are no defines on your computer.");
-				}
-
-				if (match)
-					return entry;
-			}
-
-			return Optional.None();
-		}
-
-
-		void WriteEndPoints(BinaryWriter streamWriter, int port)
-		{
-			var endPoints = _connection
-				.AppAddresses()
-				.Select(ip => new IPEndPoint(ip, port))
-				.ToArray();
-
-			streamWriter.Write(endPoints.Length);
-			foreach (var endPoint in endPoints)
-			{
-				streamWriter.Write(endPoint.Address.ToString());
-				streamWriter.Write(endPoint.Port);
-			}
-
-			streamWriter.Flush();
-		}
+		static string Describe(string[] defines) => defines.Length == 0 ? "none" : string.Join(" ", defines);
 
 		public void Dispose()
 		{
-			_socketServer.Dispose();
+			_running = false;
+			_listener.Stop();
 		}
-
 	}
 }

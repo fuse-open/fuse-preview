@@ -1,5 +1,3 @@
-using System;
-using System.IO;
 using Fuse.Preview;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
@@ -8,7 +6,7 @@ using Xunit;
 
 namespace FusePreview.Tests
 {
-	public class PreviewIconTests : IDisposable
+    public class PreviewIconTests : IDisposable
 	{
 		readonly string _dir = TempDir.Create();
 
@@ -38,6 +36,15 @@ namespace FusePreview.Tests
 			var project = ProjectWith("{ \"Icon\": \"small.png\", \"iOS\": { \"Icons\": { \"iPhone_60_3x\": \"Icons/big.png\" } } }");
 
 			Assert.Equal(Path.Combine(_dir, "Icons", "big.png"), PreviewIcon.FindAppIcon(project, _dir));
+		}
+
+		[Fact]
+		public void IconPathsWrittenOnWindowsAreFound()
+		{
+			Png("Assets/Icons/icon.png", 64, new Rgba32(255, 0, 0));
+			var project = ProjectWith("{ \"Icon\": \"Assets\\\\Icons\\\\icon.png\" }");
+
+			Assert.Equal(Path.Combine(_dir, "Assets", "Icons", "icon.png"), PreviewIcon.FindAppIcon(project, _dir));
 		}
 
 		[Fact]

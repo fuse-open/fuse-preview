@@ -1,16 +1,19 @@
-using System;
-using System.IO;
+using Fuse.Preview;
 using FusePreview.Cli;
 using Xunit;
 
 namespace FusePreview.Tests
 {
-	public class OptionsTests
+    public class OptionsTests
 	{
-		static Options Parse(params string[] args) => Options.Parse(args);
+		// As on a Mac, where every target can be previewed, whatever runs the tests.
+		static Options Parse(params string[] args) => Options.Parse(args, isMacOS: true);
 
 		static string ParseError(params string[] args) =>
-			Assert.Throws<UsageException>(() => Options.Parse(args)).Message;
+			Assert.Throws<UsageException>(() => Options.Parse(args, isMacOS: true)).Message;
+
+		static string ParseErrorOffMac(params string[] args) =>
+			Assert.Throws<UsageException>(() => Options.Parse(args, isMacOS: false)).Message;
 
 		[Fact]
 		public void OneTarget()
@@ -144,6 +147,89 @@ namespace FusePreview.Tests
 			var o = Parse("android", "--build-only");
 			Assert.True(o.BuildOnly);
 			Assert.False(o.Launch);
+		}
+
+		[Theory]
+		[InlineData("ios-sim")]
+		[InlineData("ios")]
+		[InlineData("android ios")]
+		[InlineData("android-emu ios-sim --tablet")]
+		public void IosTargetsNeedAMac(string args)
+		{
+			var message = ParseErrorOffMac(args.Split(' '));
+			Assert.Contains("macOS with Xcode", message);
+			Assert.Contains("preview with android or android-emu", message);
+		}
+
+		[Fact]
+		public void BothIosTargetsAreNamed()
+		{
+			Assert.StartsWith("ios and ios-sim need macOS", ParseErrorOffMac("ios", "ios-sim"));
+			Assert.StartsWith("ios-sim needs macOS", ParseErrorOffMac("ios-sim"));
+		}
+
+		[Fact]
+		public void AndroidTargetsWorkOffMac()
+		{
+			var o = Options.Parse(new[] { "android", "android-emu", "--tablet", "--lan" }, isMacOS: false);
+			Assert.Equal(new[] { "android", "android-emu" }, o.Targets);
+			Assert.True(o.Tablet);
+		}
+
+		[Fact]
+		public void OffMacOnlyAndroidTargetsAreOffered()
+		{
+			var message = ParseErrorOffMac("web");
+			Assert.Contains("expected one of: android, android-emu.", message);
+			Assert.Contains("android, android-emu, ios, ios-sim", ParseError("web"));
+		}
+
+		[Fact]
+		public void OffMacTabletOnlyMentionsTheEmulator()
+		{
+			Assert.Equal("--tablet picks a tablet emulator, so it needs android-emu.", ParseErrorOffMac("android", "--tablet"));
+		}
+
+		[Fact]
+		public void AndroidCannotBeBuiltOnLinuxArm64()
+		{
+			Assert.Contains("Linux on ARM64", PreviewRunner.Unsupported(new[] { "android-emu" }, isMacOS: false, isLinuxArm64: true));
+			Assert.Null(PreviewRunner.Unsupported(new[] { "android", "android-emu" }, isMacOS: false, isLinuxArm64: false));
+			Assert.Null(PreviewRunner.Unsupported(new[] { "android", "ios-sim" }, isMacOS: true, isLinuxArm64: false));
+		}
+
+		[Fact]
+		public void IosOnLinuxArm64DoesNotSuggestAndroid()
+		{
+			var message = Assert.Throws<UsageException>(() => Options.Parse(new[] { "ios-sim" }, isMacOS: false, isLinuxArm64: true)).Message;
+			Assert.Contains("macOS with Xcode", message);
+			Assert.DoesNotContain("android-emu", message);
+		}
+
+		[Fact]
+		public void NonAsciiBuildPathsAreOnlyAProblemOnWindows()
+		{
+			var paths = new[] { @"C:\Users\José\App", @"C:\Android\Sdk", null, "" };
+			Assert.Equal(new[] { @"C:\Users\José\App" }, PreviewRunner.NonAsciiBuildPaths(true, paths));
+			Assert.Empty(PreviewRunner.NonAsciiBuildPaths(false, paths));
+		}
+
+		[Fact]
+		public void DriveLetterIsUpperCaseOnWindows()
+		{
+			Assert.Equal(@"C:\Users\me\App\App.unoproj", ProjectLocator.Canonical(@"c:\Users\me\App\App.unoproj", isWindows: true));
+			Assert.Equal(@"\\server\share\App.unoproj", ProjectLocator.Canonical(@"\\server\share\App.unoproj", isWindows: true));
+			Assert.Equal("/home/me/c:/App.unoproj", ProjectLocator.Canonical("/home/me/c:/App.unoproj", isWindows: false));
+			Assert.Equal("c:/x", ProjectLocator.Canonical("c:/x", isWindows: false));
+		}
+
+		[Fact]
+		public void ProjectPathsCompareAsTheFileSystemDoes()
+		{
+			Assert.True(ProxyServer.SameProject(@"c:\App\App.unoproj", @"C:\App\App.unoproj", ignoreCase: true));
+			Assert.False(ProxyServer.SameProject("/home/me/App/App.unoproj", "/home/me/app/App.unoproj", ignoreCase: false));
+			Assert.True(ProxyServer.SameProject("/home/me/App/App.unoproj", "/home/me/App/App.unoproj", ignoreCase: false));
+			Assert.False(ProxyServer.SameProject(null, "/a/App.unoproj", ignoreCase: true));
 		}
 
 		[Fact]

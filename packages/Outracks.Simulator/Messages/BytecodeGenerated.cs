@@ -21,11 +21,6 @@ namespace Outracks.Simulator.Protocol
 
 		BytecodeGenerated() { }
 
-		public static string BinaryFormat
-		{
-			get { return "bc4"; } // change this whenever write changes
-		}
-
 		public void WriteDataTo(BinaryWriter writer)
 		{
 			Bytecode.WriteDataTo(writer);

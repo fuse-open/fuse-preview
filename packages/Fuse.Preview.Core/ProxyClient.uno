@@ -9,16 +9,14 @@ namespace Outracks.Simulator
 {
 	public class FailedToConnectToProxy : Exception
 	{
-		public readonly ImmutableList<Exception> InnerExceptions;
-
 		public FailedToConnectToProxy(IEnumerable<Exception> innerExceptions)
-			: base("Failed to connect to proxy:\n" + innerExceptions.ToIndentedLines()) // TODO: move this view logic away from here
+			: base("Failed to connect to proxy:\n" + innerExceptions.ToIndentedLines())
 		{
-			InnerExceptions = innerExceptions.ToImmutableList();
 		}
 	}
 
-	public class DesignerNotRunning : Exception
+	// The proxy answered, but no fuse-preview of this project is running behind it.
+	public class PreviewNotRunning : Exception
 	{
 	}
 
@@ -40,9 +38,9 @@ namespace Outracks.Simulator
 		{
 			foreach (var exception in exceptions)
 			{
-				if (exception is DesignerNotRunning)
+				if (exception is PreviewNotRunning)
 				{
-					throw new DesignerNotRunning();
+					throw new PreviewNotRunning();
 				}
 			}
 			throw new FailedToConnectToProxy(exceptions);
@@ -80,7 +78,7 @@ namespace Outracks.Simulator
 					var initialState = reader.ReadString();
 
 					if ("DESIGNER_NOT_RUNNING".Equals(initialState))
-						throw new DesignerNotRunning();
+						throw new PreviewNotRunning();
 
 					if ("SUCCESS".Equals(initialState) == false)
 						throw new Exception("Failed to request host.");
@@ -99,18 +97,18 @@ namespace Outracks.Simulator
 					{
 						socket.Shutdown(SocketShutdown.Both);
 					}
-					catch (Exception e)
+					catch (Exception)
 					{
-						// We may already be connected
+						// The proxy may have closed the connection already.
 					}
 
 					return endpoints;
 				}
 
-				// UnoBug: this code is unreachable, but uno disagrees
-				throw new Exception("Call Tom Curise");
+				// Never reached, but Uno does not see that the using block always returns.
+				throw new Exception("Unreachable");
 			}
-			catch (DesignerNotRunning)
+			catch (PreviewNotRunning)
 			{
 				throw;
 			}

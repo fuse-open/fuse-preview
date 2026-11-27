@@ -116,13 +116,6 @@ namespace Outracks
 			return !left.Equals(right);
 		}
 
-		//public Optional<TResult> As<TResult>() where TResult : T
-		//{
-		//	return _hasValue && _value is TResult
-		//		? Optional.Some((TResult)_value)
-		//		: Optional.None();
-		//}
-
 		public Optional<T> Where(Func<T, bool> predicate)
 		{
 			return _hasValue && predicate(_value)

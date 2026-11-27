@@ -20,7 +20,7 @@ namespace Outracks.Simulator.Runtime
 		public void Bind( ImmutableList<Parameter> parameters, object[] arguments)
 		{
 			for (int i = 0; i < parameters.Count; i++)
-				Bind(parameters.Get(i).Name, arguments[i]);
+				Bind(parameters[i].Name, arguments[i]);
 		}
 
 		public void Bind(Variable variable, object value)

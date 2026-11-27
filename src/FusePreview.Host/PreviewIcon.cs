@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 using Uno.ProjectFormat;
@@ -95,7 +96,9 @@ namespace Fuse.Preview
 				if (string.IsNullOrWhiteSpace(value))
 					continue;
 
-				var path = Path.GetFullPath(value, projectDir);
+				// A project written on Windows may separate folders with '\', which uno accepts
+				// everywhere; on Linux and macOS it would be part of a file name.
+				var path = Path.GetFullPath(value.Replace('\\', '/'), projectDir);
 				if (File.Exists(path) && !candidates.Contains(path))
 					candidates.Add(path);
 			}
@@ -138,7 +141,8 @@ namespace Fuse.Preview
 			{
 				image.Mutate(x => x.Resize(Size, Size));
 				DrawBadge(image);
-				image.SaveAsPng(png);
+				// A palette source's color type would carry over, quantizing the result again.
+				image.SaveAsPng(png, new PngEncoder { ColorType = PngColorType.RgbWithAlpha });
 				return png.ToArray();
 			}
 		}

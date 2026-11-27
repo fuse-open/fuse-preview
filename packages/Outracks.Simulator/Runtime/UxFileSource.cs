@@ -23,7 +23,6 @@ namespace Outracks.Simulator.Runtime
 
 		public override Stream OpenRead()
 		{
-			// TODO: this should be MemoryStream. ArrayStream is temp and defined in Simulator.Common
 			return new ArrayStream(_bytes);
 		}
 

@@ -47,7 +47,6 @@ namespace Outracks.Simulator.CodeGeneration
 
 		static string GetDescriptor(this BundleFileSource bs, string projectDirectory)
 		{
-			// TODO: replace with new UXIL propery
 			return bs.Path.RelativeTo(projectDirectory).Replace('\\', '/');
 		}
 

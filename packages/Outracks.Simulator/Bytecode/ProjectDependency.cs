@@ -44,10 +44,7 @@ namespace Outracks.Simulator.Bytecode
 
 		public override int GetHashCode()
 		{
-			//unchecked
-			{
-				return (Path.GetHashCode() * 397) ^ Descriptor.GetHashCode();
-			}
+			return (Path.GetHashCode() * 397) ^ Descriptor.GetHashCode();
 		}
 
 		public static bool operator ==(ProjectDependency left, ProjectDependency right)

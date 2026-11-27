@@ -17,7 +17,6 @@ namespace Outracks.Simulator.Client
 	extern(CPLUSPLUS && REFLECTION)
 	public class SimpleTypeMap : ITypeMap
 	{
-		// TODO: This mapping should be done offline
 		Dictionary<string, Type> _builtins = new Dictionary<string, Type>
 		{
 			{ "object", typeof(object) },
@@ -88,7 +87,6 @@ namespace Outracks.Simulator.Client
 	{
 		Type DeclaringType { get; }
 		IFunction AddMethod { get; }
-		IFunction RemoveMethod { get; }
 	}
 
 	extern(CPLUSPLUS && REFLECTION)
@@ -169,21 +167,6 @@ namespace Outracks.Simulator.Client
 			adder.TryInvoke(instance, new []{ handlerDelegate });
 		}
 
-		public void RemoveEventHandler(object instance, string member, object handlerDelegate)
-		{
-			var type = instance.GetType();
-
-			var theEvent = type.GetEvent(member, handlerDelegate.GetType());
-			if (theEvent == null)
-				throw new MemberNotFound(type.FullName, member);
-
-			var remover = theEvent.AddMethod;
-			if (remover == null)
-				throw new InvalidOperationException("Event '" + theEvent.DeclaringType + "." + member + "' has no remover method");
-
-			remover.TryInvoke(instance, new []{ handlerDelegate });
-		}
-
 		public object CallDynamic(object obj, string methodName, params object[] arguments)
 		{
 			var type = obj.GetType();
@@ -213,19 +196,6 @@ namespace Outracks.Simulator.Client
 			return type.FindUnambiguousMethod(methodName, arguments).TryInvoke(null, arguments);
 		}
 
-		public void SetStaticField(string typeName, string fieldName, object value)
-		{
-			var type = _typeMap.ResolveType(typeName);
-			if (type == null)
-				throw new TypeNotFound(typeName);
-
-			var field = type.GetField(fieldName);//.Name, BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public);
-			if (field == null)
-				throw new MemberNotFound(typeName, fieldName);
-
-			field.SetValue(null, value);
-		}
-
 		public object GetStaticPropertyOrFieldValue(string typeName, string memberName)
 		{
 			var type = _typeMap.ResolveType(typeName);
@@ -241,18 +211,6 @@ namespace Outracks.Simulator.Client
 				return field.GetValue(null);
 
 			throw new MemberNotFound(typeName, memberName);
-		}
-
-		public bool IsSubtype(object obj, string typeName)
-		{
-			var type = _typeMap.ResolveType(typeName);
-			if (type == null) return false;
-			return type.IsInstanceOfType(obj);
-		}
-
-		public bool IsType(object obj, string typeName)
-		{
-			return obj.GetType().FullName == typeName;
 		}
 
 		public object GetEnumValue(string enumType, string valueName)
@@ -430,11 +388,6 @@ namespace Outracks.Simulator.Client
 		public IFunction AddMethod
 		{
 			get { return _declaringType.GetMethod("add_" + _name, _type); }
-		}
-
-		public IFunction RemoveMethod
-		{
-			get { return _declaringType.GetMethod("remove_" + _name, _type); }
 		}
 	}
 

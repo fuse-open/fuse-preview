@@ -3,12 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
-using System.Reactive.Disposables;
-using System.Reactive.Linq;
-using System.Reactive.Subjects;
 using System.Threading;
 using Outracks;
 using Outracks.Simulator;
+using Outracks.Simulator.Parser;
 using Outracks.Simulator.Protocol;
 using Uno.ProjectFormat;
 
@@ -23,25 +21,29 @@ namespace Fuse.Preview
 		readonly PreviewConnection _connection;
 		readonly string _projectPath;
 		readonly TargetBuilds _builds;
-		readonly Reifier _reifier;
+		readonly UxCompiler _compiler;
 		readonly AppOutput _output;
 		readonly IObservable<IList<string>> _changes;
 		readonly CodeRebuilds _rebuilds;
 		readonly object _sendLock = new object();
+		readonly object _compileLock = new object();
 		BinaryWriter _writer;
+
+		// The build the UX is compiled against, null until there is one.
+		volatile ProjectBuild _uxBuild;
 
 		// UX changed while the app was rebuilt, and was not compiled since.
 		volatile bool _uxChangedWhileRebuilding;
 
 		public AppSession(TcpClient client, PreviewConnection connection, string projectPath,
-			TargetBuilds builds, Reifier reifier, AppOutput output,
+			TargetBuilds builds, UxCompiler compiler, AppOutput output,
 			IObservable<IList<string>> changes, CodeRebuilds rebuilds)
 		{
 			_client = client;
 			_connection = connection;
 			_projectPath = projectPath;
 			_builds = builds;
-			_reifier = reifier;
+			_compiler = compiler;
 			_output = output;
 			_changes = changes;
 			_rebuilds = rebuilds;
@@ -89,13 +91,10 @@ namespace Fuse.Preview
 				if (rebuild != null)
 					Send(rebuild);
 
-				var assets = new PreviewAssets(_projectPath, _builds.BundleBaseline, PreviewLog.Info);
-				var requests = new Subject<GenerateBytecode>();
-				using (assets)
-				using (SendCompiledUx(requests, assets))
-				using (_builds.UxBuild.Where(b => b.HasValue).Take(1).Subscribe(_ => requests.OnNext(NewRequest())))
-				using (_changes.Subscribe(paths => OnChanged(paths, requests, assets)))
-				using (_rebuilds.Ended.Subscribe(installed => OnRebuilt(installed, requests)))
+				using (var assets = new PreviewAssets(_projectPath, _builds.BundleBaseline, PreviewLog.Info))
+				using (_builds.UxBuild.Subscribe(build => OnUxBuild(build, assets)))
+				using (_changes.Subscribe(paths => OnChanged(paths, assets)))
+				using (_rebuilds.Ended.Subscribe(installed => OnRebuilt(installed, assets)))
 				{
 					ReadUntilDisconnected(reader, running);
 				}
@@ -151,41 +150,51 @@ namespace Fuse.Preview
 			return null;
 		}
 
-		// Compiles the UX for each request and sends the result, with the files it reads.
-		IDisposable SendCompiledUx(IObservable<GenerateBytecode> requests, PreviewAssets assets)
+		// The UX is compiled once there is a build to compile it against. An app installed
+		// again by a rebuild reconnects, so a later build is only kept for compiling against.
+		void OnUxBuild(Optional<ProjectBuild> build, PreviewAssets assets)
 		{
-			var issues = new List<BuildIssueDetected>();
-			return _reifier.Reify(requests).Subscribe(
-				m =>
-				{
-					if (m is Started)
-						issues.Clear();
-					else if (m is BuildIssueDetected issue)
-						issues.Add(issue);
+			var first = _uxBuild == null;
+			if (build.HasValue)
+				_uxBuild = build.Value;
 
-					// The bytecode reads the files UX refers to as soon as it runs.
-					if (m is BytecodeGenerated generated)
-						lock (assets)
-							foreach (var update in assets.ForBytecode(generated.Bytecode))
-								Send(update);
-
-					Send(m);
-
-					if (m is BytecodeGenerated)
-						PreviewLog.Info("Preview updated");
-
-					// Apps that do not know UxCompileFailed ignore it.
-					if (m is Ended ended)
-					{
-						var failed = _output.ReportCompile(ended.Success, issues);
-						if (failed != null)
-							Send(failed);
-					}
-				},
-				e => PreviewLog.Error("Compiling the UX failed: " + e.Message));
+			if (first)
+				CompileAndSend(assets);
 		}
 
-		void OnChanged(IList<string> paths, IObserver<GenerateBytecode> requests, PreviewAssets assets)
+		// Compiles the UX and sends the app the bytecode and the files it reads, or why the UX
+		// does not compile.
+		void CompileAndSend(PreviewAssets assets)
+		{
+			lock (_compileLock)
+			{
+				var build = _uxBuild;
+				if (build == null)
+				{
+					Send(new UxCompileFailed(new[] { "The app did not build, so its UX cannot be compiled. The fuse-preview terminal says why." }));
+					return;
+				}
+
+				var issues = new List<BuildIssueDetected>();
+				var bytecode = ReadUxFiles(issues).SelectMany(files => _compiler.Compile(build, files, issues));
+				if (bytecode.HasValue)
+				{
+					// The bytecode reads the files UX refers to as soon as it runs.
+					lock (assets)
+						foreach (var update in assets.ForBytecode(bytecode.Value))
+							Send(update);
+
+					Send(new BytecodeGenerated(bytecode.Value));
+					PreviewLog.Info("Preview updated");
+				}
+
+				var failed = _output.ReportCompile(bytecode.HasValue, issues);
+				if (failed != null)
+					Send(failed);
+			}
+		}
+
+		void OnChanged(IList<string> paths, PreviewAssets assets)
 		{
 			if (paths.Any(ProjectChanges.IsMarkup))
 			{
@@ -197,7 +206,7 @@ namespace Fuse.Preview
 				}
 
 				PreviewLog.Info("UX changed, recompiling");
-				requests.OnNext(NewRequest());
+				CompileAndSend(assets);
 				return;
 			}
 
@@ -208,14 +217,14 @@ namespace Fuse.Preview
 
 		// An app installed again starts over with the UX as it is; one that was not, because the
 		// build failed, gets the UX saved meanwhile.
-		void OnRebuilt(bool installed, IObserver<GenerateBytecode> requests)
+		void OnRebuilt(bool installed, PreviewAssets assets)
 		{
 			if (installed || !_uxChangedWhileRebuilding)
 				return;
 
 			_uxChangedWhileRebuilding = false;
 			PreviewLog.Info("UX changed, recompiling");
-			requests.OnNext(NewRequest());
+			CompileAndSend(assets);
 		}
 
 		void ReadUntilDisconnected(BinaryReader reader, Func<bool> running)
@@ -242,15 +251,22 @@ namespace Fuse.Preview
 			}
 		}
 
-		GenerateBytecode NewRequest()
+		// The project's UX files as they are now; None if one could not be read, e.g. while an
+		// editor saves it.
+		Optional<System.Collections.Immutable.ImmutableList<UxFileContents>> ReadUxFiles(List<BuildIssueDetected> issues)
 		{
-			var project = Project.Load(_projectPath);
-			var files = project.UXFiles
-				.Select(f => Path.Combine(project.RootDirectory, f.NativePath))
-				.Select(path => new UxFileContents { Path = path, Contents = File.ReadAllText(path) })
-				.ToImmutableList();
-
-			return new GenerateBytecode(Guid.NewGuid(), files);
+			try
+			{
+				var project = Project.Load(_projectPath);
+				return System.Collections.Immutable.ImmutableList.CreateRange(project.UXFiles
+					.Select(f => Path.Combine(project.RootDirectory, f.NativePath))
+					.Select(path => new UxFileContents { Path = path, Contents = File.ReadAllText(path) }));
+			}
+			catch (Exception e)
+			{
+				issues.Add(new BuildIssueDetected(BuildIssueType.Error, e.Message, Optional.None()));
+				return Optional.None();
+			}
 		}
 	}
 }

@@ -1,5 +1,3 @@
-using System;
-using System.IO;
 using Outracks;
 using Outracks.Simulator;
 using Outracks.Simulator.Bytecode;
@@ -8,10 +6,10 @@ using Xunit;
 
 namespace FusePreview.Tests
 {
-	// The host writes these and the device reads them with the same shared sources, so a
-	// round trip on the host checks that writing and reading agree. The framing in
-	// BinaryMessage has a separate device copy; the expected bytes pin its layout.
-	public class WireFormatTests
+    // The host writes these and the device reads them with the same shared sources, so a
+    // round trip on the host checks that writing and reading agree. The framing in
+    // BinaryMessage has a separate device copy; the expected bytes pin its layout.
+    public class WireFormatTests
 	{
 		static T RoundTrip<T>(Action<BinaryWriter> write, Func<BinaryReader, T> read)
 		{

@@ -3,9 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
-using Outracks.IPC;
 
 namespace Fuse.Preview
 {
@@ -34,7 +35,117 @@ namespace Fuse.Preview
 
 		// The addresses apps try, in order.
 		public IEnumerable<IPAddress> AppAddresses() =>
-			Lan ? NetworkHelper.GetInterNetworkIps() : new[] { IPAddress.Loopback };
+			Lan ? new[] { IPAddress.Loopback }.Union(LanAddresses()) : new[] { IPAddress.Loopback };
+
+		// This machine's addresses on the network, for devices on Wi-Fi.
+		public IReadOnlyList<IPAddress> LanAddresses()
+		{
+			IEnumerable<IPAddress> fromDns;
+			try
+			{
+				fromDns = Dns.GetHostEntry(Dns.GetHostName()).AddressList.Reverse();
+			}
+			catch (SocketException)
+			{
+				fromDns = null;
+			}
+			return ChooseAddresses(fromDns, Interfaces, OperatingSystem.IsWindows());
+		}
+
+		// A network interface, as far as choosing addresses goes.
+		internal sealed class Interface
+		{
+			public string Name;
+			public bool HasGateway;
+			public IReadOnlyList<IPAddress> Addresses;
+		}
+
+		// The addresses are built into the app, so a change means a rebuild: the choice has to
+		// be stable between runs and reboots.
+		//
+		// The host name is what macOS resolves to its LAN addresses, so that is used as long as
+		// it gives any. On Debian and Ubuntu it resolves to 127.0.1.1 only, and when it does not
+		// resolve at all, the interfaces are used instead. On Windows the host name resolves to
+		// every adapter, in no set order, including WSL's and Hyper-V's, whose addresses change
+		// on every boot, so there only the interfaces with a default gateway are used, which
+		// the Wi-Fi and Ethernet adapters have and those virtual adapters do not.
+		internal static IReadOnlyList<IPAddress> ChooseAddresses(IEnumerable<IPAddress> fromDns,
+			Func<IEnumerable<Interface>> interfaces, bool isWindows)
+		{
+			if (!isWindows && fromDns != null)
+			{
+				var resolved = fromDns.Where(IsUsable).Distinct().ToList();
+				if (resolved.Count > 0)
+					return resolved;
+			}
+
+			var usable = interfaces()
+				.Select(i => new { i.Name, i.HasGateway, Addresses = i.Addresses.Where(IsUsable).ToList() })
+				.Where(i => i.Addresses.Count > 0)
+				.ToList();
+
+			if (isWindows && usable.Any(i => i.HasGateway))
+				usable = usable.Where(i => i.HasGateway).ToList();
+
+			return usable
+				.OrderBy(i => i.HasGateway ? 0 : 1)
+				.ThenBy(i => i.Name, StringComparer.Ordinal)
+				.SelectMany(i => i.Addresses)
+				.Distinct()
+				.ToList();
+		}
+
+		// IPv4 addresses another machine can reach: not loopback, such as Debian's 127.0.1.1,
+		// and not link-local, which an adapter has when it got no address.
+		internal static bool IsUsable(IPAddress ip)
+		{
+			if (ip.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(ip))
+				return false;
+			var bytes = ip.GetAddressBytes();
+			return !(bytes[0] == 169 && bytes[1] == 254);
+		}
+
+		static IEnumerable<Interface> Interfaces()
+		{
+			NetworkInterface[] all;
+			try
+			{
+				all = NetworkInterface.GetAllNetworkInterfaces();
+			}
+			catch (NetworkInformationException)
+			{
+				return Enumerable.Empty<Interface>();
+			}
+
+			return all
+				.Where(i => i.OperationalStatus == OperationalStatus.Up
+					&& i.NetworkInterfaceType != NetworkInterfaceType.Loopback
+					&& i.NetworkInterfaceType != NetworkInterfaceType.Tunnel)
+				.Select(i =>
+				{
+					var properties = i.GetIPProperties();
+					return new Interface
+					{
+						Name = i.Name,
+						HasGateway = HasGateway(properties),
+						Addresses = properties.UnicastAddresses.Select(a => a.Address).ToList(),
+					};
+				})
+				.ToList();
+		}
+
+		static bool HasGateway(IPInterfaceProperties properties)
+		{
+			try
+			{
+				return properties.GatewayAddresses.Any(g =>
+					g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any));
+			}
+			catch (PlatformNotSupportedException)
+			{
+				return false;
+			}
+		}
 
 		public bool IsValidToken(string token) =>
 			token != null && CryptographicOperations.FixedTimeEquals(

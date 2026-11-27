@@ -4,84 +4,6 @@ using System.IO;
 
 namespace Outracks.Simulator.Bytecode
 {
-	public sealed class LogicalOr : Expression
-	{
-		public readonly Expression Left;
-		public readonly Expression Right;
-
-		public override char ExpressionId { get { return ExpressionIdRegistry.LogicalOr; } }
-
-		public LogicalOr(Expression left, Expression right)
-		{
-			Left = left;
-			Right = right;
-		}
-
-		public override string ToString()
-		{
-			return "(" + Left + " || " + Right + ")";
-		}
-
-		public static void Write(LogicalOr o, BinaryWriter writer)
-		{
-			o.WriteExpression(writer);
-		}
-
-		protected override void WriteExpression(BinaryWriter writer)
-		{
-			Expression.Write(Left, writer);
-			Expression.Write(Right, writer);
-		}
-
-		new public static LogicalOr Read(BinaryReader reader)
-		{
-			var _Left = Expression.Read(reader);
-			var _Right = Expression.Read(reader);
-			return new LogicalOr(
-				_Left,
-				_Right);
-		}
-	}
-
-	public sealed class IsType : Expression
-	{
-		public readonly Expression Object;
-		public readonly TypeName Type;
-		public readonly bool IncludeSubtypes;
-
-		public override char ExpressionId { get { return ExpressionIdRegistry.IsType; } }
-
-		public IsType(Expression o, TypeName type, bool includeSubtypes = true)
-		{
-			Object = o;
-			Type = type;
-			IncludeSubtypes = includeSubtypes;
-		}
-
-		public static void Write(IsType o, BinaryWriter writer)
-		{
-			o.WriteExpression(writer);
-		}
-
-		protected override void WriteExpression(BinaryWriter writer)
-		{
-			Expression.Write(Object, writer);
-			TypeName.Write(Type, writer);
-			writer.Write(IncludeSubtypes);
-		}
-
-		new public static IsType Read(BinaryReader reader)
-		{
-			var _Object = Expression.Read(reader);
-			var _Type = TypeName.Read(reader);
-			var _IncludeSubtypes = reader.ReadBoolean();
-			return new IsType(
-				_Object,
-				_Type,
-				_IncludeSubtypes);
-		}
-	}
-
 	public sealed class ReadVariable : Expression
 	{
 		public readonly Variable Variable;
@@ -449,50 +371,6 @@ namespace Outracks.Simulator.Bytecode
 			var _Event = TypeMemberName.Read(reader);
 			var _Handler = Expression.Read(reader);
 			return new AddEventHandler(
-				_Object,
-				_Event,
-				_Handler);
-		}
-	}
-
-	public sealed class RemoveEventHandler : Expression
-	{
-		public readonly Expression Object;
-		public readonly TypeMemberName Event;
-		public readonly Expression Handler;
-
-		public override char ExpressionId { get { return ExpressionIdRegistry.RemoveEventHandler; } }
-
-		public RemoveEventHandler(Expression o, TypeMemberName ev, Expression handler)
-		{
-			Object = o;
-			Event = ev;
-			Handler = handler;
-		}
-
-		public override string ToString()
-		{
-			return Object + "." + Event.Name + " -= " + Handler;
-		}
-
-		public static void Write(RemoveEventHandler o, BinaryWriter writer)
-		{
-			o.WriteExpression(writer);
-		}
-
-		protected override void WriteExpression(BinaryWriter writer)
-		{
-			Expression.Write(Object, writer);
-			TypeMemberName.Write(Event, writer);
-			Expression.Write(Handler, writer);
-		}
-
-		new public static RemoveEventHandler Read(BinaryReader reader)
-		{
-			var _Object = Expression.Read(reader);
-			var _Event = TypeMemberName.Read(reader);
-			var _Handler = Expression.Read(reader);
-			return new RemoveEventHandler(
 				_Object,
 				_Event,
 				_Handler);

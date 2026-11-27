@@ -1,11 +1,19 @@
 // Only needed when uno and fuselibs are not next to fuse-preview (see the README).
 // Copy to .unoconfig in this directory (it is git-ignored) and point the paths
-// at your own checkouts.
+// at your own checkouts. On Windows, write paths with forward slashes and in
+// quotes, e.g. "C:/Fuse/uno/lib".
 searchPaths.sources += /path/to/fuselibs/Source
 searchPaths.sources += /path/to/fuse-preview/packages
 searchPaths.sources += /path/to/uno/lib
-uno.command: /path/to/uno/bin/uno
+if WIN32 {
+    uno.command: /path/to/uno/bin/uno.exe
+} else {
+    uno.command: /path/to/uno/bin/uno
+}
 
-// Only needed when they are not found by themselves (see the README).
+// Only needed when they are not found by themselves (see the README). These are
+// the Android Studio locations on macOS; on Windows they are
+// "C:/Users/<you>/AppData/Local/Android/Sdk" and "C:/Program Files/Android/Android Studio/jbr",
+// on Linux ~/Android/Sdk and ~/android-studio/jbr.
 android.sdk.directory: /path/to/android/sdk
 java.jdk.directory: "/Applications/Android Studio.app/Contents/jbr/Contents/Home"

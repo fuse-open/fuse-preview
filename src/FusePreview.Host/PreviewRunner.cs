@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Threading;
 using Outracks.Simulator.Protocol;
 
@@ -24,6 +25,13 @@ namespace Fuse.Preview
 			Action<string, string> onBuilt = null, bool buildOnly = false, IReadOnlyList<string> defines = null,
 			bool lan = false, bool rebuild = true)
 		{
+			var unsupported = Unsupported(targets);
+			if (unsupported != null)
+			{
+				PreviewLog.Error(unsupported);
+				return 1;
+			}
+
 			defines = defines ?? new string[0];
 			var connection = new PreviewConnection(port, lan || NeedsLan(targets), PreviewConnection.TokenFor(projectPath));
 
@@ -32,49 +40,165 @@ namespace Fuse.Preview
 			foreach (var target in targets)
 				EnsureEnvironment(target);
 
+			if (targets.Any(IsAndroid))
+				foreach (var path in NonAsciiBuildPaths(OperatingSystem.IsWindows(),
+					Path.GetDirectoryName(Path.GetFullPath(projectPath)),
+					Environment.GetEnvironmentVariable("ANDROID_SDK"),
+					Environment.GetEnvironmentVariable("JAVA_HOME")))
+					PreviewLog.Error("Warning: " + path + " has non-ASCII characters, which Android builds on Windows cannot handle;"
+						+ " move it to a path with only ASCII characters, such as C:\\dev.");
+
 			ProxyServer proxy = null;
 			SimulatorServer server = null;
 			try
 			{
-				EnsureLoopbackFree(port);
-				EnsureLoopbackFree(port + 1);
-				proxy = ProxyServer.Start(PreviewLog.Info, connection);
-				server = new SimulatorServer(connection, projectPath, "dev", targets, onBuilt, defines, rebuild && !buildOnly);
+				EnsureLoopbackFree(connection.ProxyPort);
+				EnsureLoopbackFree(connection.HostPort);
+				proxy = new ProxyServer(connection, projectPath, defines.ToArray());
+				server = new SimulatorServer(connection, projectPath, targets, onBuilt, defines, rebuild && !buildOnly);
 			}
-			catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse)
+			catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse
+				|| e.SocketErrorCode == SocketError.AccessDenied)
 			{
-				PreviewLog.Error("Port " + port + " or " + (port + 1) + " is already in use, probably by another fuse-preview.");
-				PreviewLog.Error("Stop it, or pass --port with a different number.");
 				server?.Dispose();
 				proxy?.Dispose();
+				// Windows refuses ports in the ranges Hyper-V, WSL and Docker reserve, which
+				// move after updates and reboots, with access denied rather than in use.
+				if (e.SocketErrorCode == SocketError.AccessDenied)
+				{
+					PreviewLog.Error("This machine does not let fuse-preview use port " + connection.ProxyPort + " or " + connection.HostPort
+						+ (OperatingSystem.IsWindows()
+							? "; Windows may have reserved it (see: netsh int ipv4 show excludedportrange protocol=tcp)."
+							: "."));
+					PreviewLog.Error("Pass --port with a different number.");
+					return 1;
+				}
+				PreviewLog.Error("Port " + connection.ProxyPort + " or " + connection.HostPort + " is already in use, probably by another fuse-preview.");
+				PreviewLog.Error("Stop it, or pass --port with a different number.");
 				return 1;
 			}
+			catch
+			{
+				server?.Dispose();
+				proxy?.Dispose();
+				throw;
+			}
 
+			if (buildOnly)
+			{
+				using (proxy)
+				using (server)
+					return server.AllBuilt.Result ? 0 : 1;
+			}
+
+			// Disposed after the servers, so a process that is being ended waits for them.
+			using (var stop = new StopSignal())
 			using (proxy)
 			using (server)
 			{
-				proxy.AddProject(port + 1, "", projectPath, defines.ToArray());
-
-				if (buildOnly)
-					return server.AllBuilt.Result ? 0 : 1;
-
-				PreviewLog.Info("Proxy listening on port " + port + ", host on " + (port + 1)
+				PreviewLog.Info("Proxy listening on port " + connection.ProxyPort + ", host on " + connection.HostPort
 					+ (connection.Lan ? " on every network" : " on this machine only") + " (Ctrl+C to stop)");
+
+				if (connection.Lan)
+					DescribeLan(connection);
 
 				if (!Console.IsInputRedirected)
 				{
 					PreviewLog.Info("Press r to restart the apps, b to rebuild them, m to open the developer menu, h for help.");
 					new Thread(() => ReadKeys(server)) { IsBackground = true }.Start();
 				}
+				else
+					PreviewLog.Info("Key commands are off because input is not a terminal"
+						+ (OperatingSystem.IsWindows() ? " (in Git Bash, run fuse-preview through winpty, or use Windows Terminal)." : "."));
 
-				using (var stop = new ManualResetEventSlim())
-				{
-					Console.CancelKeyPress += (s, e) => { e.Cancel = true; stop.Set(); };
-					stop.Wait();
-				}
+				stop.Wait();
 			}
 
 			return 0;
+		}
+
+		// Devices on Wi-Fi need one of these addresses, and the ports open in the firewall.
+		static void DescribeLan(PreviewConnection connection)
+		{
+			var addresses = connection.LanAddresses();
+			PreviewLog.Info(addresses.Count == 0
+				? "No network address found for this machine, so devices on Wi-Fi cannot reach it."
+				: "Devices on the network reach this machine at " + string.Join(", ", addresses) + ".");
+
+			var hint = FirewallHint(connection.ProxyPort, OperatingSystem.IsWindows(), OperatingSystem.IsLinux());
+			if (hint != null)
+				PreviewLog.Info(hint);
+		}
+
+		// Windows Defender Firewall asks about dotnet once, often behind the terminal, and blocks
+		// public networks; firewalld and ufw block unknown ports. macOS asks when an app connects.
+		internal static string FirewallHint(int proxyPort, bool isWindows, bool isLinux)
+		{
+			if (isWindows)
+				return "If a device cannot connect, allow dotnet through Windows Defender Firewall on private networks,"
+					+ " and make sure this network is not set to Public.";
+			if (isLinux)
+				return "If a device cannot connect, open TCP ports " + proxyPort + " and " + (proxyPort + 1) + " in the firewall,"
+					+ " e.g. sudo ufw allow " + proxyPort + ":" + (proxyPort + 1) + "/tcp"
+					+ " or sudo firewall-cmd --add-port=" + proxyPort + "-" + (proxyPort + 1) + "/tcp.";
+			return null;
+		}
+
+		// Stops the preview on Ctrl+C, and also when the terminal closes or the process is told to
+		// end (SIGTERM, SIGHUP, or Git Bash on Windows, which sends no Ctrl+C), so the listeners
+		// and lock files are released either way.
+		sealed class StopSignal : IDisposable
+		{
+			readonly ManualResetEventSlim _stop = new ManualResetEventSlim();
+			readonly ManualResetEventSlim _stopped = new ManualResetEventSlim();
+			readonly List<PosixSignalRegistration> _signals = new List<PosixSignalRegistration>();
+
+			public StopSignal()
+			{
+				Console.CancelKeyPress += OnCancelKeyPress;
+				AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
+				foreach (var signal in new[] { PosixSignal.SIGTERM, PosixSignal.SIGHUP })
+				{
+					try
+					{
+						_signals.Add(PosixSignalRegistration.Create(signal, OnSignal));
+					}
+					catch (PlatformNotSupportedException) { }
+				}
+			}
+
+			public void Wait() => _stop.Wait();
+
+			void OnCancelKeyPress(object sender, ConsoleCancelEventArgs e)
+			{
+				e.Cancel = true;
+				_stop.Set();
+			}
+
+			void OnSignal(PosixSignalContext context)
+			{
+				context.Cancel = true;
+				_stop.Set();
+				// Windows ends the process when a close or shutdown handler returns.
+				if (OperatingSystem.IsWindows())
+					_stopped.Wait(TimeSpan.FromSeconds(5));
+			}
+
+			// The process ends when this returns, so let the servers shut down first.
+			void OnProcessExit(object sender, EventArgs e)
+			{
+				_stop.Set();
+				_stopped.Wait(TimeSpan.FromSeconds(5));
+			}
+
+			public void Dispose()
+			{
+				_stopped.Set();
+				Console.CancelKeyPress -= OnCancelKeyPress;
+				AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
+				foreach (var signal in _signals)
+					signal.Dispose();
+			}
 		}
 
 		// Single-key commands typed in the terminal while the preview runs.
@@ -137,6 +261,16 @@ namespace Fuse.Preview
 			listener.Stop();
 		}
 
+		// On Windows the Android Gradle Plugin rejects project paths with non-ASCII characters,
+		// and cmd.exe reads the build.bat uno writes in the OEM code page, so such paths in it
+		// are mangled. Both fail with errors that do not say why.
+		internal static IEnumerable<string> NonAsciiBuildPaths(bool isWindows, params string[] paths)
+		{
+			if (!isWindows)
+				return Enumerable.Empty<string>();
+			return paths.Where(p => !string.IsNullOrEmpty(p) && p.Any(c => c > 0x7F)).Distinct();
+		}
+
 		static void EnsureEnvironment(string target)
 		{
 			if (IsAndroid(target))
@@ -147,6 +281,36 @@ namespace Fuse.Preview
 
 		public static bool IsAndroid(string target) => target == "android" || target == "android-emu";
 		public static bool IsIos(string target) => target == "ios" || target == "ios-sim";
+
+		// The targets that can be previewed from this kind of machine: iOS needs Xcode.
+		public static IEnumerable<string> TargetsOn(bool isMacOS) => Targets.Where(t => isMacOS || !IsIos(t));
+
+		// Why this machine cannot preview the targets, or null if it can.
+		public static string Unsupported(IEnumerable<string> targets) =>
+			Unsupported(targets, OperatingSystem.IsMacOS(),
+				OperatingSystem.IsLinux() && RuntimeInformation.OSArchitecture == Architecture.Arm64);
+
+		// iOS builds need Xcode. The Android NDK has toolchains for macOS, Windows and Linux on
+		// x86_64 only, so on Linux on ARM64 the build would fail deep inside Gradle.
+		public static string Unsupported(IEnumerable<string> targets, bool isMacOS, bool isLinuxArm64)
+		{
+			var ios = targets.Where(IsIos).ToList();
+			if (!isMacOS && ios.Count > 0)
+				return string.Join(" and ", ios) + (ios.Count == 1 ? " needs" : " need") + " macOS with Xcode"
+					+ (isLinuxArm64 ? "." : "; on " + HostName() + ", preview with android or android-emu.");
+
+			if (isLinuxArm64 && targets.Any(IsAndroid))
+				return "The Android NDK has no toolchain for Linux on ARM64, so android and android-emu cannot be built here."
+					+ " Use an x86_64 Linux, Windows or macOS machine.";
+
+			return null;
+		}
+
+		// For messages shown off macOS.
+		static string HostName() =>
+			OperatingSystem.IsWindows() ? "Windows"
+			: OperatingSystem.IsLinux() ? "Linux"
+			: "this system";
 
 		// Targets that install the same app share a build, and its directory under build/preview.
 		internal static string BuildName(string target) => target == "android-emu" ? "android" : target;

@@ -3,14 +3,11 @@ using Uno.Collections;
 
 using Uno.Threading;
 
-// Device version. The host has its own copy in src/FusePreview.Core/Tasks.cs; change both together
-// (see "Code shared between host and app" in the README).
+// Device only: the host uses .NET's tasks.
 namespace Outracks.Simulator
 {
 	public class Task<T>
 	{
-		internal readonly Mutex Mutex = new Mutex();
-
 		readonly Action _wait;
 
 		internal Task(Action wait)
@@ -51,11 +48,6 @@ namespace Outracks.Simulator
 		public static Task<T> Run<T>(Func<T> method)
 		{
 			var t = new TaskThread<T>(method);
-
-			if defined(DotNet)
-			{
-				t.Thread.IsBackground = true;
-			}
 
 			t.Thread.Start();
 

@@ -12,50 +12,6 @@ namespace Outracks.Simulator
 {
 	using Protocol;
 	
-	public interface ISimulatorClient : IDisposable
-	{
-		ConcurrentQueue<IBinaryMessage> IncommingMessages { get; }
-
-		void Send(IBinaryMessage message);
-
-		bool IsOnline { get; }
-	}
-
-	public class OfflineSimulatorClient : ISimulatorClient
-	{
-		readonly ConcurrentQueue<IBinaryMessage> _messagesFromClient = new ConcurrentQueue<IBinaryMessage>();
-		readonly ConcurrentQueue<IBinaryMessage> _messagesToClient = new ConcurrentQueue<IBinaryMessage>();
-
-		public OfflineSimulatorClient(params IBinaryMessage[] initialMessages)
-		{
-			foreach (var msg in initialMessages)
-				_messagesToClient.Enqueue(msg);
-		}
-
-		public ConcurrentQueue<IBinaryMessage> IncommingMessages
-		{
-			get { return _messagesToClient; }
-		}
-
-		public void Send(IBinaryMessage message)
-		{
-			_messagesFromClient.Enqueue(message);
-		}
-
-		public void Dispose()
-		{
-			
-		}
-
-		public bool IsOnline
-		{
-			get
-			{
-				return false;
-			}
-		}
-	}
-
 	public class FailedToConnectToEndPoint : Exception
 	{
 		public FailedToConnectToEndPoint(IPEndPoint endpoint, Exception e)
@@ -65,12 +21,9 @@ namespace Outracks.Simulator
 
 	public class FailedToConnectToSimulator : Exception
 	{
-		public readonly ImmutableList<Exception> InnerExceptions;
-
 		public FailedToConnectToSimulator(IEnumerable<Exception> innerExceptions)
 			: base("Failed to connect to simulator host: " + innerExceptions.ToIndentedLines())
 		{
-			InnerExceptions = innerExceptions.ToImmutableList();
 		}
 	}
 
@@ -99,7 +52,7 @@ namespace Outracks.Simulator
 
 		static Socket OnNoResult(IEnumerable<Exception> exceptions)
 		{
-			throw new FailedToConnectToSimulator(exceptions); // TODO: misplaced information
+			throw new FailedToConnectToSimulator(exceptions);
 		}
 	}
 
@@ -139,12 +92,12 @@ namespace Outracks.Simulator
 			}
 			catch (Exception e)
 			{
-				throw new FailedToConnectToEndPoint(_endpoint, e);// TODO: misplaced information
+				throw new FailedToConnectToEndPoint(_endpoint, e);
 			}
 		}
 	}
 
-	public class SimulatorClient : ISimulatorClient
+	public class SimulatorClient : IDisposable
 	{
 		readonly Socket _socket;
 		readonly NetworkStream _stream;
@@ -154,9 +107,8 @@ namespace Outracks.Simulator
 		readonly ConcurrentQueue<IBinaryMessage> _messagesToClient = new ConcurrentQueue<IBinaryMessage>();
 		readonly Thread _readWorker;
 		readonly Thread _writeWorker;
-		//readonly IDisposable _alsoReceieveMessagesFromPipe;
 
-		public ConcurrentQueue<IBinaryMessage> IncommingMessages 
+		public ConcurrentQueue<IBinaryMessage> IncomingMessages 
 		{ 
 			get { return _messagesToClient; } 
 		}
@@ -175,15 +127,6 @@ namespace Outracks.Simulator
 			
 			_readWorker = new Thread(ReadLoop);
 			_writeWorker = new Thread(WriteLoop);
-
-			if defined(DotNet)
-			{
-				_readWorker.IsBackground = true;
-				_readWorker.Name = "Read from " + _socket.RemoteEndPoint;
-				_writeWorker.IsBackground = true;
-				_writeWorker.Name = "Write to " + _socket.RemoteEndPoint;
-
-			}
 
 			_readWorker.Start();
 			_writeWorker.Start();
@@ -233,8 +176,6 @@ namespace Outracks.Simulator
 		public void Dispose()
 		{
 			_running = false;
-			
-			//_alsoReceieveMessagesFromPipe.Dispose();
 
 			_readWorker.Join();
 			_writeWorker.Join();
@@ -250,15 +191,6 @@ namespace Outracks.Simulator
 				debug_log(e.Message);
 			}
 		}
-
-		public bool IsOnline
-		{
-			get
-			{
-				return true;
-			}
-		}
-
 	}
 
 }

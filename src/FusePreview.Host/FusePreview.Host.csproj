@@ -3,10 +3,7 @@
     <DefineConstants>$(DefineConstants);HOST</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="$(UnoLib)/*.dll" />
-    <Reference Include="$(UnoBin)/*.dll" />
     <PackageReference Include="System.Reactive" Version="4.4.1" />
-    <PackageReference Include="SixLabors.ImageSharp" Version="2.1.11" />
     <InternalsVisibleTo Include="FusePreview.Tests" />
     <ProjectReference Include="../FusePreview.Core/FusePreview.Core.csproj" />
     <ProjectReference Include="../FusePreview.Simulator/FusePreview.Simulator.csproj" />

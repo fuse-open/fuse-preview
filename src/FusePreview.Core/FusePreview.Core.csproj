@@ -2,14 +2,6 @@
   <PropertyGroup>
     <DefineConstants>$(DefineConstants);HOST</DefineConstants>
   </PropertyGroup>
-  <ItemGroup>
-    <Reference Include="$(UnoLib)/*.dll" />
-    <Reference Include="$(UnoBin)/*.dll" />
-    <PackageReference Include="System.Reactive" Version="4.4.1" />
-    <PackageReference Include="Mono.Posix.NETStandard" Version="1.0.0" />
-    <PackageReference Include="log4net" Version="2.0.15" />
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
-  </ItemGroup>
 
   <!--
     Common types the device package has too (Optional, ImmutableList, text positions, ...). Both

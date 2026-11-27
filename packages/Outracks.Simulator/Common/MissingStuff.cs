@@ -46,21 +46,6 @@ namespace System.IO
 
 namespace Outracks.Simulator
 {
-	public static class GuidSerializer
-	{
-		// TODO: Uno.Guid lacks to/from byte array. Should have used that.
-		// TODO2: Uno lacks the ability to add overloads by means of extension methods, so this can't be named Write(). Should have been named that.
-		public static void WriteGuid(this BinaryWriter writer, Guid guid)
-		{
-			writer.Write(guid.ToString());
-		}
-
-		public static Guid ReadGuid(this BinaryReader reader)
-		{
-			return new Guid(reader.ReadString());
-		}
-	}
-
 	static class Serialization
 	{
 		public static Func<BinaryReader, string> ReadString = _ReadString;
@@ -69,9 +54,5 @@ namespace Outracks.Simulator
 		{
 			return reader.ReadString();
 		}
-	}
-
-	public class DummyApplication : Application
-	{
 	}
 }

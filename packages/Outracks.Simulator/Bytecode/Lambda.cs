@@ -44,39 +44,6 @@ namespace Outracks.Simulator.Bytecode
 
 	public sealed class Lambda : Expression
 	{
-		static int fguid = 0;
-
-
-		public static Lambda Action(Func<Expression, Statement> body)
-		{
-			var a = new Variable("a" + fguid++);
-			return new Lambda(
-				Signature.Action(a),
-				new BindVariable[0],
-				new [] { body(new ReadVariable(a)) });
-		}
-
-		public static Lambda Func(Func<Expression, Statement> body)
-		{
-			var a = new Variable("a" + fguid++);
-			return new Lambda(
-				Signature.Func(TypeName.Parse("object"), a),
-				new BindVariable[0],
-				new[] { body(new ReadVariable(a)) });
-		}
-
-		public static Lambda Action(Func<Expression,Expression, Statement> body)
-		{
-			var a = new Variable("a" + fguid++);
-			var b = new Variable("a" + fguid++);
-			return new Lambda(
-				Signature.Action(a,b),
-				new BindVariable[0],
-				new[] { body(
-					new ReadVariable(a),
-					new ReadVariable(b)) });
-		}
-
 		public readonly Signature Signature;
 		public readonly ImmutableList<BindVariable> LocalVariables;
 		public readonly ImmutableList<Statement> Statements;

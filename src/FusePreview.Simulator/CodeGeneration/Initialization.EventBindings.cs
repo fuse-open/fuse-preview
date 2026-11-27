@@ -53,17 +53,6 @@ namespace Outracks.Simulator.CodeGeneration
 		Expression GetMethodGroupExpression(Event e, EventMethod b)
 		{
 			throw new NotSupportedException("Binding '" + b.Name + "' to Uno event handler method isn't supported.");
-#if false
-			var objectName = new Variable(b.Name.BeforeFirst("."));
-			var methodName = new TypeMemberName(b.Name.AfterFirst("."));
-
-			var delegateName = TypeName.Parse(e.Facet.DelegateName);
-			return new MethodGroup(
-				new ReadVariable(objectName),
-				methodName,
-				Optional.None(),
-				delegateName);
-#endif
 		}
 
 		Expression GetMethodGroupExpression(Event e, EventBinding b)

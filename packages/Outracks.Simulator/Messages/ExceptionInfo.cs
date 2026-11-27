@@ -29,10 +29,6 @@ namespace Outracks.Simulator.Protocol
 				e.Message,
 				e.StackTrace,
 				ImmutableList<ExceptionInfo>.Empty);
-			//new ImmutableList<ExceptionInfo>(
-				//	e.InnerException == null
-				//		? new Error[0]
-				//		: new Error[] { ExceptionInfo.Capture(e.InnerException) }));
 		}
 
 		public static void Write(ExceptionInfo e, BinaryWriter writer)

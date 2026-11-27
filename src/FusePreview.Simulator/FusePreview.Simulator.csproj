@@ -1,8 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <Reference Include="$(UnoLib)/*.dll" />
-    <Reference Include="$(UnoBin)/*.dll" />
-    <PackageReference Include="System.Reactive" Version="4.4.1" />
     <ProjectReference Include="../FusePreview.Core/FusePreview.Core.csproj" />
   </ItemGroup>
 
@@ -13,11 +10,10 @@
     in for the Uno namespaces (Uno.Collections, Uno.Text, Uno.IO) they import.
   -->
   <ItemGroup>
-    <Compile Include="$(DeviceSimulator)/ObjectIdentifier.cs" Link="Shared/ObjectIdentifier.cs" />
     <Compile Include="$(DeviceSimulator)/Bytecode/*.cs" Link="Shared/Bytecode/%(Filename)%(Extension)" />
     <Compile Include="$(DeviceSimulator)/Messages/*.cs" Link="Shared/Messages/%(Filename)%(Extension)" />
     <!-- The rest of Runtime is the device's virtual machine. -->
     <Compile Include="$(DeviceSimulator)/Runtime/*.cs" Link="Shared/Runtime/%(Filename)%(Extension)"
-             Exclude="$(DeviceSimulator)/Runtime/Bundle.cs;$(DeviceSimulator)/Runtime/VirtualMachine.cs;$(DeviceSimulator)/Runtime/WeakDictionary.cs" />
+             Exclude="$(DeviceSimulator)/Runtime/Bundle.cs;$(DeviceSimulator)/Runtime/VirtualMachine.cs" />
   </ItemGroup>
 </Project>

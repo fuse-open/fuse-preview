@@ -17,9 +17,18 @@ env:
   FUSELIBS_REF: ${{ vars.FUSELIBS_REF }}
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
 
+# Every step runs in bash, Git Bash on Windows, like the scripts in scripts/.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
-    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,19 +50,27 @@ jobs:
         with:
           node-version: 20
 
+      # The uno apphost is uno.exe on Windows. scripts/update-uno-runtime.sh runs $UNO as a
+      # single command, so it gets the apphost; the steps here use 'dotnet uno.dll'.
+      - name: Choose the uno command
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+              echo "UNO=$(cygpath -m "$GITHUB_WORKSPACE")/uno/bin/uno.exe" >> "$GITHUB_ENV"
+          else
+              echo "UNO=$GITHUB_WORKSPACE/uno/bin/uno" >> "$GITHUB_ENV"
+          fi
+
       - name: Build uno
         working-directory: uno
-        run: make
+        run: bash scripts/build.sh
 
       - name: Build fuselibs
         working-directory: fuselibs
-        run: ../uno/bin/uno doctor Source
+        run: dotnet ../uno/bin/uno.dll doctor Source
 
       - name: Build the Uno runtime assemblies
         working-directory: fuse-preview
         run: bash scripts/update-uno-runtime.sh
-        env:
-          UNO: ${{ github.workspace }}/uno/bin/uno
 
       - name: Build and test
         working-directory: fuse-preview
@@ -61,15 +78,25 @@ jobs:
           dotnet build fuse-preview.sln
           dotnet test fuse-preview.sln --no-build
 
+      # uno runs inside fuse-preview, so fuse-preview must ship the Windows builds of the
+      # packages uno uses (their portable builds throw on Windows), and must run on .NET 8+.
+      - name: Check the build output
+        working-directory: fuse-preview/src/FusePreview.Cli/bin/Debug/net6.0
+        run: |
+          for dll in System.Diagnostics.PerformanceCounter System.Drawing.Common; do
+              test -f "runtimes/win/lib/net6.0/$dll.dll" || { echo "runtimes/win/lib/net6.0/$dll.dll is missing"; exit 1; }
+          done
+          grep -q '"rollForward": "Major"' fuse-preview.runtimeconfig.json
+
       - name: Pack
+        if: runner.os == 'macOS'
         working-directory: fuse-preview
         run: |
           npm ci
           npm pack
-        env:
-          UNO: ${{ github.workspace }}/uno/bin/uno
 
       - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
         with:
           name: npm-package
           path: fuse-preview/*.tgz
@@ -80,11 +107,15 @@ jobs:
   smoke:
     needs: build
     if: ${{ vars.SMOKE_BUILDS == 'true' }}
-    runs-on: macos-14
     strategy:
       fail-fast: false
       matrix:
-        target: [android, ios-sim]
+        include:
+          - { os: macos-14, target: android }
+          - { os: macos-14, target: ios-sim }
+          - { os: ubuntu-latest, target: android }
+          - { os: windows-latest, target: android }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -105,11 +136,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - uses: actions/setup-java@v4
+        if: matrix.target == 'android'
+        with:
+          distribution: temurin
+          java-version: 17
       - name: Build uno, fuselibs and fuse-preview
         run: |
-          (cd uno && make)
-          (cd fuselibs && ../uno/bin/uno doctor Source)
-          (cd fuse-preview && UNO=$GITHUB_WORKSPACE/uno/bin/uno bash scripts/update-uno-runtime.sh && dotnet build src/FusePreview.Cli)
+          if [ "$RUNNER_OS" = Windows ]; then
+              UNO="$(cygpath -m "$GITHUB_WORKSPACE")/uno/bin/uno.exe"
+          else
+              UNO="$GITHUB_WORKSPACE/uno/bin/uno"
+          fi
+          export UNO
+          (cd uno && bash scripts/build.sh)
+          (cd fuselibs && dotnet ../uno/bin/uno.dll doctor Source)
+          (cd fuse-preview && bash scripts/update-uno-runtime.sh && dotnet build src/FusePreview.Cli)
       - name: Build the test app for ${{ matrix.target }}
         working-directory: fuse-preview
-        run: src/FusePreview.Cli/bin/Debug/net6.0/fuse-preview ${{ matrix.target }} testapp --build-only
+        run: dotnet src/FusePreview.Cli/bin/Debug/net6.0/fuse-preview.dll ${{ matrix.target }} testapp --build-only

@@ -44,19 +44,5 @@ namespace Outracks.Simulator.Bytecode
 		{
 			return FullName;
 		}
-
-		public static Action<NamespaceName, BinaryWriter> Write = _Write;
-
-		public static void _Write(NamespaceName name, BinaryWriter writer)
-		{
-			writer.Write(name.FullName);
-		}
-
-		public static Func<BinaryReader, NamespaceName> Read = _Read;
-
-		public static NamespaceName _Read(BinaryReader reader)
-		{
-			return new NamespaceName(reader.ReadString());
-		}
 	}
 }

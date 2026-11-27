@@ -13,6 +13,18 @@ fuse X Studio.
   turn and updates all apps on every save. `--device <target>=<id>` picks a
   device per target.
 - Runs natively on Apple Silicon, including the arm64 iOS simulator.
+- Runs on Windows and Linux for the `android` and `android-emu` targets. The
+  Android SDK and JDK are found in Android Studio's default locations on each
+  system, and the iOS targets say clearly that they need a Mac. The package
+  ships the Windows builds of the .NET libraries uno uses, which the build needs
+  there.
+- Runs on any .NET runtime from 6 on (8 and 10 included), not only .NET 6.
+- A new npm launcher: it finds `dotnet` (on `PATH`, in `$DOTNET_ROOT` or the
+  usual install folders) and says how to install .NET when it is missing,
+  passes on fuse-preview's exit code (also when it is killed by a signal), and
+  forwards SIGTERM and SIGHUP so fuse-preview never outlives it. It replaces
+  `dotnet-run`, whose installer installed a .NET that fuse-preview could not
+  use and never started fuse-preview afterwards.
 - Finds the `.unoproj` in the current folder or a parent folder.
 - `--build-only` builds every target and exits, for scripts and CI.
 - `--version` shows the fuse-preview version and the bundled uno version, and

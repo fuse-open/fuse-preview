@@ -1,0 +1,8 @@
+# bash and node refuse scripts with CRLF line endings ("set: -e\r", "env: node\r"), and a
+# package packed from a Windows checkout would ship them, so keep these LF everywhere.
+*.sh text eol=lf
+*.js text eol=lf
+scripts/unoconfig text eol=lf
+.unoconfig text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf

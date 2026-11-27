@@ -8,8 +8,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.4.5" />
   </ItemGroup>
   <ItemGroup>
-    <Reference Include="$(UnoLib)/*.dll" />
-    <Reference Include="$(UnoBin)/*.dll" />
     <ProjectReference Include="../FusePreview.Cli/FusePreview.Cli.csproj" />
     <ProjectReference Include="../FusePreview.Host/FusePreview.Host.csproj" />
     <ProjectReference Include="../FusePreview.Simulator/FusePreview.Simulator.csproj" />

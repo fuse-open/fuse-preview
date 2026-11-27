@@ -5,12 +5,13 @@ Android or iOS device, emulator or simulator, and updates it as you edit: save a
 `.ux` file and the running app changes.
 
 It is the live preview from fuse X Studio, packaged as a command line tool: you
-do not need Studio installed, and it runs natively on Apple Silicon.
+do not need Studio installed. It runs on macOS (Android and iOS, natively on
+Apple Silicon), and on Windows and Linux (Android).
 
 ```
-cd my-app                    # the folder with your .unoproj
+cd my-app                        # the folder with your .unoproj
 npm install --save-dev @fuse-open/uno @fuse-open/fuselibs @fuse-open/fuse-preview
-npx fuse-preview ios-sim     # or: android, android-emu
+npx fuse-preview android-emu     # or: android; on a Mac also ios-sim, ios
 ```
 
 See [Requirements](#requirements) for what each platform needs.
@@ -21,12 +22,49 @@ See [Requirements](#requirements) for what each platform needs.
 
 ### Requirements
 
-- Node.js and npm.
-- The .NET 6 runtime. If it is missing, fuse-preview offers to install it the
-  first time it runs.
-- For Android: the Android SDK and a JDK (the one bundled with Android Studio
-  works).
-- For iOS: Xcode.
+|                    | macOS                                   | Windows 10/11 (x64)   | Linux (x64)           |
+|--------------------|-----------------------------------------|-----------------------|-----------------------|
+| Targets            | `android`, `android-emu`, `ios`, `ios-sim` | `android`, `android-emu` | `android`, `android-emu` |
+| Node.js 18 or later, with npm | yes                          | yes                   | yes                   |
+| .NET runtime 6 or later (8 recommended) | `brew install dotnet`, or the [installer](https://dotnet.microsoft.com/download) | `winget install Microsoft.DotNet.Runtime.8` | `sudo apt-get install -y dotnet-runtime-8.0` (Ubuntu 22.04 and later), `sudo dnf install dotnet-runtime-8.0` (Fedora), or [dotnet-install.sh](#installing-net-without-root) |
+| Android            | Android Studio, see below               | the same              | the same              |
+| Android emulator   | nothing more                            | Windows Hypervisor Platform, or the Android Emulator hypervisor driver from the SDK Manager | KVM: `/dev/kvm` must be usable, so add yourself to the `kvm` group (`sudo usermod -aG kvm $USER`, then log in again) |
+| Android device over USB | nothing more                       | the phone maker's USB driver, if `adb devices` does not list the phone | udev rules for Android devices (`sudo apt-get install android-sdk-platform-tools-common` on Debian and Ubuntu), and your user in the `plugdev` group |
+| iOS                | Xcode                                   | not supported         | not supported         |
+
+**Android.** Install [Android Studio](https://developer.android.com/studio),
+then in its SDK Manager install:
+
+- *Android SDK Platform-Tools* (`adb`) and *Android Emulator*, plus a system
+  image and an AVD (Device Manager) for `android-emu`;
+- an *Android SDK Platform* and *Android SDK Build-Tools*;
+- *NDK (Side by side)*, the version uno asks for (currently 30.0.16248370; it
+  is set in uno's `android.uxl`, and `android.ndk.version` in `.unoconfig`
+  overrides it);
+- *CMake*.
+
+The build needs a JDK, version 17 or later; the one bundled with Android Studio
+works and is found by itself. Without Android Studio, the command-line tools
+and any JDK 17+ work too.
+
+Nothing else is needed: uno resizes the app's icons and unpacks native
+libraries itself.
+
+fuse-preview does not install .NET. If the `dotnet` command is missing, it
+says so and shows how to install it. It runs on whichever runtime is
+installed, 6 or later.
+
+#### Installing .NET without root
+
+On Linux, Microsoft's script installs the runtime in your home folder:
+
+```
+curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 8.0 --runtime dotnet
+export DOTNET_ROOT=$HOME/.dotnet PATH=$PATH:$HOME/.dotnet   # add to your shell profile
+```
+
+fuse-preview also looks in `$DOTNET_ROOT` and the usual install folders, such
+as `~/.dotnet` and `/usr/share/dotnet`, when `dotnet` is not on `PATH`.
 
 ### Install
 
@@ -51,6 +89,8 @@ fuse-preview <target>... [project] [options]
 | `android-emu` | an Android emulator; starts the first AVD if none is running        |
 | `ios`         | an iOS device connected by USB (needs `--device <udid>`, see [iOS devices](#ios-devices)) |
 | `ios-sim`     | the booted iOS simulator; boots the first iPhone simulator if none is |
+
+`ios` and `ios-sim` need a Mac; on Windows and Linux fuse-preview refuses them.
 
 Give several targets to preview on all of them at once, for example
 `fuse-preview android ios-sim`. Each app is built in turn and installed as soon
@@ -81,7 +121,15 @@ parent folder, so you can run it from anywhere inside the app.
 | `--version`               | show the fuse-preview version and the uno version it was built with |
 | `-h`, `--help`            | show help                                                      |
 
-Stop fuse-preview with Ctrl+C.
+Stop fuse-preview with Ctrl+C. It shuts down its servers and builds, then
+exits.
+
+On Windows, run fuse-preview in Windows Terminal, PowerShell or Command Prompt.
+`npx` and the `.cmd` shim of a global install may return to the prompt (or ask
+*Terminate batch job (Y/N)?*) before fuse-preview has finished stopping; wait
+a moment before you close the window. In Git Bash
+(mintty), Ctrl+C ends fuse-preview without that cleanup and the keys below do
+not work, so start it with `winpty fuse-preview` there.
 
 **Tablets.** With `--tablet`, `ios-sim` uses a booted iPad simulator, or boots
 the first one, and `android-emu` uses a running tablet emulator, or starts one.
@@ -96,7 +144,9 @@ USB through `adb reverse`. The `ios` target needs the local network, so with it
 fuse-preview also listens there; `--lan` does the same for other targets, e.g.
 for an Android device on Wi-Fi. Either way, an app has to present a token that
 fuse-preview builds into the preview app (kept in `build/preview/.token`), so
-other programs on the network cannot fetch your project.
+other programs on the network cannot fetch your project. On Windows, the first
+time fuse-preview listens on the network (with `--lan`), Windows Defender
+Firewall asks whether to allow `dotnet`; allow it on private networks.
 
 Like apps built with fuselibs 3, the preview renders with native iOS and Android
 views. If your app is built with `-DENABLE_IMPLICIT_GRAPHICSVIEW` to render with
@@ -142,7 +192,7 @@ the protocol messages between fuse-preview and the app.
 
 ### iOS devices
 
-List connected devices and their UDIDs with `xcrun devicectl list devices`.
+iOS targets need a Mac. List connected devices and their UDIDs with `xcrun devicectl list devices`.
 Installing on a device needs code signing: fuse-preview uses the development
 team set as `iOS.DevelopmentTeam` in the `.unoproj` or `ios.developmentTeam` in
 `.unoconfig`, or else the first one it finds among your signing certificates.
@@ -169,13 +219,28 @@ With `--no-rebuild`, nothing happens until you press `b`.
 
 fuse-preview looks for each tool in this order:
 
-- **Android SDK:** `android.sdk.directory` in `.unoconfig`, `$ANDROID_SDK`,
-  `$ANDROID_HOME`, then `~/Library/Android/sdk`.
-- **JDK:** `java.jdk.directory` in `.unoconfig`, `$JAVA_HOME`, then Android
-  Studio's bundled JDK.
-- **Xcode:** `$DEVELOPER_DIR`, then `xcode-select -p` if it points at an Xcode,
-  then `/Applications/Xcode*.app`. It does not matter if `xcode-select` points
-  at the Command Line Tools.
+- **Android SDK:** `android.sdk.directory` in `.unoconfig`, then
+  `$ANDROID_SDK`, `$ANDROID_HOME` and `$ANDROID_SDK_ROOT`, then where Android
+  Studio installs it:
+
+  | macOS                 | Windows                     | Linux           |
+  |-----------------------|-----------------------------|-----------------|
+  | `~/Library/Android/sdk` | `%LOCALAPPDATA%\Android\Sdk` | `~/Android/Sdk` |
+
+- **JDK (17 or later):** `java.jdk.directory` in `.unoconfig`, `$JAVA_HOME`,
+  then Android Studio's bundled JDK, then other installed JDKs. A `$JAVA_HOME`
+  older than 17 is passed over for a JDK found here, and kept only when none is
+  found. A folder without `bin/javac` (a JRE) is not used.
+
+  | macOS | Windows | Linux |
+  |-------|---------|-------|
+  | `/Applications/Android Studio.app/Contents/jbr/Contents/Home`, then `/Library/Java/JavaVirtualMachines` | `C:\Program Files\Android\Android Studio\jbr`, `%LOCALAPPDATA%\Android\Android Studio\jbr`, `%LOCALAPPDATA%\Programs\Android Studio\jbr`, then the JDKs in `C:\Program Files\Java`, `Eclipse Adoptium` and `Microsoft` | `~/android-studio/jbr`, `/opt/android-studio/jbr`, then `/usr/lib/jvm` and `~/.sdkman/candidates/java` |
+
+  JDKs downloaded by IntelliJ or the JetBrains Toolbox (`~/.jdks`) are found on
+  every system.
+- **Xcode** (macOS): `$DEVELOPER_DIR`, then `xcode-select -p` if it points at an
+  Xcode, then `/Applications/Xcode*.app`. It does not matter if `xcode-select`
+  points at the Command Line Tools.
 
 You only need to set these when they are not found. Put them in the app's
 `.unoconfig` or in `~/.unoconfig`:
@@ -183,6 +248,14 @@ You only need to set these when they are not found. Put them in the app's
 ```
 android.sdk.directory: /path/to/android/sdk
 java.jdk.directory: "/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+```
+
+On Windows, write the paths with forward slashes and in quotes. A `:` cannot
+appear in an unquoted value, and inside quotes a backslash starts an escape:
+
+```
+android.sdk.directory: "C:/Users/me/AppData/Local/Android/Sdk"
+java.jdk.directory: "C:/Program Files/Android/Android Studio/jbr"
 ```
 
 ### Troubleshooting
@@ -209,6 +282,44 @@ fuse-preview again so it rebuilds and reinstalls the app.
 app reaches your computer over USB. That only happens when fuse-preview installs
 the app, so if you started the app yourself, run fuse-preview again.
 
+**Android: the phone is not found.** Run `adb devices`. If it is not listed,
+enable USB debugging on the phone and accept the prompt. On Windows, install the
+phone maker's USB driver; on Linux, install the udev rules and join `plugdev`
+(see [Requirements](#requirements)). A phone listed as *unauthorized* is waiting
+for you to accept the prompt; one listed as *no permissions* (Linux) needs the
+udev rules.
+
+**Linux: the emulator does not start** ("/dev/kvm permission denied" or "KVM is
+required"). Add yourself to the `kvm` group and log in again. In a virtual
+machine, nested virtualization must be turned on.
+
+**Android: "Android Gradle plugin requires Java 17 to run".** Gradle ran with
+an older JDK. fuse-preview passes over a `$JAVA_HOME` older than 17 when it
+finds a newer JDK, so none was found: install Android Studio, or a JDK 17 or
+later, or set `java.jdk.directory` in `.unoconfig` (see
+[Finding Android and iOS tools](#finding-android-and-ios-tools)).
+
+**Windows: an Android build fails in a folder whose path has letters such as
+é or ü.** On Windows, Android builds need the project, the Android SDK and the
+JDK in paths made only of ASCII characters, for example `C:\dev\MyApp`,
+`C:\Android\Sdk` and `C:\Java\jdk-17`. The Android Gradle Plugin rejects other
+project paths, and the `build.bat` that uno writes is read by `cmd.exe` in the
+console's OEM code page, which garbles them. fuse-preview warns before the
+build when a path has such characters. With an account name like `José`, the
+SDK and Android Studio's JDK are under `C:\Users\José` by default: move or
+install them under an ASCII path and point `ANDROID_HOME` (and `JAVA_HOME` if
+needed) at them. Setting `android.overridePathCheck` does not help: the
+generated `gradle.properties` is rewritten on every build, and `build.bat`
+still fails.
+
+**Windows: "running scripts is disabled on this system" from `npx` in
+PowerShell.** Run `npx.cmd fuse-preview` instead, or allow local scripts with
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+**"You must install or update .NET to run this application".** The installed
+.NET runtime is older than 6. Install a current one, see
+[Requirements](#requirements).
+
 **iOS simulator: "has x86_64 code, but this Mac's simulators run arm64".** One
 of the prebuilt libraries the app links (such as HarfBuzz or ICU) has no Apple
 Silicon simulator build. With fuselibs from npm, use a fuselibs release that
@@ -231,12 +342,21 @@ Fuse/
   fuse-preview/
 ```
 
-1. **Tools.** The .NET 6 SDK, plus Xcode and the Android SDK as above.
-2. **uno.** Build it: run `make` in `uno/` (see uno's README).
+1. **Tools.** The .NET 6 SDK (the version in `global.json`), plus the Android
+   tools above, and Xcode on macOS. Linux distributions that ship only .NET 8
+   or later (Ubuntu 24.04, current Fedora and Arch) have no 6.0 SDK; install
+   it in your home folder with
+   `curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 6.0`
+   and put it first on PATH
+   (`export DOTNET_ROOT=$HOME/.dotnet PATH=$HOME/.dotnet:$PATH`). On
+   Windows also [Git for Windows](https://gitforwindows.org): run the scripts in
+   `scripts/` from Git Bash (`bash scripts/...`).
+2. **uno.** Build it: run `make` in `uno/`, or `bash scripts/build.sh` where
+   there is no `make` (see uno's README).
 3. **fuselibs.** Build the libraries once: `npm install && npm run build` in
    `fuselibs/`. After that, fuse-preview rebuilds only the libraries that
    change.
-4. **Uno runtime assemblies.** Run `scripts/update-uno-runtime.sh`. It fills
+4. **Uno runtime assemblies.** Run `bash scripts/update-uno-runtime.sh`. It fills
    `external/uno/` with the Uno standard libraries compiled for .NET
    (`UnoCore.dll`, `Uno.Collections.dll`, ...), which fuse-preview compiles
    against. uno's own build does not produce them. Run the script again after
@@ -245,12 +365,13 @@ Fuse/
    ```
    dotnet build src/FusePreview.Cli
    ```
-   The program is `src/FusePreview.Cli/bin/Debug/net6.0/fuse-preview`; add that
-   folder to your `PATH`. If uno is not at `../uno`, give its location with
-   `-p:UnoRoot=/path/to/uno`.
-6. **iOS simulator on Apple Silicon.** fuselibs links prebuilt HarfBuzz and ICU
-   libraries that have no Apple Silicon simulator build. Build them once with
-   `fuselibs/scripts/build-ios-simulator.sh`.
+   The program is `src/FusePreview.Cli/bin/Debug/net6.0/fuse-preview`
+   (`fuse-preview.exe` on Windows); add that folder to your `PATH`, or run
+   `dotnet src/FusePreview.Cli/bin/Debug/net6.0/fuse-preview.dll`. If uno is not
+   at `../uno`, give its location with `-p:UnoRoot=/path/to/uno`.
+6. **iOS simulator on Apple Silicon** (macOS only). fuselibs links prebuilt
+   HarfBuzz and ICU libraries that have no Apple Silicon simulator build. Build
+   them once with `fuselibs/scripts/build-ios-simulator.sh`.
 
 **After updating uno:** rebuild uno, run `scripts/update-uno-runtime.sh`, then
 rebuild fuse-preview. fuse-preview keeps its own copy of uno's compiler, so
@@ -270,10 +391,11 @@ check and the wire format between host and app. To check that real preview
 apps still build, use `--build-only`, for example
 `fuse-preview android ios-sim testapp --build-only`.
 
-`.github/workflows/ci.yml` builds uno, fuselibs and fuse-preview, runs the tests
-and packs the npm package. Repository variables choose the uno and fuselibs
-repositories and branches. The `smoke` job builds the test app for Android and
-the iOS simulator; it is off until `SMOKE_BUILDS` is `true`, because it needs
+`.github/workflows/ci.yml` builds uno, fuselibs and fuse-preview and runs the
+tests on macOS, Linux and Windows, and packs the npm package on macOS.
+Repository variables choose the uno and fuselibs repositories and branches. The
+`smoke` job builds the test app for Android on all three systems and for the iOS
+simulator on macOS; it is off until `SMOKE_BUILDS` is `true`, because it needs
 native libraries that are not published yet.
 
 ### Configuration (`.unoconfig`)
@@ -289,8 +411,11 @@ If your checkouts are somewhere else, give the app a `.unoconfig` next to its
 searchPaths.sources += /path/to/uno/lib
 searchPaths.sources += /path/to/fuselibs/Source
 searchPaths.sources += /path/to/fuse-preview/packages
-uno.command: /path/to/uno/bin/uno
+uno.command: /path/to/uno/bin/uno        // uno.exe on Windows
 ```
+
+On Windows, quote the paths and use forward slashes, e.g.
+`searchPaths.sources += "C:/Fuse/uno/lib"`.
 
 ### How it works
 
@@ -324,15 +449,20 @@ src/FusePreview.Host/         the host: proxy, build, file watching, asset sync
                                 PreviewRunner     starts the proxy and host, terminal keys
                                 SimulatorServer   accepts apps, broadcasts commands
                                 TargetBuilds      builds each target, starts installs
+                                UnoBuild          one uno build of the preview app
+                                PreviewProject    the app's project as the preview builds it
+                                CodeRebuilds      rebuilds and reinstalls when code changes
+                                UxCompiler        compiles the UX to bytecode
                                 AppSession        one connected app: hello, UX, assets
                                 AppOutput         what the terminal shows
 src/FusePreview.Host/Launch/  installing and starting the app (Android, iOS)
 src/FusePreview.Simulator/    the UX compiler: parser, UXIL, code generation
-src/FusePreview.Core/         common code from Studio (paths, optionals, ...)
+src/FusePreview.Core/         the host side of the code shared with the app
 packages/Fuse.Preview.Core/   the preview client inside the app (Uno)
 packages/Outracks.Simulator/  bytecode, messages and the virtual machine (Uno)
 src/FusePreview.Tests/        unit tests
 bin/fuse-preview.js           the npm launcher
+lib/run.js                    finds dotnet and starts fuse-preview (launcher and index.js)
 scripts/                      runtime and npm packaging scripts
 testapp/                      a small app for trying changes
 ```
@@ -357,15 +487,17 @@ These files must compile as both C# and Uno:
 
 Building fuse-preview checks the C# side; previewing any app checks the Uno side.
 
-Three files cannot be shared, so each has a device copy in
+Two files cannot be shared, so each has a device copy in
 `packages/Outracks.Simulator/Common` and a host copy in `src/FusePreview.Core`.
 Change both copies together:
 
 | File                     | Why it has two copies                                         |
 |--------------------------|---------------------------------------------------------------|
 | `BinaryMessage.cs`       | the device version uses Uno streams. This is the wire format. |
-| `Tasks.cs`               | the device version uses Uno threading                         |
 | `Optionals/Optional.cs`  | C# needs a method Uno has no type for, and Uno cannot split a struct with `partial` |
+
+`Tasks.cs`, `Closure.cs` and `MissingStuff.cs` in the same folder are device only:
+they stand in for .NET's tasks, lambdas and stream readers.
 
 ### Debugging
 
@@ -384,7 +516,7 @@ Change both copies together:
 date"). fuse-preview is using an older copy of uno's compiler. Rebuild
 fuse-preview after changing or updating uno.
 
-**`Killed: 9` when starting fuse-preview.** macOS cached the old code signature
+**macOS: `Killed: 9` when starting fuse-preview.** macOS cached the old code signature
 for the file. In the output folder, run
 `cp fuse-preview fuse-preview.tmp && mv fuse-preview.tmp fuse-preview`.
 
@@ -393,11 +525,20 @@ for the file. In the output folder, run
 `npm pack` and `npm publish` first run `scripts/pack.sh`, which builds what the
 package contains:
 
-- `bin/`: fuse-preview built in Release, the launcher `bin/fuse-preview.js`
-  (which starts it through `dotnet-run`), and `bin/.unoconfig` (copied from
-  `scripts/unoconfig`), which tells uno where the preview packages are.
+- `bin/`: fuse-preview built in Release, for every system (`bin/runtimes/`
+  has the Windows builds of the .NET packages uno uses), the launcher
+  `bin/fuse-preview.js`, and `bin/.unoconfig` (copied from `scripts/unoconfig`),
+  which tells uno where the preview packages are.
+- `lib/run.js`: finds `dotnet` and starts fuse-preview with it, passing on its
+  exit code, and SIGTERM and SIGHUP.
 - `packages/build/`: Release builds of the preview packages. They include their
   sources, so the package does not need `packages/` itself.
+
+Packing is for maintainers and needs bash. On Windows, use Git Bash: run
+`bash scripts/pack.sh` from it, then `npm pack --ignore-scripts`, or make npm
+use it with `npm config set script-shell "C:/Program Files/Git/bin/bash.exe"`.
+From `cmd`, `bash` may be WSL's, which would pack with Linux tools and a
+different file system.
 
 The script uses `uno` from your `PATH`, or `../uno/bin/uno`; set `UNO` to use
 another. uno and fuselibs must be built, as for building from source. Only the
