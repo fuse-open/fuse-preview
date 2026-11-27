@@ -138,7 +138,7 @@ namespace Fuse.Preview.Launch
 			}
 
 			Tool.Run(Xcrun, "devicectl device install app --device " + device + " \"" + app + "\"", echo: true);
-			Tool.Run(Xcrun, "devicectl device process launch --device " + device + " " + bundle, echo: true);
+			Tool.Run(Xcrun, "devicectl device process launch --terminate-existing --device " + device + " " + bundle, echo: true);
 		}
 
 		// A booted simulator wins; otherwise boot the named one, or the first iPhone. With

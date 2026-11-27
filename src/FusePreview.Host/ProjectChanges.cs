@@ -33,6 +33,18 @@ namespace Fuse.Preview
 			return ext == ".ux" || ext == ".unoproj";
 		}
 
+		static readonly string[] CodeExtensions =
+		{
+			".uno", ".unoproj", ".java", ".kt", ".m", ".mm", ".h", ".hpp", ".c", ".cc", ".cpp", ".swift",
+		};
+
+		// Code built into the app, which only a rebuild brings in: Uno, the native code it
+		// includes, and the .unoproj, which says what the app is built from.
+		public static bool IsCode(string path)
+		{
+			return CodeExtensions.Contains(Path.GetExtension(path));
+		}
+
 		static IObservable<string> Paths<THandler, TArgs>(Action<THandler> add, Action<THandler> remove)
 			where TArgs : FileSystemEventArgs
 		{

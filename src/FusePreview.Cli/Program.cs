@@ -55,6 +55,7 @@ namespace FusePreview.Cli
 			Console.WriteLine("  launch  : " + (options.BuildOnly ? "no (build only)" : options.Launch ? "yes" : "no"));
 			if (options.Defines.Count > 0)
 				Console.WriteLine("  defines : " + string.Join(" ", options.Defines));
+			Console.WriteLine("  rebuild : " + (options.Rebuild ? "when code changes (b to rebuild now)" : "no (b to rebuild)"));
 			Console.WriteLine("  network : " + (options.Lan || PreviewRunner.NeedsLan(options.Targets)
 				? "this machine and the local network"
 				: "this machine only (--lan for devices on Wi-Fi)"));
@@ -77,7 +78,7 @@ namespace FusePreview.Cli
 				};
 
 			// The server builds each target; each app is installed as soon as its build is done.
-			return PreviewRunner.StartHost(options.Port, project, options.Targets, launch, options.BuildOnly, options.Defines, options.Lan);
+			return PreviewRunner.StartHost(options.Port, project, options.Targets, launch, options.BuildOnly, options.Defines, options.Lan, options.Rebuild);
 		}
 
 		static string Version =>
@@ -107,6 +108,8 @@ namespace FusePreview.Cli
 			Console.WriteLine("  --no-launch             build and host, but do not install the app");
 			Console.WriteLine("  --tablet                preview on an iPad simulator (ios-sim) or a tablet emulator");
 			Console.WriteLine("                          (android-emu, which makes one if there is none)");
+			Console.WriteLine("  --no-rebuild            do not rebuild and reinstall the app when its code (.uno,");
+			Console.WriteLine("                          native code, .unoproj) changes; press b to rebuild");
 			Console.WriteLine("  --lan                   let apps connect over the network, e.g. an Android device on");
 			Console.WriteLine("                          Wi-Fi (the ios target always does)");
 			Console.WriteLine("  --build-only            build each target, then exit (non-zero if a build failed)");

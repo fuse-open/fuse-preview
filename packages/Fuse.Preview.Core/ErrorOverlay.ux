@@ -1,14 +1,15 @@
 <!--
 	Shows what went wrong over the previewed app: a UX file that does not compile, an
-	exception that stopped the app, or errors the app reports while it runs. It sits at the
+	exception that stopped the app, or errors the app reports while it runs. It also says when
+	the app is being rebuilt because its code changed, in blue rather than red. It sits at the
 	bottom so the app stays visible and usable above it. ErrorOverlay.ux.uno fills it in and
 	keeps the text short; the terminal has everything.
 -->
 <Panel ux:Class="Outracks.Simulator.ErrorOverlay">
 	<ClientPanel>
 		<StackPanel Alignment="Bottom" Margin="10" Padding="14" ItemSpacing="8">
-			<Rectangle Layer="Background" CornerRadius="12" Color="#2A1417">
-				<Stroke Width="1" Color="#E5484D" Alignment="Center" />
+			<Rectangle ux:Name="Card" Layer="Background" CornerRadius="12" Color="#2A1417">
+				<Stroke ux:Name="CardStroke" Width="1" Color="#E5484D" Alignment="Center" />
 			</Rectangle>
 
 			<Text ux:Name="Title" FontSize="16" Color="#FF6B6B" TextWrapping="Wrap" />
@@ -18,14 +19,14 @@
 
 			<Grid ColumnCount="2" CellSpacing="8" Margin="0,4,0,0">
 				<Panel ux:Name="RestartButton" Height="40" Clicked="Restart" HitTestMode="LocalBounds">
-					<Rectangle Layer="Background" CornerRadius="8" Color="#E5484D" />
+					<Rectangle ux:Name="RestartBackground" Layer="Background" CornerRadius="8" Color="#E5484D" />
 					<Text Value="Restart app" Color="#FFF" Alignment="Center" />
 					<WhilePressed>
 						<Change RestartButton.Opacity="0.7" Duration="0.05" />
 					</WhilePressed>
 				</Panel>
 				<Panel ux:Name="DismissButton" Height="40" Clicked="Dismiss" HitTestMode="LocalBounds">
-					<Rectangle Layer="Background" CornerRadius="8" Color="#4A2A2E" />
+					<Rectangle ux:Name="DismissBackground" Layer="Background" CornerRadius="8" Color="#4A2A2E" />
 					<Text Value="Dismiss" Color="#FFF" Alignment="Center" />
 					<WhilePressed>
 						<Change DismissButton.Opacity="0.7" Duration="0.05" />

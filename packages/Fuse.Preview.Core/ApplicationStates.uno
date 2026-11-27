@@ -208,6 +208,13 @@ namespace Outracks.Simulator.Client
 				return this;
 			}
 
+			var rebuild = message.TryParse(AppRebuild.MessageType, (Func<System.IO.BinaryReader, AppRebuild>)AppRebuild.ReadDataFrom);
+			if (rebuild.HasValue)
+			{
+				PreviewApp.Errors.ShowRebuild(rebuild.Value.State, rebuild.Value.Lines);
+				return this;
+			}
+
 			var bu = message.TryParse(BytecodeUpdated.MessageType, (Func<System.IO.BinaryReader, BytecodeUpdated>)BytecodeUpdated.ReadDataFrom);
 			if (bu.HasValue)
 				return OnExecute(bu.Value);

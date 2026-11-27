@@ -49,7 +49,7 @@ namespace Fuse.Preview
 		}
 
 		// "MainView.ux:12: error: ...", with the path relative to the project.
-		string FormatIssue(BuildIssueDetected issue)
+		public string FormatIssue(BuildIssueDetected issue)
 		{
 			var severity = issue.Severity == BuildIssueType.Warning ? "warning" : "error";
 			if (!issue.Source.HasValue || string.IsNullOrEmpty(issue.Source.Value.File))

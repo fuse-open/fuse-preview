@@ -18,10 +18,11 @@ namespace Fuse.Preview
 		// Starts the proxy the preview apps connect to, registers this project with it, builds
 		// for each target, and waits for Ctrl+C. onBuilt gets each target and its app. With
 		// buildOnly it returns once every target is built instead. With lan, apps on other
-		// machines can connect too. Returns the exit code.
+		// machines can connect too. With rebuild, the app is built and installed again when its
+		// code changes. Returns the exit code.
 		public static int StartHost(int port, string projectPath, IReadOnlyList<string> targets,
 			Action<string, string> onBuilt = null, bool buildOnly = false, IReadOnlyList<string> defines = null,
-			bool lan = false)
+			bool lan = false, bool rebuild = true)
 		{
 			defines = defines ?? new string[0];
 			var connection = new PreviewConnection(port, lan || NeedsLan(targets), PreviewConnection.TokenFor(projectPath));
@@ -38,7 +39,7 @@ namespace Fuse.Preview
 				EnsureLoopbackFree(port);
 				EnsureLoopbackFree(port + 1);
 				proxy = ProxyServer.Start(PreviewLog.Info, connection);
-				server = new SimulatorServer(connection, projectPath, "dev", targets, onBuilt, defines);
+				server = new SimulatorServer(connection, projectPath, "dev", targets, onBuilt, defines, rebuild && !buildOnly);
 			}
 			catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse)
 			{
@@ -62,7 +63,7 @@ namespace Fuse.Preview
 
 				if (!Console.IsInputRedirected)
 				{
-					PreviewLog.Info("Press r to restart the apps, m to open the developer menu, h for help.");
+					PreviewLog.Info("Press r to restart the apps, b to rebuild them, m to open the developer menu, h for help.");
 					new Thread(() => ReadKeys(server)) { IsBackground = true }.Start();
 				}
 
@@ -96,12 +97,16 @@ namespace Fuse.Preview
 					case 'r':
 						Report("Restarting", server.Broadcast(new PreviewCommand(PreviewCommand.Restart)));
 						break;
+					case 'b':
+						server.Rebuild();
+						break;
 					case 'm':
 						Report("Opening the developer menu on", server.Broadcast(new PreviewCommand(PreviewCommand.OpenMenu)));
 						break;
 					case 'h':
 					case '?':
 						PreviewLog.Info("r  restart the apps from a clean state, without rebuilding");
+						PreviewLog.Info("b  rebuild the app and install it again, as when its code changes");
 						PreviewLog.Info("m  open the developer menu in the apps");
 						PreviewLog.Info("h  show this help");
 						PreviewLog.Info("Ctrl+C  stop fuse-preview");

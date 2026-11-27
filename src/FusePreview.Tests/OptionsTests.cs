@@ -124,6 +124,13 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void RebuildsUnlessToldNotTo()
+		{
+			Assert.True(Parse("ios-sim").Rebuild);
+			Assert.False(Parse("ios-sim", "--no-rebuild").Rebuild);
+		}
+
+		[Fact]
 		public void Tablet()
 		{
 			Assert.True(Parse("ios-sim", "--tablet").Tablet);

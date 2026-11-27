@@ -70,6 +70,15 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void AppRebuildKeepsItsStateAndLines()
+		{
+			var lines = new[] { "Native/Vibrate.uno:12: error: ';' expected" };
+			var parsed = RoundTrip(new AppRebuild(AppRebuild.Failed, lines).WriteDataTo, AppRebuild.ReadDataFrom);
+			Assert.Equal(AppRebuild.Failed, parsed.State);
+			Assert.Equal(lines, parsed.Lines);
+		}
+
+		[Fact]
 		public void UnhandledExceptionKeepsTheExceptionType()
 		{
 			var parsed = RoundTrip(

@@ -72,6 +72,7 @@ parent folder, so you can run it from anywhere inside the app.
 | `--avd <name>`            | the emulator `android-emu` starts                              |
 | `--port <n>`              | use ports n and n+1, which must both be free (default 12124 and 12125) |
 | `--no-launch`             | build and serve the preview, but do not install the app        |
+| `--no-rebuild`            | do not rebuild and reinstall the app when its code changes; press `b` instead |
 | `--tablet`                | preview on an iPad simulator, or a tablet emulator (see below) |
 | `--lan`                   | let apps connect over the network (see below)                  |
 | `--build-only`            | build every target, then exit (non-zero if a build failed)     |
@@ -109,6 +110,7 @@ Press a key in the terminal where fuse-preview runs:
 | Key | Does                                                                 |
 |-----|----------------------------------------------------------------------|
 | `r` | restart every app from a clean state, without rebuilding             |
+| `b` | rebuild the app and install it again, as when its code changes       |
 | `m` | open the developer menu in every app                                 |
 | `h` | show these keys                                                      |
 
@@ -149,9 +151,19 @@ team set as `iOS.DevelopmentTeam` in the `.unoproj` or `ios.developmentTeam` in
 
 | You change                                       | What happens                          |
 |--------------------------------------------------|---------------------------------------|
-| `.ux` files, or the `.unoproj`                   | the app updates in place              |
+| `.ux` files                                      | the app updates in place              |
 | JavaScript, images, fonts and other bundle files | the new file is sent to the app       |
-| `.uno` code, or the `Packages` list in `.unoproj` | stop and restart fuse-preview to rebuild the app |
+| `.uno` code, native code (`.java`, `.kt`, `.m`, `.mm`, `.h`, `.c`, `.cpp`, `.swift`), or the `.unoproj` | the app is rebuilt and installed again, which restarts it |
+
+Code is compiled into the app, so it cannot be swapped into a running one the way
+UX is. When you save a code file, fuse-preview rebuilds the app in the
+background, into the same folder, so only what changed is built again (around
+15-30 seconds for a small change on the iOS simulator). Meanwhile the app keeps
+running and shows a blue *Rebuilding the app* card. UX you save during the build
+is loaded once the new app starts, so UX that uses a class you just added does not
+fail with "type not found". If the code does not build, the app keeps running the
+previous build, shows the errors in a red card, and the next save tries again.
+With `--no-rebuild`, nothing happens until you press `b`.
 
 ### Finding Android and iOS tools
 

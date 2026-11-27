@@ -1,11 +1,13 @@
 using Uno;
 using Uno.Collections;
 using Outracks.Simulator.Client;
+using Outracks.Simulator.Protocol;
 
 namespace Outracks.Simulator
 {
-	// What the error overlay shows, most important first: an exception that stopped the app,
-	// then UX that does not compile, then errors the running app reported. The application
+	// What the error overlay shows, most important first: a rebuild of the app, which replaces
+	// whatever is wrong with the running one, then an exception that stopped the app, then UX
+	// that does not compile, then errors the running app reported. The application
 	// adds the overlay while there is something to show and the user has not dismissed it.
 	// Text is kept short so the card fits on a phone; the terminal has everything.
 	public partial class ErrorOverlay
@@ -18,12 +20,30 @@ namespace Outracks.Simulator
 		string _crashMessage;
 		string _crashDetails;
 		string[] _uxErrors;
+		string _rebuildState;
+		string[] _rebuildLines;
 		readonly List<Fuse.Diagnostic> _diagnostics = new List<Fuse.Diagnostic>();
 		bool _dismissed;
 
 		public bool HasSomethingToShow
 		{
-			get { return !_dismissed && (_crashMessage != null || _uxErrors != null || _diagnostics.Count > 0); }
+			get { return !_dismissed && (_rebuildState != null || _crashMessage != null || _uxErrors != null || _diagnostics.Count > 0); }
+		}
+
+		// AppRebuild: Building with the files that changed, Failed with the build errors, or Done.
+		public void ShowRebuild(string state, string[] lines)
+		{
+			if (state == AppRebuild.Building || state == AppRebuild.Failed)
+			{
+				_rebuildState = state;
+				_rebuildLines = lines;
+				Changed(true);
+			}
+			else
+			{
+				_rebuildState = null;
+				Changed(false);
+			}
 		}
 
 		public void ShowCrash(Exception e)
@@ -93,7 +113,22 @@ namespace Outracks.Simulator
 			if (somethingNew)
 				_dismissed = false;
 
-			if (_crashMessage != null)
+			var info = false;
+			if (_rebuildState == AppRebuild.Building)
+			{
+				info = true;
+				Show("Rebuilding the app",
+					_rebuildLines.Length == 0 ? "" : Join(_rebuildLines, 3) + " changed.",
+					"",
+					"It restarts with the new code once it is built. UX saved meanwhile is loaded then. The fuse-preview terminal shows the build.");
+			}
+			else if (_rebuildState == AppRebuild.Failed)
+			{
+				Show(_rebuildLines.Length == 1 ? "The app does not build" : "The app does not build (" + _rebuildLines.Length + " errors)",
+					Join(_rebuildLines, MaxLines), "",
+					"The app keeps running the previous build. Fix the code and save to build it again.");
+			}
+			else if (_crashMessage != null)
 			{
 				Show(_crashTitle, _crashMessage, _crashDetails,
 					"Save a file to reload, or restart. The whole stack trace is in the fuse-preview terminal.");
@@ -117,7 +152,18 @@ namespace Outracks.Simulator
 						: "This is also in the fuse-preview terminal.");
 			}
 
+			SetStyle(info);
 			PreviewApp.UpdateErrorOverlay();
+		}
+
+		// Blue for news, red for errors.
+		void SetStyle(bool info)
+		{
+			Card.Color = info ? float4(0.09f, 0.125f, 0.2f, 1) : float4(0.165f, 0.078f, 0.09f, 1);
+			CardStroke.Color = info ? float4(0.357f, 0.553f, 0.937f, 1) : float4(0.898f, 0.282f, 0.302f, 1);
+			Title.Color = info ? float4(0.541f, 0.706f, 1, 1) : float4(1, 0.42f, 0.42f, 1);
+			RestartBackground.Color = info ? float4(0.231f, 0.435f, 0.847f, 1) : float4(0.898f, 0.282f, 0.302f, 1);
+			DismissBackground.Color = info ? float4(0.165f, 0.212f, 0.314f, 1) : float4(0.29f, 0.165f, 0.18f, 1);
 		}
 
 		void Show(string title, string message, string details, string hint)

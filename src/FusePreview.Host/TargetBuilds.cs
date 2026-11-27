@@ -25,6 +25,7 @@ namespace Fuse.Preview
 			public List<string> Targets;
 			public Builder Builder;
 			public string OutputDir;
+			public bool Locked;
 		}
 
 		readonly string _projectPath;
@@ -67,6 +68,9 @@ namespace Fuse.Preview
 
 		// The bundle files as they were when building started, which the apps have already.
 		public IReadOnlyDictionary<string, string> BundleBaseline { get; private set; } = new Dictionary<string, string>();
+
+		// Whether each app built is installed, or left for the user to install.
+		public bool Launches => _onBuilt != null;
 
 		public void Start()
 		{
@@ -113,7 +117,7 @@ namespace Fuse.Preview
 				if (several)
 					PreviewLog.Info("Building " + build.Name);
 
-				var result = Build(build);
+				var result = Build(build, null);
 				if (!result.HasValue)
 				{
 					PreviewLog.Error(several
@@ -149,7 +153,66 @@ namespace Fuse.Preview
 			return allSucceeded;
 		}
 
-		Optional<ProjectBuild> Build(TargetBuild build)
+		// Builds every target again, into the same folders so only what changed is built again.
+		// When every target builds, UX is compiled against the new build from then on and the
+		// apps are installed again, which restarts them. When one does not, nothing changes, so
+		// the apps keep running the build their UX is compiled against. Waits for the first
+		// builds, and returns whether every target built; onIssue gets the build's issues, and
+		// onAllBuilt is called before the apps are installed.
+		public bool Rebuild(Action<BuildIssueDetected> onIssue, Action onAllBuilt)
+		{
+			AllBuilt.Wait();
+
+			var results = new List<Tuple<TargetBuild, ProjectBuild>>();
+			foreach (var build in _builds.Where(b => b.Locked))
+			{
+				if (!_running)
+					return false;
+
+				if (_builds.Count > 1)
+					PreviewLog.Info("Building " + build.Name);
+
+				var result = Build(build, onIssue);
+				if (!result.HasValue)
+					return false;
+				results.Add(Tuple.Create(build, result.Value));
+			}
+
+			if (results.Count == 0)
+				return false;
+
+			_hasUxBuild = true;
+			_uxBuild.OnNext(results[0].Item2);
+			onAllBuilt();
+
+			if (_onBuilt == null)
+				return true;
+
+			var launches = new List<Thread>();
+			foreach (var built in results)
+			{
+				var artifact = PreviewRunner.FindArtifact(built.Item1.OutputDir, built.Item1.Targets[0]);
+				if (artifact == null)
+				{
+					PreviewLog.Error("The " + built.Item1.Name + " build left no app to install in " + built.Item1.OutputDir + ".");
+					continue;
+				}
+
+				foreach (var target in built.Item1.Targets)
+				{
+					var launch = new Thread(() => _onBuilt(target, artifact)) { IsBackground = true };
+					launch.Start();
+					launches.Add(launch);
+				}
+			}
+
+			foreach (var launch in launches)
+				launch.Join();
+
+			return true;
+		}
+
+		Optional<ProjectBuild> Build(TargetBuild build, Action<BuildIssueDetected> onIssue)
 		{
 			using (var ended = new ManualResetEventSlim())
 			using (build.Builder
@@ -159,6 +222,9 @@ namespace Fuse.Preview
 					// Show the build output as uno writes it; issues are part of that output.
 					if (m is BuildLogged logged && logged.Text.Trim().Length > 0)
 						PreviewLog.Info(logged.Text.TrimEnd());
+
+					if (m is BuildIssueDetected issue && onIssue != null)
+						onIssue(issue);
 
 					if (m is Ended)
 						ended.Set();
@@ -179,6 +245,7 @@ namespace Fuse.Preview
 				var lockFile = new LockFile(AbsoluteFilePath.Parse(Path.Combine(build.OutputDir, ".lock")));
 				lock (_locks)
 					_locks.Add(lockFile);
+				build.Locked = true;
 				return true;
 			}
 			catch (IOException)

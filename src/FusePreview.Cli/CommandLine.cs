@@ -25,6 +25,7 @@ namespace FusePreview.Cli
 		public bool BuildOnly;
 		public bool Lan;
 		public bool Tablet;
+		public bool Rebuild = true;
 		public bool Verbose;
 
 		// --device values by target.
@@ -89,6 +90,9 @@ namespace FusePreview.Cli
 						break;
 					case "--tablet":
 						options.Tablet = true;
+						break;
+					case "--no-rebuild":
+						options.Rebuild = false;
 						break;
 					case "--build-only":
 						options.BuildOnly = true;

@@ -25,11 +25,17 @@ namespace Fuse.Preview
 		readonly TargetBuilds _builds;
 		readonly Reifier _reifier;
 		readonly AppOutput _output;
+		readonly IObservable<IList<string>> _changes;
+		readonly CodeRebuilds _rebuilds;
 		readonly object _sendLock = new object();
 		BinaryWriter _writer;
 
+		// UX changed while the app was rebuilt, and was not compiled since.
+		volatile bool _uxChangedWhileRebuilding;
+
 		public AppSession(TcpClient client, PreviewConnection connection, string projectPath,
-			TargetBuilds builds, Reifier reifier, AppOutput output)
+			TargetBuilds builds, Reifier reifier, AppOutput output,
+			IObservable<IList<string>> changes, CodeRebuilds rebuilds)
 		{
 			_client = client;
 			_connection = connection;
@@ -37,6 +43,8 @@ namespace Fuse.Preview
 			_builds = builds;
 			_reifier = reifier;
 			_output = output;
+			_changes = changes;
+			_rebuilds = rebuilds;
 		}
 
 		// Sends a message to the app; an app that went away is noticed by the read loop.
@@ -77,12 +85,17 @@ namespace Fuse.Preview
 				Send(new DebugLog("host", "host", "connected"));
 				onReady();
 
+				var rebuild = _rebuilds.Status;
+				if (rebuild != null)
+					Send(rebuild);
+
 				var assets = new PreviewAssets(_projectPath, _builds.BundleBaseline, PreviewLog.Info);
 				var requests = new Subject<GenerateBytecode>();
 				using (assets)
 				using (SendCompiledUx(requests, assets))
 				using (_builds.UxBuild.Where(b => b.HasValue).Take(1).Subscribe(_ => requests.OnNext(NewRequest())))
-				using (ProjectChanges.Watch(Path.GetDirectoryName(_projectPath)).Subscribe(paths => OnChanged(paths, requests, assets)))
+				using (_changes.Subscribe(paths => OnChanged(paths, requests, assets)))
+				using (_rebuilds.Ended.Subscribe(installed => OnRebuilt(installed, requests)))
 				{
 					ReadUntilDisconnected(reader, running);
 				}
@@ -176,6 +189,13 @@ namespace Fuse.Preview
 		{
 			if (paths.Any(ProjectChanges.IsMarkup))
 			{
+				// The UX may use code this app does not have yet.
+				if (_rebuilds.IsRebuilding)
+				{
+					_uxChangedWhileRebuilding = true;
+					return;
+				}
+
 				PreviewLog.Info("UX changed, recompiling");
 				requests.OnNext(NewRequest());
 				return;
@@ -184,6 +204,18 @@ namespace Fuse.Preview
 			lock (assets)
 				foreach (var update in assets.Changed())
 					Send(update);
+		}
+
+		// An app installed again starts over with the UX as it is; one that was not, because the
+		// build failed, gets the UX saved meanwhile.
+		void OnRebuilt(bool installed, IObserver<GenerateBytecode> requests)
+		{
+			if (installed || !_uxChangedWhileRebuilding)
+				return;
+
+			_uxChangedWhileRebuilding = false;
+			PreviewLog.Info("UX changed, recompiling");
+			requests.OnNext(NewRequest());
 		}
 
 		void ReadUntilDisconnected(BinaryReader reader, Func<bool> running)
