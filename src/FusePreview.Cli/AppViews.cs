@@ -1,0 +1,193 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using Fuse.Preview;
+using Outracks.Simulator.Protocol;
+
+namespace FusePreview.Cli
+{
+	// 'fuse-preview tree', 'inspect' and 'js': asks the running app (the one that connected
+	// first) and prints its answer for a person, or as the app's JSON with --json.
+	static class AppViews
+	{
+		public static int Run(PreviewControlClient client, ControlOptions options, string file, string project)
+		{
+			var projectDirectory = Path.GetDirectoryName(project);
+
+			if (options.Command == ControlOptions.JavaScript)
+				return options.Code != null ? Evaluate(client, options.Code) : Prompt(client);
+
+			var reply = options.Command == ControlOptions.Tree
+				? client.Ask(AppQuery.Tree, options.All ? "all" : "")
+				: client.Ask(AppQuery.Inspect, file != null ? file + ":" + options.Line : options.TreePath);
+			if (!reply.Succeeded)
+			{
+				Console.Error.WriteLine(reply.Message);
+				return 1;
+			}
+
+			if (options.Json)
+				Console.WriteLine(WithUxNames(reply.Message, new UxNames(projectDirectory)));
+			else
+			{
+				using (var json = JsonDocument.Parse(reply.Message))
+				{
+					var names = new UxNames(projectDirectory);
+					if (options.Command == ControlOptions.Tree)
+						PrintTree(json.RootElement, 0, names);
+					else
+						PrintElement(json.RootElement, names);
+				}
+			}
+			return 0;
+		}
+
+		static int Evaluate(PreviewControlClient client, string code)
+		{
+			var reply = client.Ask(AppQuery.JavaScript, code);
+			(reply.Succeeded ? Console.Out : Console.Error).WriteLine(reply.Message);
+			return reply.Succeeded ? 0 : 1;
+		}
+
+		// Reads code a line at a time until the input ends or '.exit'.
+		static int Prompt(PreviewControlClient client)
+		{
+			var interactive = !Console.IsInputRedirected;
+			if (interactive)
+				Console.WriteLine("JavaScript in the running app; require() works, e.g. require('FuseJS/Environment'). Type .exit to leave.");
+			while (true)
+			{
+				if (interactive)
+					Console.Write("> ");
+				var line = Console.ReadLine();
+				if (line == null || line.Trim() == ".exit")
+					return 0;
+				if (line.Trim().Length == 0)
+					continue;
+				Evaluate(client, line);
+			}
+		}
+
+		// One line a node, indented by depth: name, size, where it comes from, its place.
+		static void PrintTree(JsonElement node, int depth, UxNames names)
+		{
+			var line = new StringBuilder(new string(' ', depth * 2));
+			line.Append(Label(node, names));
+			if (node.TryGetProperty("text", out var text))
+				line.Append(" \"" + text.GetString().Replace("\n", "\\n") + "\"");
+			if (node.TryGetProperty("w", out var w) && node.TryGetProperty("h", out var h))
+				line.Append("  " + w.GetRawText() + "×" + h.GetRawText());
+			if (node.TryGetProperty("file", out var file))
+				line.Append("  " + file.GetString() + ":" + node.GetProperty("line").GetInt32());
+			if (node.TryGetProperty("visible", out var visible) && !visible.GetBoolean())
+				line.Append("  hidden");
+			line.Append("  [" + PlaceOf(node) + "]");
+			Console.WriteLine(line.ToString());
+
+			if (node.TryGetProperty("children", out var children))
+				foreach (var child in children.EnumerateArray())
+					PrintTree(child, depth + 1, names);
+		}
+
+		static void PrintElement(JsonElement node, UxNames names)
+		{
+			var header = Label(node, names);
+			if (node.TryGetProperty("file", out var file))
+				header += "  " + file.GetString() + ":" + node.GetProperty("line").GetInt32();
+			Console.WriteLine(header + "  [" + PlaceOf(node) + "]");
+
+			var properties = node.GetProperty("properties");
+			var width = 0;
+			foreach (var p in properties.EnumerateArray())
+				width = Math.Max(width, p[0].GetString().Length);
+			foreach (var p in properties.EnumerateArray())
+				Console.WriteLine("  " + p[0].GetString().PadRight(width + 2) + p[1].GetString());
+
+			// Nearest first: a binding takes a name from the first that has it.
+			Console.WriteLine();
+			var data = node.GetProperty("data");
+			if (data.GetArrayLength() == 0)
+				Console.WriteLine("No data for bindings.");
+			foreach (var source in data.EnumerateArray())
+				Console.WriteLine("Data from " + source.GetProperty("from").GetString() + ":" + Environment.NewLine
+					+ "  " + source.GetProperty("value").GetString().Replace("\n", "\n  "));
+		}
+
+		// The app's JSON with each node's name as written in the UX added ("ux"), where it is
+		// not its type, e.g. "MyCard" for a Panel that is a MyCard.
+		static string WithUxNames(string json, UxNames names)
+		{
+			var root = System.Text.Json.Nodes.JsonNode.Parse(json);
+			AddUxNames(root, names);
+			return root.ToJsonString();
+		}
+
+		static void AddUxNames(System.Text.Json.Nodes.JsonNode node, UxNames names)
+		{
+			if (node?["file"] != null)
+			{
+				var written = names.At((string)node["file"], (int)node["line"]);
+				var type = (string)node["type"];
+				if (written != null && written != type && !written.EndsWith("." + type))
+					node["ux"] = written;
+			}
+			if (node?["children"] is System.Text.Json.Nodes.JsonArray children)
+				foreach (var child in children)
+					AddUxNames(child, names);
+		}
+
+		// The type, or the component it is an instance of as the UX names it ("MyCard (Panel)"),
+		// with its ux:Name.
+		static string Label(JsonElement node, UxNames names)
+		{
+			var type = node.GetProperty("type").GetString();
+			var label = type;
+			if (node.TryGetProperty("file", out var file))
+			{
+				var written = names.At(file.GetString(), node.GetProperty("line").GetInt32());
+				if (written != null && written != type && !written.EndsWith("." + type))
+					label = written + " (" + type + ")";
+			}
+			if (node.TryGetProperty("name", out var name))
+				label += " #" + name.GetString();
+			return label;
+		}
+
+		static string PlaceOf(JsonElement node)
+		{
+			var path = node.GetProperty("path").GetString();
+			return path.Length == 0 ? "root" : path;
+		}
+
+		// The element names written in the project's UX files, by file and line, read once.
+		sealed class UxNames
+		{
+			readonly string _projectDirectory;
+			readonly Dictionary<string, string> _texts = new Dictionary<string, string>();
+
+			public UxNames(string projectDirectory)
+			{
+				_projectDirectory = projectDirectory;
+			}
+
+			public string At(string file, int line)
+			{
+				if (!_texts.TryGetValue(file, out var text))
+				{
+					try
+					{
+						text = File.ReadAllText(System.IO.Path.Combine(_projectDirectory, file));
+					}
+					catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+					{
+						text = null;
+					}
+					_texts[file] = text;
+				}
+				return text == null ? null : UxElement.At(new StringReader(text), line)?.Name;
+			}
+		}
+	}
+}

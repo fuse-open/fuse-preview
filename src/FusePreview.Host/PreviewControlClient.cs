@@ -154,6 +154,23 @@ namespace Fuse.Preview
 		public PreviewControlReply SetDesignMode(bool on) =>
 			Send(new PreviewCommand(on ? PreviewCommand.DesignOn : PreviewCommand.DesignOff));
 
+		// Asks the app (the one that connected first) about itself, for debugging: kind and
+		// argument as AppQuery has them. The host waits up to 15 seconds for the app, so this does.
+		public PreviewControlReply Ask(string kind, string argument)
+		{
+			var timeout = _client.ReceiveTimeout;
+			_client.ReceiveTimeout = (int)TimeSpan.FromSeconds(20).TotalMilliseconds;
+			try
+			{
+				return Send(new AppQuery(0, kind, argument));
+			}
+			finally
+			{
+				if (_connected)
+					_client.ReceiveTimeout = timeout;
+			}
+		}
+
 		// Has the host send this connection the project's problems (ProjectIssues) and the
 		// elements tapped in design mode (SourceShown), read with ReadEvent. The connection then
 		// takes no more commands, and waits for events as long as they take to come.
@@ -218,7 +235,8 @@ namespace Fuse.Preview
 			refused = false;
 			while (true)
 			{
-				var reply = BinaryMessage.ReadFrom(_reader, maxLength: 1024 * 1024);
+				// Answers from the app, e.g. a large element tree, can be several megabytes.
+				var reply = BinaryMessage.ReadFrom(_reader, maxLength: 16 * 1024 * 1024);
 
 				var log = reply.TryParse(DebugLog.MessageType, DebugLog.ReadDataFrom);
 				if (log.HasValue)

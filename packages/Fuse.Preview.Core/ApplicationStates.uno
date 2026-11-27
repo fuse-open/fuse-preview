@@ -207,6 +207,13 @@ namespace Outracks.Simulator.Client
 			if (command.HasValue)
 				return OnCommand(command.Value);
 
+			var query = message.TryParse(AppQuery.MessageType, (Func<System.IO.BinaryReader, AppQuery>)AppQuery.ReadDataFrom);
+			if (query.HasValue)
+			{
+				AppQueries.Answer(query.Value);
+				return this;
+			}
+
 			var highlight = message.TryParse(Highlight.MessageType, (Func<System.IO.BinaryReader, Highlight>)Highlight.ReadDataFrom);
 			if (highlight.HasValue)
 			{

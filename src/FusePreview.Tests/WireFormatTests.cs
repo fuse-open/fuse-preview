@@ -124,6 +124,17 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void AppQueriesAndAnswers()
+		{
+			var query = RoundTrip(new AppQuery(7, AppQuery.Inspect, "MainView.ux:12").WriteDataTo, AppQuery.ReadDataFrom);
+			Assert.Equal((7, "inspect", "MainView.ux:12"), (query.Id, query.Kind, query.Argument));
+			Assert.Equal(9, query.WithId(9).Id);
+
+			var answer = RoundTrip(new AppAnswer(7, false, "No element").WriteDataTo, AppAnswer.ReadDataFrom);
+			Assert.Equal((7, false, "No element"), (answer.Id, answer.Succeeded, answer.Text));
+		}
+
+		[Fact]
 		public void Highlights()
 		{
 			var parsed = RoundTrip(new Highlight("Pages/Home.ux", 12).WriteDataTo, Highlight.ReadDataFrom);

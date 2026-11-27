@@ -2,6 +2,7 @@ import { execFile } from 'child_process';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { LanguageClient, LanguageClientOptions, ServerOptions } from 'vscode-languageclient/node';
+import { ElementNode, ElementsProvider, runner, showElement } from './elements';
 
 // Runs 'fuse-preview lsp' for the UX files, so that in design mode the running preview outlines
 // the element under the cursor, and adds commands to start a preview and turn design mode on
@@ -41,6 +42,41 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     };
 
     client = new LanguageClient('fusePreview', 'Fuse Preview', serverOptions, clientOptions);
+
+    // The app's elements, and what to do with them.
+    const run = runner(command, isWindows);
+    const output = vscode.window.createOutputChannel('Fuse Preview App');
+    const elements = new ElementsProvider(run, projectDirectory);
+    const view = vscode.window.createTreeView('fusePreview.elements', { treeDataProvider: elements });
+    context.subscriptions.push(
+        output,
+        view,
+        vscode.commands.registerCommand('fusePreview.refreshElements', async () => {
+            await elements.refresh();
+            view.message = elements.emptyMessage || undefined;
+        }),
+        vscode.commands.registerCommand('fusePreview.showElement', (node: ElementNode) => showElement(node, run, projectDirectory())),
+        vscode.commands.registerCommand('fusePreview.inspectElement', async (node: ElementNode) => {
+            output.show(true);
+            try {
+                output.appendLine(await run(['inspect', node.path || '/'], projectDirectory()));
+            } catch (e) {
+                output.appendLine(e instanceof Error ? e.message : String(e));
+            }
+        }),
+        vscode.commands.registerCommand('fusePreview.runJavaScript', async () => {
+            const code = await vscode.window.showInputBox({ prompt: 'JavaScript to run in the app (require() works)', placeHolder: "require('FuseJS/Environment').android" });
+            if (!code)
+                return;
+            output.show(true);
+            output.appendLine('> ' + code);
+            try {
+                output.appendLine((await run(['js', code], projectDirectory())).trimEnd());
+            } catch (e) {
+                output.appendLine(e instanceof Error ? e.message : String(e));
+            }
+        }),
+    );
 
     context.subscriptions.push(
         vscode.commands.registerCommand('fusePreview.start', startPreview),

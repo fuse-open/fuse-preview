@@ -1,0 +1,531 @@
+using Uno;
+using Uno.Collections;
+using Uno.Text;
+using Uno.UX;
+using Fuse;
+using Fuse.Controls;
+using Fuse.Elements;
+
+namespace Outracks.Simulator.Client
+{
+	using Protocol;
+
+	// Answers what fuse-preview asks about the running app, for debugging (AppQuery): its element
+	// tree, one element's properties and the data its bindings see, and JavaScript (PreviewConsole). Nodes
+	// are named by their path: the index of each among its parent's children, e.g. "0/2/1".
+	static class AppQueries
+	{
+		const int MaxNodes = 5000;
+
+		public static void Answer(AppQuery query)
+		{
+			try
+			{
+				if (query.Kind == AppQuery.Tree)
+					Send(query.Id, true, Tree(query.Argument == "all"));
+				else if (query.Kind == AppQuery.Inspect)
+				{
+					string error;
+					var json = Inspect(query.Argument, out error);
+					Send(query.Id, json != null, json ?? error);
+				}
+				else if (query.Kind == AppQuery.JavaScript)
+					PreviewConsole.Evaluate(query.Id, query.Argument);
+				else
+					Send(query.Id, false, "This app cannot answer '" + query.Kind + "'; it was built by an older fuse-preview.");
+			}
+			catch (Exception e)
+			{
+				Send(query.Id, false, e.Message);
+			}
+		}
+
+		internal static void Send(int id, bool succeeded, string text)
+		{
+			Application.Instance.SendToHost(new AppAnswer(id, succeeded, text));
+		}
+
+		static Node Root
+		{
+			get { return Context.App; }
+		}
+
+		// {"path","type","name","file","line","w","h","visible","text","children":[...]}
+		static string Tree(bool all)
+		{
+			if (Root == null)
+				throw new Exception("The app is not running yet.");
+			var json = new StringBuilder();
+			var count = 0;
+			WriteNode(json, Root, "", all, ref count);
+			return json.ToString();
+		}
+
+		static void WriteNode(StringBuilder json, Node node, string path, bool all, ref int count)
+		{
+			count++;
+			json.Append("{");
+			WriteSummary(json, node, path);
+
+			var visual = node as Visual;
+			if (visual != null && count < MaxNodes)
+			{
+				json.Append(",\"children\":[");
+				var first = true;
+				var index = 0;
+				for (var child = visual.FirstChild<Node>(); child != null; child = child.NextSibling<Node>(), index++)
+				{
+					if (!all && !(child is Visual))
+						continue;
+					if (count >= MaxNodes)
+						break;
+					if (!first)
+						json.Append(",");
+					first = false;
+					WriteNode(json, child, Join(path, index), all, ref count);
+				}
+				json.Append("]");
+			}
+			json.Append("}");
+		}
+
+		static void WriteSummary(StringBuilder json, Node node, string path)
+		{
+			Field(json, "path", path, false);
+			Field(json, "type", TypeName(node), true);
+			var name = NameOf(node);
+			if (name != null)
+				Field(json, "name", name, true);
+			if (node.SourceFileName != null)
+			{
+				Field(json, "file", node.SourceFileName.Replace('\\', '/'), true);
+				json.Append(",\"line\":" + node.SourceLineNumber);
+			}
+			var element = node as Element;
+			if (element != null)
+				json.Append(",\"w\":" + Number(element.ActualSize.X) + ",\"h\":" + Number(element.ActualSize.Y));
+			var visual = node as Visual;
+			if (visual != null)
+				json.Append(",\"visible\":" + (visual.IsVisible ? "true" : "false"));
+			var text = node as TextControl;
+			if (text != null && text.Value != null)
+				Field(json, "text", text.Value.Length > 60 ? text.Value.Substring(0, 60) + "…" : text.Value, true);
+		}
+
+		// {summary..., "properties":[[name, value]...], "data":[{"from", "value"}...]}
+		static string Inspect(string argument, out string error)
+		{
+			error = null;
+			string path;
+			var node = Find(argument, out path);
+			if (node == null)
+			{
+				error = argument.IndexOf(':') >= 0
+					? "No element on screen was made from " + argument + "."
+					: "There is no element at " + argument + "; the tree may have changed, run 'fuse-preview tree' again.";
+				return null;
+			}
+
+			var json = new StringBuilder("{");
+			WriteSummary(json, node, path);
+			json.Append(",\"properties\":[");
+			var properties = Properties(node);
+			for (var i = 0; i < properties.Count; i += 2)
+			{
+				if (i > 0)
+					json.Append(",");
+				json.Append("[" + Quote(properties[i]) + "," + Quote(properties[i + 1]) + "]");
+			}
+			json.Append("]");
+
+			WriteData(json, node);
+			json.Append("}");
+			return json.ToString();
+		}
+
+		// A path ("0/2/1"), or a UX file and line ("Pages/Home.ux:12"), the first element made from it.
+		static Node Find(string argument, out string path)
+		{
+			path = "";
+			var colon = argument.LastIndexOf(':');
+			if (colon > 0)
+			{
+				var file = argument.Substring(0, colon).Replace('\\', '/');
+				var line = int.Parse(argument.Substring(colon + 1));
+				return FindSource(Root, "", file, line, out path);
+			}
+
+			var node = Root;
+			if (argument.Trim().Length == 0)
+				return node;
+			foreach (var part in argument.Split('/'))
+			{
+				var visual = node as Visual;
+				var wanted = int.Parse(part);
+				node = null;
+				if (visual == null)
+					return null;
+				var index = 0;
+				for (var child = visual.FirstChild<Node>(); child != null; child = child.NextSibling<Node>(), index++)
+					if (index == wanted)
+					{
+						node = child;
+						break;
+					}
+				if (node == null)
+					return null;
+			}
+			path = argument;
+			return node;
+		}
+
+		static Node FindSource(Node node, string path, string file, int line, out string found)
+		{
+			found = null;
+			if (node.SourceLineNumber == line && node.SourceFileName != null && node.SourceFileName.Replace('\\', '/') == file)
+			{
+				found = path;
+				return node;
+			}
+			var visual = node as Visual;
+			if (visual == null)
+				return null;
+			var index = 0;
+			for (var child = visual.FirstChild<Node>(); child != null; child = child.NextSibling<Node>(), index++)
+			{
+				var match = FindSource(child, Join(path, index), file, line, out found);
+				if (match != null)
+					return match;
+			}
+			return null;
+		}
+
+		// Name, value, name, value...: what decides where an element is and how it looks.
+		static List<string> Properties(Node node)
+		{
+			var p = new List<string>();
+			var visual = node as Visual;
+			var element = node as Element;
+			if (element != null)
+			{
+				Add(p, "ActualSize", Number(element.ActualSize.X) + " × " + Number(element.ActualSize.Y));
+				Add(p, "ActualPosition", Number(element.ActualPosition.X) + ", " + Number(element.ActualPosition.Y));
+				Add(p, "Width", SizeText(element.Width));
+				Add(p, "Height", SizeText(element.Height));
+				Add(p, "MinWidth", SizeText(element.MinWidth));
+				Add(p, "MinHeight", SizeText(element.MinHeight));
+				Add(p, "MaxWidth", SizeText(element.MaxWidth));
+				Add(p, "MaxHeight", SizeText(element.MaxHeight));
+				Add(p, "Margin", Vector(element.Margin));
+				Add(p, "Padding", Vector(element.Padding));
+				Add(p, "Alignment", AlignmentText(element.Alignment));
+				Add(p, "Visibility", element.Visibility == Visibility.Visible ? "Visible" : element.Visibility == Visibility.Hidden ? "Hidden" : "Collapsed");
+				Add(p, "Opacity", Number(element.Opacity));
+				Add(p, "HitTestMode", HitTestText(element.HitTestMode));
+				Add(p, "ClipToBounds", element.ClipToBounds ? "true" : "false");
+			}
+			if (visual != null)
+			{
+				Add(p, "IsVisible", visual.IsVisible ? "true" : "false");
+				Add(p, "IsEnabled", visual.IsEnabled ? "true" : "false");
+				Add(p, "Layer", visual.Layer == Layer.Background ? "Background" : visual.Layer == Layer.Overlay ? "Overlay" : visual.Layer == Layer.Underlay ? "Underlay" : "Layout");
+			}
+			var text = node as TextControl;
+			if (text != null)
+			{
+				Add(p, "Value", text.Value ?? "");
+				Add(p, "FontSize", Number(text.FontSize));
+				Add(p, "Color", Vector(text.Color));
+				Add(p, "TextWrapping", text.TextWrapping == TextWrapping.Wrap ? "Wrap" : "NoWrap");
+				Add(p, "TextAlignment", text.TextAlignment == TextAlignment.Center ? "Center" : text.TextAlignment == TextAlignment.Right ? "Right" : "Left");
+			}
+			var panel = node as Panel;
+			if (panel != null)
+				Add(p, "Color", Vector(panel.Color));
+			var shape = node as Shape;
+			if (shape != null)
+				Add(p, "Color", Vector(shape.Color));
+			var rectangle = node as Rectangle;
+			if (rectangle != null)
+				Add(p, "CornerRadius", Vector(rectangle.CornerRadius));
+			return p;
+		}
+
+		// Enums print as numbers on device builds, so their names are spelled out here.
+		static string AlignmentText(Alignment alignment)
+		{
+			switch (alignment)
+			{
+				case Alignment.Left: return "Left";
+				case Alignment.HorizontalCenter: return "HorizontalCenter";
+				case Alignment.Right: return "Right";
+				case Alignment.Top: return "Top";
+				case Alignment.VerticalCenter: return "VerticalCenter";
+				case Alignment.Bottom: return "Bottom";
+				case Alignment.TopLeft: return "TopLeft";
+				case Alignment.TopCenter: return "TopCenter";
+				case Alignment.TopRight: return "TopRight";
+				case Alignment.CenterLeft: return "CenterLeft";
+				case Alignment.Center: return "Center";
+				case Alignment.CenterRight: return "CenterRight";
+				case Alignment.BottomLeft: return "BottomLeft";
+				case Alignment.BottomCenter: return "BottomCenter";
+				case Alignment.BottomRight: return "BottomRight";
+				default: return "Default";
+			}
+		}
+
+		static string HitTestText(HitTestMode mode)
+		{
+			switch (mode)
+			{
+				case HitTestMode.None: return "None";
+				case HitTestMode.LocalVisual: return "LocalVisual";
+				case HitTestMode.LocalBounds: return "LocalBounds";
+				case HitTestMode.Children: return "Children";
+				case HitTestMode.LocalVisualAndChildren: return "LocalVisualAndChildren";
+				case HitTestMode.LocalBoundsAndChildren: return "LocalBoundsAndChildren";
+				default: return ((int)mode).ToString();
+			}
+		}
+
+		static void Add(List<string> list, string name, string value)
+		{
+			list.Add(name);
+			list.Add(value);
+		}
+
+		// The data the node's bindings can see, nearest first, as Fuse looks it up: what the
+		// context parents give their subtree (e.g. an Each item) and what their other children
+		// give their siblings (e.g. a JavaScript's exports), for both the data context and named
+		// lookups ({name}). Each with where it comes from.
+		static void WriteData(StringBuilder json, Node node)
+		{
+			json.Append(",\"data\":[");
+			var seen = new List<object>();
+			for (var n = node; n != null; n = n.ContextParent)
+			{
+				var parent = n.ContextParent;
+				if (parent == null)
+					break;
+
+				// Named lookups go on past a data context, e.g. from an Each item to the page's
+				// JavaScript, so the walk only ends where both kinds of lookup end.
+				var subtree = parent as Node.ISubtreeDataProvider;
+				if (subtree != null)
+				{
+					var primeStops = Collect(json, seen, parent, subtree, n, Node.DataType.Prime);
+					var keyStops = Collect(json, seen, parent, subtree, n, Node.DataType.Key);
+					if (primeStops && keyStops)
+						break;
+				}
+
+				var visual = parent as Visual;
+				if (visual == null)
+					continue;
+				var stop = false;
+				for (var sibling = visual.LastChild<Node>(); sibling != null && !stop; sibling = sibling.PreviousSibling<Node>())
+				{
+					var provider = sibling as Node.ISiblingDataProvider;
+					if (provider != null)
+					{
+						var primeStops = Collect(json, seen, sibling, provider, Node.DataType.Prime);
+						var keyStops = Collect(json, seen, sibling, provider, Node.DataType.Key);
+						stop = primeStops && keyStops;
+					}
+				}
+				if (stop)
+					break;
+			}
+			json.Append("]");
+		}
+
+		// True when the lookup stops here.
+		static bool Collect(StringBuilder json, List<object> seen, Node from, Node.ISubtreeDataProvider provider, Node child, Node.DataType type)
+		{
+			object data;
+			var result = provider.TryGetDataProvider(child, type, out data);
+			Found(json, seen, from, data);
+			return result != Node.ContextDataResult.Continue;
+		}
+
+		static bool Collect(StringBuilder json, List<object> seen, Node from, Node.ISiblingDataProvider provider, Node.DataType type)
+		{
+			object data;
+			var result = provider.TryGetDataProvider(type, out data);
+			Found(json, seen, from, data);
+			return result != Node.ContextDataResult.Continue;
+		}
+
+		static void Found(StringBuilder json, List<object> seen, Node from, object data)
+		{
+			if (data == null || seen.Contains(data))
+				return;
+			if (seen.Count > 0)
+				json.Append(",");
+			seen.Add(data);
+
+			var source = TypeName(from);
+			if (from.SourceFileName != null)
+				source += " " + from.SourceFileName.Replace('\\', '/') + ":" + from.SourceLineNumber;
+			var text = new StringBuilder();
+			Describe(text, data, 3, "");
+			json.Append("{\"from\":" + Quote(source) + ",\"value\":" + Quote(text.ToString()) + "}");
+		}
+
+		// Data as text, a few levels deep: objects with their keys, arrays and Observables with
+		// their items.
+		static void Describe(StringBuilder text, object value, int depth, string indent)
+		{
+			if (value == null)
+			{
+				text.Append("null");
+				return;
+			}
+			if (value is string)
+			{
+				text.Append(Quote((string)value));
+				return;
+			}
+			if (value is bool)
+			{
+				text.Append((bool)value ? "true" : "false");
+				return;
+			}
+
+			var isObservable = value.GetType().FullName.IndexOf("Observable") >= 0;
+			var obj = value as Fuse.IObject;
+			if (obj != null)
+			{
+				if (depth == 0)
+				{
+					text.Append("{…}");
+					return;
+				}
+				text.Append("{");
+				var keys = obj.Keys;
+				for (var i = 0; i < keys.Length; i++)
+				{
+					text.Append(i > 0 ? ",\n" : "\n").Append(indent + "  " + keys[i] + ": ");
+					Describe(text, obj[keys[i]], depth - 1, indent + "  ");
+				}
+				text.Append(keys.Length > 0 ? "\n" + indent + "}" : "}");
+				return;
+			}
+
+			var array = value as Fuse.IArray;
+			if (array != null)
+			{
+				if (isObservable)
+				{
+					text.Append("Observable ");
+					// Most Observables hold one value.
+					if (array.Length == 1)
+					{
+						Describe(text, array[0], depth - 1, indent);
+						return;
+					}
+				}
+				if (depth == 0)
+				{
+					text.Append("[" + array.Length + " items]");
+					return;
+				}
+				text.Append("[");
+				var shown = array.Length < 20 ? array.Length : 20;
+				for (var i = 0; i < shown; i++)
+				{
+					text.Append(i > 0 ? ",\n" : "\n").Append(indent + "  ");
+					Describe(text, array[i], depth - 1, indent + "  ");
+				}
+				if (array.Length > shown)
+					text.Append(",\n" + indent + "  … " + (array.Length - shown) + " more");
+				text.Append(array.Length > 0 ? "\n" + indent + "]" : "]");
+				return;
+			}
+
+			text.Append(value.ToString());
+		}
+
+		static string TypeName(Node node)
+		{
+			// The preview stands in for the app's App.
+			if (node == Root)
+				return "App";
+			var name = node.GetType().FullName;
+			return name.Substring(name.LastIndexOf('.') + 1);
+		}
+
+		static string NameOf(Node node)
+		{
+			var name = (string)node.Name;
+			return string.IsNullOrEmpty(name) ? null : name;
+		}
+
+		static string Join(string path, int index)
+		{
+			return path.Length == 0 ? index.ToString() : path + "/" + index;
+		}
+
+		static string Vector(float4 v)
+		{
+			return Number(v.X) + ", " + Number(v.Y) + ", " + Number(v.Z) + ", " + Number(v.W);
+		}
+
+		// To one decimal, without float noise ("411.4", not "411.429993").
+		static string Number(float value)
+		{
+			var tenths = (int)Math.Floor(value * 10 + 0.5f);
+			var sign = tenths < 0 ? "-" : "";
+			if (tenths < 0)
+				tenths = -tenths;
+			return sign + (tenths / 10) + (tenths % 10 != 0 ? "." + (tenths % 10) : "");
+		}
+
+		// "100", "50%", "auto"...: Size's own ToString says "(unspecified unit)".
+		static string SizeText(Size size)
+		{
+			if (size.Unit == Unit.Auto || float.IsNaN(size.Value))
+				return "auto";
+			var unit = size.Unit == Unit.Percent ? "%" : size.Unit == Unit.Pixels ? "px" : "";
+			return Number(size.Value) + unit;
+		}
+
+		static void Field(StringBuilder json, string name, string value, bool comma)
+		{
+			json.Append((comma ? "," : "") + "\"" + name + "\":" + Quote(value));
+		}
+
+		static string Hex(int value)
+		{
+			const string digits = "0123456789ABCDEF";
+			var text = "";
+			for (var shift = 12; shift >= 0; shift -= 4)
+				text += digits[(value >> shift) & 15];
+			return text;
+		}
+
+		internal static string Quote(string text)
+		{
+			var quoted = new StringBuilder("\"");
+			foreach (var c in text)
+			{
+				if (c == '"')
+					quoted.Append("\\\"");
+				else if (c == '\\')
+					quoted.Append("\\\\");
+				else if (c == '\n')
+					quoted.Append("\\n");
+				else if (c == '\r')
+					quoted.Append("\\r");
+				else if (c == '\t')
+					quoted.Append("\\t");
+				else if (c < ' ' || c == ' ' || c == ' ')
+					quoted.Append("\\u" + Hex((int)c));
+				else
+					quoted.Append(c);
+			}
+			return quoted.Append("\"").ToString();
+		}
+	}
+}

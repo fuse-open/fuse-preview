@@ -165,6 +165,10 @@ namespace FusePreview.Cli
 			{
 				using (var client = PreviewControlClient.Connect(project))
 				{
+					if (options.Command == ControlOptions.Tree || options.Command == ControlOptions.Inspect
+						|| options.Command == ControlOptions.JavaScript)
+						return AppViews.Run(client, options, file, project);
+
 					var reply = options.Command == ControlOptions.Design ? client.SetDesignMode(options.DesignOn)
 						: options.Clear ? client.ClearHighlight()
 						: client.Highlight(file, options.Line);
@@ -191,6 +195,9 @@ namespace FusePreview.Cli
 			Console.WriteLine("       fuse-preview highlight <file>:<line> [project]");
 			Console.WriteLine("       fuse-preview highlight --clear [project]");
 			Console.WriteLine("       fuse-preview design on|off [project]");
+			Console.WriteLine("       fuse-preview tree [--all] [--json] [project]");
+			Console.WriteLine("       fuse-preview inspect <place>|<file>:<line> [--json] [project]");
+			Console.WriteLine("       fuse-preview js [code] [--project <project>]");
 			Console.WriteLine("       fuse-preview lsp");
 			Console.WriteLine();
 			Console.WriteLine("Targets (give several to preview on all of them at once):");
@@ -241,6 +248,12 @@ namespace FusePreview.Cli
 			Console.WriteLine("  highlight --clear        remove the outline");
 			Console.WriteLine("  design on|off            design mode, as with the d key: the apps ignore touches");
 			Console.WriteLine("                           and show the outline");
+			Console.WriteLine("  tree                     the running app's elements, with their size, UX file and line,");
+			Console.WriteLine("                           and place (e.g. [0/2/1]); --all adds triggers and the like");
+			Console.WriteLine("  inspect <place>          one element's layout and look, and its data context; or the");
+			Console.WriteLine("                           first element made from <file>:<line>");
+			Console.WriteLine("  js [code]                run JavaScript in the app and print the result; without code,");
+			Console.WriteLine("                           a prompt for one line after another");
 			Console.WriteLine("  lsp                      a language server for editors: the outline follows the");
 			Console.WriteLine("                           cursor in UX files (see the README)");
 			Console.WriteLine("Without project, the file's project is used, or the one in the current directory.");

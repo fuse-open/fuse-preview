@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Sockets;
 using System.Threading;
+using System.Threading.Tasks;
 using Outracks;
 using Outracks.Simulator;
 using Outracks.Simulator.Parser;
@@ -34,6 +35,10 @@ namespace Fuse.Preview
 		readonly IDesignState _design;
 		readonly PreviewEvents _events;
 		readonly Action<ElementSelected> _onSelected;
+		readonly Func<AppQuery, IBinaryMessage> _ask;
+
+		// Questions sent to the app (Ask), by id, until it answers or disconnects.
+		readonly ConcurrentDictionary<int, TaskCompletionSource<AppAnswer>> _questions = new ConcurrentDictionary<int, TaskCompletionSource<AppAnswer>>();
 
 		// Problems the app reports at run time (Fuse diagnostics), by id, for editors.
 		readonly Dictionary<int, ProjectIssue> _appIssues = new Dictionary<int, ProjectIssue>();
@@ -55,10 +60,11 @@ namespace Fuse.Preview
 		public AppSession(TcpClient client, PreviewConnection connection, string projectPath,
 			TargetBuilds builds, UxCompiler compiler, AppOutput output,
 			IObservable<IList<string>> changes, CodeRebuilds rebuilds, IDesignState design,
-			PreviewEvents events, Action<ElementSelected> onSelected)
+			PreviewEvents events, Action<ElementSelected> onSelected, Func<AppQuery, IBinaryMessage> ask)
 		{
 			_events = events;
 			_onSelected = onSelected;
+			_ask = ask;
 			_client = client;
 			_connection = connection;
 			_projectPath = projectPath;
@@ -173,6 +179,9 @@ namespace Fuse.Preview
 				finally
 				{
 					_events.SetIssues(_appIssuesSource, new ProjectIssue[0]);
+					foreach (var question in _questions)
+						if (_questions.TryRemove(question.Key, out var pending))
+							pending.TrySetResult(new AppAnswer(question.Key, false, "The app disconnected before it answered."));
 				}
 			}
 
@@ -315,8 +324,24 @@ namespace Fuse.Preview
 					continue;
 				}
 
+				var query = message.TryParse(AppQuery.MessageType, AppQuery.ReadDataFrom);
+				if (query.HasValue)
+				{
+					Send(_ask(query.Value));
+					continue;
+				}
+
 				Send(control.Handle(message));
 			}
+		}
+
+		// Asks the app something for a debugging tool; the answer comes in on the read loop.
+		public Task<AppAnswer> Ask(AppQuery query)
+		{
+			var answer = new TaskCompletionSource<AppAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
+			_questions[query.Id] = answer;
+			Send(query);
+			return answer.Task;
 		}
 
 		// The UX is compiled once there is a build to compile it against. An app installed
@@ -415,6 +440,14 @@ namespace Fuse.Preview
 				{
 					PreviewLog.Error("Failed to read a message from the app: " + e.Message);
 					return;
+				}
+
+				var answer = message.TryParse(AppAnswer.MessageType, AppAnswer.ReadDataFrom);
+				if (answer.HasValue)
+				{
+					if (_questions.TryRemove(answer.Value.Id, out var question))
+						question.TrySetResult(answer.Value);
+					continue;
 				}
 
 				var selected = message.TryParse(ElementSelected.MessageType, ElementSelected.ReadDataFrom);

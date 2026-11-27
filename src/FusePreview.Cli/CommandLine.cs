@@ -175,12 +175,17 @@ namespace FusePreview.Cli
 		}
 	}
 
-	// 'fuse-preview highlight' and 'fuse-preview design', which control a preview that is
-	// already running (see PreviewControlClient). Parse throws UsageException.
+	// 'fuse-preview highlight', 'design', 'tree', 'inspect' and 'js', which control or ask
+	// a preview that is already running (see PreviewControlClient). Parse throws UsageException.
 	class ControlOptions
 	{
 		public const string Highlight = "highlight";
 		public const string Design = "design";
+		public const string Tree = "tree";
+		public const string Inspect = "inspect";
+		public const string JavaScript = "js";
+
+		static readonly string[] Commands = { Highlight, Design, Tree, Inspect, JavaScript };
 
 		public string Command;
 		// As typed: relative to the current directory, or full.
@@ -189,23 +194,60 @@ namespace FusePreview.Cli
 		public bool Clear;
 		public bool DesignOn;
 		public string Project;
+		// tree --all, and --json for tree and inspect.
+		public bool All;
+		public bool Json;
+		// inspect's element by its place in the tree, e.g. "0/2/1".
+		public string TreePath;
+		// js's code; null to read code from the terminal.
+		public string Code;
 
 		public static bool IsControlCommand(string[] args) =>
-			args.Length > 0 && (args[0] == Highlight || args[0] == Design);
+			args.Length > 0 && Commands.Contains(args[0]);
 
 		public static ControlOptions Parse(string[] args)
 		{
 			var options = new ControlOptions { Command = args[0] };
 			var values = new List<string>();
 
-			foreach (var arg in args.Skip(1))
+			for (var i = 1; i < args.Length; ++i)
 			{
+				var arg = args[i];
 				if (arg == "--clear" && options.Command == Highlight)
 					options.Clear = true;
-				else if (arg.StartsWith("-"))
+				else if (arg == "--all" && options.Command == Tree)
+					options.All = true;
+				else if (arg == "--json" && (options.Command == Tree || options.Command == Inspect))
+					options.Json = true;
+				else if (arg == "--project" && options.Command == JavaScript)
+				{
+					if (i + 1 >= args.Length)
+						throw new UsageException("--project expects a project.");
+					options.Project = args[++i];
+				}
+				// JavaScript may start with '-', e.g. -1.
+				else if (arg.StartsWith("-") && options.Command != JavaScript)
 					throw new UsageException("Unknown option '" + arg + "' for '" + options.Command + "'.");
 				else
 					values.Add(arg);
+			}
+
+			if (options.Command == JavaScript)
+			{
+				// All of it is code, as the shell split it; the project only comes with --project.
+				options.Code = values.Count > 0 ? string.Join(" ", values) : null;
+				return options;
+			}
+
+			if (options.Command == Inspect)
+			{
+				if (values.Count == 0)
+					throw new UsageException("'inspect' expects an element: its place in 'fuse-preview tree' (e.g. 0/2/1), or <file>:<line>.");
+				if (values[0].All(c => char.IsDigit(c) || c == '/'))
+					options.TreePath = values[0].Trim('/');
+				else if (!TryParseLocation(values[0], out options.File, out options.Line))
+					throw new UsageException("'inspect' expects a place in the tree (e.g. 0/2/1) or <file>:<line>, got '" + values[0] + "'.");
+				values.RemoveAt(0);
 			}
 
 			if (options.Command == Design)
@@ -215,7 +257,7 @@ namespace FusePreview.Cli
 				options.DesignOn = values[0] == "on";
 				values.RemoveAt(0);
 			}
-			else if (!options.Clear)
+			else if (options.Command == Highlight && !options.Clear)
 			{
 				if (values.Count == 0)
 					throw new UsageException("'highlight' expects <file>:<line>, e.g. 'fuse-preview highlight MainView.ux:12', or --clear.");

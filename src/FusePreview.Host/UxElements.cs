@@ -34,7 +34,7 @@ namespace Fuse.Preview
 			}
 		}
 
-		internal static UxElement At(TextReader text, int line)
+		public static UxElement At(TextReader text, int line)
 		{
 			try
 			{

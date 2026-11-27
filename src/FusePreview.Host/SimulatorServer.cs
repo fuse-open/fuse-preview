@@ -146,6 +146,45 @@ namespace Fuse.Preview
 				_events.ShowSource(file, selected.Line, element?.Name);
 		}
 
+		int _lastQueryId;
+
+		// Passes a debugging tool's question to the app that connected first, and returns its
+		// answer as the tool gets it: a DebugLog with the text, or an Error saying why not.
+		IBinaryMessage Ask(AppQuery query)
+		{
+			AppSession app;
+			lock (_sessions)
+				app = _sessions.FirstOrDefault();
+			if (app == null)
+				return PreviewControl.Failed("No app is connected to this preview; start one, then try again.");
+
+			query = query.WithId(Interlocked.Increment(ref _lastQueryId));
+			if (query.Kind == AppQuery.Inspect)
+				query = query.WithArgument(SourceLocation(query.Argument));
+
+			var answer = app.Ask(query);
+			if (!answer.Wait(TimeSpan.FromSeconds(15)))
+				return PreviewControl.Failed("The app did not answer within 15 seconds"
+					+ (query.Kind == AppQuery.JavaScript ? "; the JavaScript may not have finished, or it may not have run." : "."));
+			return answer.Result.Succeeded
+				? new DebugLog("host", "host", answer.Result.Text)
+				: PreviewControl.Failed(answer.Result.Text);
+		}
+
+		// A full path and line ("/app/Pages/Home.ux:12") as the elements name their file
+		// ("Pages/Home.ux:12"); a tree path ("0/2/1") as it is.
+		string SourceLocation(string argument)
+		{
+			var colon = argument.LastIndexOf(':');
+			if (colon <= 0)
+				return argument;
+			var file = argument.Substring(0, colon);
+			if (!Path.IsPathFullyQualified(file))
+				return argument;
+			var name = UxFiles.SourceFileName(Path.GetDirectoryName(Path.GetFullPath(_projectPath)), Path.GetFullPath(file), UxFiles.IsWindows);
+			return name + argument.Substring(colon);
+		}
+
 		void Join(AppSession session)
 		{
 			lock (_designLock)
@@ -193,7 +232,7 @@ namespace Fuse.Preview
 		void Serve(TcpClient client)
 		{
 			var session = new AppSession(client, _connection, _projectPath, _builds, _compiler, _output, _changes, _rebuilds, this,
-				_events, ShowElement);
+				_events, ShowElement, Ask);
 			try
 			{
 				session.Run(() => _running, () => Join(session));

@@ -87,6 +87,26 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void TreeInspectAndJs()
+		{
+			var tree = Parse("tree", "--all", "--json", "app");
+			Assert.True(tree.All && tree.Json);
+			Assert.Equal("app", tree.Project);
+
+			Assert.Equal("0/2/1", Parse("inspect", "0/2/1").TreePath);
+			var atLine = Parse("inspect", "Pages/Home.ux:30");
+			Assert.Equal(("Pages/Home.ux", 30), (atLine.File, atLine.Line));
+			Assert.Contains("expects", ParseError("inspect"));
+			Assert.Contains("place in the tree", ParseError("inspect", "Home"));
+
+			// All of js's arguments are code, even ones that look like options or a project.
+			var js = Parse("js", "count.value", "-", "1", "--project", "app");
+			Assert.Equal("count.value - 1", js.Code);
+			Assert.Equal("app", js.Project);
+			Assert.Null(Parse("js").Code);
+		}
+
+		[Fact]
 		public void HighlightClear()
 		{
 			var o = Parse("highlight", "--clear");

@@ -1,7 +1,7 @@
 {
   "name": "fuse-preview",
   "displayName": "Fuse Preview",
-  "description": "Connects VS Code to a running fuse-preview: the outline follows the cursor, tapped elements open here, and problems show in the Problems panel.",
+  "description": "Connects VS Code to a running fuse-preview: the outline follows the cursor, tapped elements open here, problems show in the Problems panel, and the app's elements can be browsed, inspected and scripted.",
   "version": "0.1.0",
   "publisher": "fuse-open",
   "license": "MIT",
@@ -37,6 +37,28 @@
         "command": "fusePreview.designOff",
         "title": "Design Mode Off",
         "category": "Fuse Preview"
+      },
+      {
+        "command": "fusePreview.refreshElements",
+        "title": "Refresh Elements",
+        "category": "Fuse Preview",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "fusePreview.inspectElement",
+        "title": "Inspect",
+        "category": "Fuse Preview",
+        "icon": "$(search)"
+      },
+      {
+        "command": "fusePreview.runJavaScript",
+        "title": "Run JavaScript in the App",
+        "category": "Fuse Preview"
+      },
+      {
+        "command": "fusePreview.showElement",
+        "title": "Show Element",
+        "category": "Fuse Preview"
       }
     ],
     "configuration": {
@@ -53,6 +75,50 @@
           "markdownDescription": "How to run fuse-preview, e.g. `[\"dotnet\", \"/path/to/fuse-preview.dll\"]` for a build from source. Restart the extension (or VS Code) after changing it."
         }
       }
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "fusePreview.elements",
+          "name": "Fuse Preview Elements"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "fusePreview.elements",
+        "contents": "The elements of the app running in fuse-preview, with their size and UX line.\n[Refresh](command:fusePreview.refreshElements)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "fusePreview.refreshElements",
+          "when": "view == fusePreview.elements",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "fusePreview.inspectElement",
+          "when": "view == fusePreview.elements && viewItem == element",
+          "group": "inline"
+        },
+        {
+          "command": "fusePreview.inspectElement",
+          "when": "view == fusePreview.elements && viewItem == element"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "fusePreview.showElement",
+          "when": "false"
+        },
+        {
+          "command": "fusePreview.inspectElement",
+          "when": "false"
+        }
+      ]
     }
   },
   "scripts": {

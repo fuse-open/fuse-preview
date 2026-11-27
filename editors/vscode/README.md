@@ -7,6 +7,10 @@ Connects VS Code to a running [fuse-preview](https://github.com/fuse-open/fuse-p
 - UX completes (tags, attributes, values), hover describes tags and attributes,
   and go to definition opens a component's UX or a Fuse type's source, from the
   project's last preview build.
+- **Fuse Preview Elements** in the Explorer shows the running app's elements;
+  select one to open its UX line and outline it, or **Inspect** it (layout,
+  look, and the data its bindings see). **Fuse Preview: Run JavaScript in the
+  App** runs code in the app.
 - The preview's problems show in the Problems panel: UX that does not compile,
   Uno code that does not build, and what the apps report while they run.
 

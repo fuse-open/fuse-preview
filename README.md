@@ -295,6 +295,43 @@ Studio. For a build from source, set `fusePreview.command` to e.g.
 files. The editor has to ask for document highlights when the cursor moves, as
 Zed and VS Code do. In others, ask for them on a key or a cursor-hold event.
 
+### Looking inside the running app
+
+While a preview runs, these commands ask the app that connected first about
+itself, from another terminal (or an editor):
+
+```
+fuse-preview tree                    # its elements
+fuse-preview inspect 1/0/2           # one element, by its place in the tree
+fuse-preview inspect MainView.ux:12  # or the first element made from a line
+fuse-preview js "count.value"        # run JavaScript and print the result
+fuse-preview js                      # a prompt, one line after another
+```
+
+- **tree** prints the elements as they are, which may differ from the UX:
+  `Each` items, each use of a component (shown as `MyCard (Panel)`, as the
+  preview makes a `ux:Class` from its base type), pages and what JavaScript
+  added. Each line has the element's size, its UX file and line, `hidden` when
+  it is, and its place, e.g. `[1/0/2]`. `--all` adds what is not drawn
+  (triggers, `JavaScript`, `Each`...).
+- **inspect** prints the element's layout and look (size, position, margin,
+  alignment, visibility, opacity, colors, text...) and the data its bindings
+  see, nearest first: an `Each` item, then the page's JavaScript exports, with
+  Observables and their values. A binding takes a name from the first that has
+  it.
+- **js** runs in the app's JavaScript, in the global scope, so what one line
+  declares the next can use. `require()` works, for FuseJS modules and the
+  app's own files (`require('./data.js')`). A promise is waited for. JavaScript
+  modules keep their variables to themselves, so to reach the app's data,
+  require the file it is in, or inspect an element.
+- `--json` (tree and inspect) prints the app's answer as JSON, for tools.
+
+The VS Code extension shows the tree as **Fuse Preview Elements** in the
+Explorer: refresh it, select an element to open its UX line and outline it in
+the app (in design mode), and use **Inspect** on it. **Fuse Preview: Run
+JavaScript in the App** runs code; the results go to the *Fuse Preview App*
+output.
+
 ### When something goes wrong
 
 Errors show in the app, over what you are previewing, and in the terminal:
@@ -617,6 +654,7 @@ src/FusePreview.Host/         the host: proxy, build, file watching, asset sync
                                 PreviewControl    what control tools send: highlight, design mode
                                 PreviewControlClient  the control tools' side, e.g. 'highlight'
                                 PreviewEvents     problems and tapped elements, for editors
+                                QrCode            the QR code of --qr in the terminal
                                 UxElements        the UX element at a line of a file
                                 UxCatalog         the build's UX types, written for editors
                                 UxLanguage        UX completion, hover and definitions

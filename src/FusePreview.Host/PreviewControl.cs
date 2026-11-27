@@ -169,7 +169,7 @@ namespace Fuse.Preview
 
 		static IBinaryMessage Done(string text) => new DebugLog("host", "host", text);
 
-		static IBinaryMessage Failed(string text) =>
+		internal static IBinaryMessage Failed(string text) =>
 			new Error(new ExceptionInfo(TypeName.Parse(FailedType), text, "", ImmutableList<ExceptionInfo>.Empty));
 	}
 }

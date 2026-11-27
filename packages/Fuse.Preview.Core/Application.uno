@@ -142,9 +142,15 @@ namespace Outracks.Simulator.Client
 		// Highlight too) and has the editors show its line.
 		void OnElementSelected(string file, int line)
 		{
+			SendToHost(new Protocol.ElementSelected(file, line));
+		}
+
+		// Dropped when the app is not connected. Any thread: sending only queues the message.
+		public void SendToHost(IBinaryMessage message)
+		{
 			var connected = _state as Connected;
 			if (connected != null)
-				connected.Send(new Protocol.ElementSelected(file, line));
+				connected.Send(message);
 		}
 
 		// Kept while design mode is off, and across reloads: the overlay finds the elements anew
