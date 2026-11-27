@@ -238,17 +238,30 @@ namespace Outracks.Simulator
 
 			var min = Math.Min(Math.Min(a, b), Math.Min(c, d));
 			var max = Math.Max(Math.Max(a, b), Math.Max(c, d));
+			// A transform that flattens the element, e.g. scaled to 0 on one axis.
+			if (!IsFinite(min) || !IsFinite(max))
+				return false;
 
 			// Off screen, e.g. Each items scrolled away; they must not use up MaxOutlines.
 			var bounds = Highlights.ActualSize;
 			if (max.X <= 0 || max.Y <= 0 || min.X >= bounds.X || min.Y >= bounds.Y)
 				return false;
 
+			// Only the part on screen: the outline is placed by its margin, and layout takes a
+			// margin past the screen's edge as a negative size.
+			min = Math.Max(min, float2(0));
+			max = Math.Min(max, bounds);
+
 			if (max.X - min.X < 1 || max.Y - min.Y < 1)
 				return false;
 
 			rect = float4(min.X, min.Y, max.X - min.X, max.Y - min.Y);
 			return true;
+		}
+
+		static bool IsFinite(float2 v)
+		{
+			return !Float.IsNaN(v.X) && !Float.IsNaN(v.Y) && !Float.IsInfinity(v.X) && !Float.IsInfinity(v.Y);
 		}
 
 		static float2 ToOverlay(float2 point, float4x4 toWorld, float4x4 toOverlay)
