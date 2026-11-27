@@ -19,6 +19,8 @@ namespace FusePreview.Cli
 	// - It shows the project's problems that the preview knows of (UX and build errors, and
 	//   what the apps report) as the editor's diagnostics.
 	// - An element tapped in design mode is shown in the editor (window/showDocument).
+	// - It completes, describes (hover) and goes to the definitions of UX tags, attributes and
+	//   values, from the types of the project's last preview build (UxCatalog).
 	sealed class LanguageServer
 	{
 		readonly Stream _input;
@@ -32,7 +34,9 @@ namespace FusePreview.Cli
 		// problems were last published for.
 		readonly Dictionary<string, IDisposable> _listening = new Dictionary<string, IDisposable>();
 		readonly Dictionary<string, List<string>> _published = new Dictionary<string, List<string>>();
+		readonly UxLanguages _languages;
 		bool _canShowDocument;
+		bool _snippets;
 		int _requestId;
 
 		// The text of each open document, by URI, as the editor last sent it.
@@ -56,6 +60,7 @@ namespace FusePreview.Cli
 			_highlighter = highlighter;
 			_projectOf = projectOf;
 			_listen = listen;
+			_languages = projectOf != null ? new UxLanguages(projectOf, message => Console.Error.WriteLine(message)) : null;
 		}
 
 		public static int Run()
@@ -147,12 +152,22 @@ namespace FusePreview.Cli
 						&& window.TryGetProperty("showDocument", out var showDocument)
 						&& showDocument.TryGetProperty("support", out var support)
 						&& support.ValueKind == JsonValueKind.True;
+					_snippets = parameters.ValueKind == JsonValueKind.Object
+						&& parameters.TryGetProperty("capabilities", out var c)
+						&& c.TryGetProperty("textDocument", out var td)
+						&& td.TryGetProperty("completion", out var completion)
+						&& completion.TryGetProperty("completionItem", out var item)
+						&& item.TryGetProperty("snippetSupport", out var snippets)
+						&& snippets.ValueKind == JsonValueKind.True;
 					Reply(id, new
 					{
 						capabilities = new
 						{
 							textDocumentSync = new { openClose = true, change = 1 },
 							documentHighlightProvider = true,
+							completionProvider = new { triggerCharacters = new[] { "<", " ", "\"", "/", ":", "." } },
+							definitionProvider = true,
+							hoverProvider = true,
 						},
 						serverInfo = new { name = "fuse-preview" },
 					});
@@ -222,12 +237,151 @@ namespace FusePreview.Cli
 						return true;
 					}
 
+				case "textDocument/completion":
+					Reply(id, Complete(parameters));
+					return true;
+
+				case "textDocument/definition":
+					Reply(id, Definition(parameters));
+					return true;
+
+				case "textDocument/hover":
+					Reply(id, Hover(parameters));
+					return true;
+
 				default:
 					// Requests this server does not offer; notifications are ignored.
 					if (hasId && method != null)
 						ReplyError(id, -32601, "Unhandled method " + method);
 					return true;
 			}
+		}
+
+		// The UX file and text a request is about, and the language of its project; null for
+		// another file, or one in no project.
+		(string Text, int Offset, UxLanguage Language) Document(JsonElement parameters)
+		{
+			var uri = parameters.GetProperty("textDocument").GetProperty("uri").GetString();
+			var file = FileOf(uri);
+			if (_languages == null || file == null || !file.EndsWith(".ux", StringComparison.OrdinalIgnoreCase))
+				return default;
+
+			string text;
+			lock (_documents)
+				_documents.TryGetValue(uri, out text);
+			if (text == null)
+				return default;
+
+			var position = parameters.GetProperty("position");
+			var offset = OffsetOf(text, position.GetProperty("line").GetInt32(), position.GetProperty("character").GetInt32());
+			var language = _languages.For(file, text);
+			return language == null ? default : (text, offset, language);
+		}
+
+		object Complete(JsonElement parameters)
+		{
+			var (text, offset, language) = Document(parameters);
+			if (language == null)
+				return null;
+
+			var context = UxContext.At(text, offset);
+			var range = new { start = PositionOf(text, context.PrefixStart), end = PositionOf(text, offset) };
+			return new
+			{
+				isIncomplete = false,
+				items = language.Complete(context).Select(item => new
+				{
+					label = item.Label,
+					kind = KindOf(item.Kind),
+					detail = item.Detail,
+					documentation = item.Doc != null ? new { kind = "markdown", value = item.Doc } : null,
+					textEdit = new { range, newText = _snippets ? item.Insert : item.Insert.Replace("${1}", "") },
+					insertTextFormat = _snippets ? 2 : 1,
+				}).ToArray(),
+			};
+		}
+
+		static int KindOf(UxCompletionKind kind) =>
+			kind == UxCompletionKind.Class ? 7
+			: kind == UxCompletionKind.Property ? 10
+			: kind == UxCompletionKind.Event ? 23
+			: kind == UxCompletionKind.Value ? 20
+			: 14;
+
+		object Definition(JsonElement parameters)
+		{
+			var (text, offset, language) = Document(parameters);
+			if (language == null)
+				return null;
+
+			var (context, name) = NameAt(text, offset);
+			var location = name != null ? language.Definition(context, name) : null;
+			if (location == null)
+				return null;
+			var line = Math.Max(location.Line - 1, 0);
+			return new
+			{
+				uri = new Uri(location.File).AbsoluteUri,
+				range = new { start = new { line, character = 0 }, end = new { line, character = 0 } },
+			};
+		}
+
+		object Hover(JsonElement parameters)
+		{
+			var (text, offset, language) = Document(parameters);
+			if (language == null)
+				return null;
+
+			var (context, name) = NameAt(text, offset);
+			var description = name != null ? language.Describe(context, name) : null;
+			return description == null ? null : new { contents = new { kind = "markdown", value = description } };
+		}
+
+		// The tag or attribute name the offset is on, with where it is.
+		static (UxContext Context, string Name) NameAt(string text, int offset)
+		{
+			var start = offset;
+			while (start > 0 && UxContext.IsNameChar(text[start - 1]))
+				start--;
+			var end = offset;
+			while (end < text.Length && UxContext.IsNameChar(text[end]))
+				end++;
+			if (start == end)
+				return (null, null);
+
+			var context = UxContext.At(text, end);
+			var isName = context.Place == UxPlace.TagName || context.Place == UxPlace.ClosingTag || context.Place == UxPlace.AttributeName;
+			return isName && context.PrefixStart == start ? (context, context.Prefix) : (null, null);
+		}
+
+		// LSP positions count UTF-16 code units, as .NET strings do.
+		static int OffsetOf(string text, int line, int character)
+		{
+			var offset = 0;
+			for (var l = 0; l < line; ++l)
+			{
+				var next = text.IndexOf('\n', offset);
+				if (next < 0)
+					return text.Length;
+				offset = next + 1;
+			}
+			var lineEnd = text.IndexOf('\n', offset);
+			if (lineEnd < 0)
+				lineEnd = text.Length;
+			return Math.Min(offset + character, lineEnd);
+		}
+
+		static object PositionOf(string text, int offset)
+		{
+			var line = 0;
+			var lineStart = 0;
+			for (var i = 0; i < offset && i < text.Length; ++i)
+				if (text[i] == '\n')
+				{
+					line++;
+					lineStart = i + 1;
+				}
+			return new { line, character = offset - lineStart };
 		}
 
 		// Starts listening to the preview of the project of a UX file, once per project.

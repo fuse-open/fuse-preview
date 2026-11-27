@@ -144,11 +144,13 @@ namespace FusePreview.Tests
 			var (exit, replies) = Serve(recorder,
 				new { jsonrpc = "2.0", method = "textDocument/didOpen", @params = new { textDocument = new { uri = other, languageId = "json", version = 1, text = "{}" } } },
 				new { jsonrpc = "2.0", id = 1, method = "textDocument/documentHighlight", @params = new { textDocument = new { uri = other }, position = new { line = 0, character = 0 } } },
-				new { jsonrpc = "2.0", id = 2, method = "textDocument/rename", @params = new { } });
+				new { jsonrpc = "2.0", id = 2, method = "textDocument/rename", @params = new { } },
+				new { jsonrpc = "2.0", id = 3, method = "textDocument/hover", @params = new { } });
 
 			// Without shutdown, stopping at the end of the input is an error exit.
 			Assert.Equal(1, exit);
 			Assert.Equal(-32601, replies[1].GetProperty("error").GetProperty("code").GetInt32());
+			Assert.Equal(-32602, replies[2].GetProperty("error").GetProperty("code").GetInt32());
 			Assert.Empty(recorder.Calls);
 		}
 	}

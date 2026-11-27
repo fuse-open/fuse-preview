@@ -10,6 +10,18 @@ async function main(): Promise<void> {
     try {
         fs.writeFileSync(path.join(project, 'App.unoproj'), '{ "Packages": ["Fuse"], "Includes": ["*"] }');
         fs.writeFileSync(path.join(project, 'MainView.ux'), '<App>\n\t<StackPanel>\n\t\t<Text Value="Hi" />\n\t</StackPanel>\n</App>\n');
+        // What a preview build writes for editors (UxCatalog), cut down to two types.
+        fs.mkdirSync(path.join(project, 'build', 'preview'), { recursive: true });
+        fs.writeFileSync(path.join(project, 'build', 'preview', 'ux-catalog.json'), JSON.stringify({
+            version: 1,
+            types: [
+                { name: 'Uno.UX.PropertyObject', kind: 'class' },
+                { name: 'Fuse.Controls.StackPanel', base: 'Uno.UX.PropertyObject', kind: 'class', creatable: true, doc: 'Stacks its children.' },
+                { name: 'Fuse.Controls.Text', base: 'Uno.UX.PropertyObject', kind: 'class', creatable: true,
+                    properties: [{ name: 'Value', type: 'string' }, { name: 'FontSize', type: 'float' }] },
+            ],
+            attached: [],
+        }));
         if (process.env.FUSE_PREVIEW_COMMAND) {
             fs.mkdirSync(path.join(project, '.vscode'));
             fs.writeFileSync(path.join(project, '.vscode', 'settings.json'),

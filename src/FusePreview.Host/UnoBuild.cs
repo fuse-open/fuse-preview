@@ -42,7 +42,11 @@ namespace Fuse.Preview
 					var project = PreviewProject.Load(projectPath, defines, outputDir, _connection, out var options);
 					var result = new ProjectBuilder(log, _target, options).Build(project);
 					if (result.ErrorCount == 0)
-						return new ProjectBuild(projectPath, new CompilerDataTypeProvider(result.Compiler));
+					{
+						var types = new CompilerDataTypeProvider(result.Compiler);
+						SaveCatalog(projectPath, result.Compiler, types);
+						return new ProjectBuild(projectPath, types);
+					}
 				}
 				catch (SourceException e)
 				{
@@ -53,6 +57,21 @@ namespace Fuse.Preview
 					log.Error(e.Message);
 				}
 				return Optional.None();
+			}
+		}
+
+		// For editors (UxCatalog); a preview works without it.
+		static void SaveCatalog(string projectPath, Uno.Compiler.API.ICompiler compiler, IDataTypeProvider types)
+		{
+			var time = System.Diagnostics.Stopwatch.StartNew();
+			try
+			{
+				UxCatalog.From(compiler, types).Save(UxCatalog.PathFor(projectPath));
+				PreviewLog.Debug("Wrote the UX catalog in " + time.ElapsedMilliseconds + " ms");
+			}
+			catch (Exception e)
+			{
+				PreviewLog.Debug("Could not write the UX catalog: " + e);
 			}
 		}
 

@@ -23,4 +23,16 @@ export async function run(): Promise<void> {
     assert.deepStrictEqual(lines, [1, 3]);
     assert.strictEqual(document.getText(highlights[0].range), 'StackPanel');
     console.log('fuse-preview lsp answered: ' + highlights.map(h => `${h.range.start.line + 1}:${h.range.start.character + 1}`).join(', '));
+
+    // Attributes of the Text on line 3, after its Value.
+    const completions = await vscode.commands.executeCommand<vscode.CompletionList>(
+        'vscode.executeCompletionItemProvider', document.uri, new vscode.Position(2, 20));
+    const labels = completions.items.map(i => typeof i.label === 'string' ? i.label : i.label.label);
+    assert.ok(labels.includes('FontSize'), 'expected FontSize among ' + labels.slice(0, 20).join(', '));
+    assert.ok(!labels.includes('Value'), 'Value is set already');
+
+    const hovers = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', document.uri, new vscode.Position(1, 4));
+    const hover = hovers.map(h => h.contents.map(c => typeof c === 'string' ? c : (c as vscode.MarkdownString).value).join('')).join('');
+    assert.ok(hover.includes('Stacks its children.'), 'hover: ' + hover);
+    console.log('completion and hover answered: ' + labels.filter(l => !l.startsWith('ux:')).join(', '));
 }

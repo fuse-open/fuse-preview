@@ -4,6 +4,9 @@ Connects VS Code to a running [fuse-preview](https://github.com/fuse-open/fuse-p
 
 - In design mode, moving the cursor in a UX file outlines the element it is in,
   in every app connected, and tapping an element in an app opens its UX here.
+- UX completes (tags, attributes, values), hover describes tags and attributes,
+  and go to definition opens a component's UX or a Fuse type's source, from the
+  project's last preview build.
 - The preview's problems show in the Problems panel: UX that does not compile,
   Uno code that does not build, and what the apps report while they run.
 

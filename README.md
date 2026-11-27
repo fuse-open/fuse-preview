@@ -243,6 +243,16 @@ and it picks up a preview started later.
 - **Tapping an element opens its UX** at the line of its tag (see
   [design mode](#design-mode-and-highlighting)). Editors that cannot open files
   for a language server show where it is in a message instead.
+- **Completion, hover and go to definition for UX.** Tags complete to the
+  types UX can create and the project's own `ux:Class` components; attributes
+  to what the element can be given (its properties and events, inherited,
+  attached like `Grid.Row` or `Clicked`, its component's `ux:Property` members,
+  and `ux:` attributes); values to an enum's values or `true`/`false`; and
+  `</` to the element left open. Hover shows a type's or attribute's type,
+  where it is declared and its documentation, and go to definition opens a
+  component's UX or a Fuse type's or property's Uno source. The types come
+  from the project's last preview build (`build/preview/ux-catalog.json`), so
+  a preview has to have built once; they then stay after it stops.
 - **Problems show in the editor**, where they are: UX that does not compile,
   Uno code that does not build (with the automatic rebuild), and what the apps
   report while they run, such as a binding to data that is not there or a
@@ -580,6 +590,8 @@ src/FusePreview.Host/         the host: proxy, build, file watching, asset sync
                                 PreviewControlClient  the control tools' side, e.g. 'highlight'
                                 PreviewEvents     problems and tapped elements, for editors
                                 UxElements        the UX element at a line of a file
+                                UxCatalog         the build's UX types, written for editors
+                                UxLanguage        UX completion, hover and definitions
                                 AppOutput         what the terminal shows
 src/FusePreview.Host/Launch/  installing and starting the app (Android, iOS)
 src/FusePreview.Simulator/    the UX compiler: parser, UXIL, code generation
