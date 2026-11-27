@@ -1,0 +1,13 @@
+id = "fuse-preview"
+name = "Fuse Preview"
+version = "0.1.0"
+schema_version = 1
+authors = ["Fuse Open"]
+description = "Outlines the UX element under the cursor in a running fuse-preview."
+repository = "https://github.com/fuse-open/fuse-preview"
+
+# Zed has no UX language; .ux files open as XML (with the XML extension and
+# "file_types": { "XML": ["ux"] }). The server ignores files other than .ux.
+[language_servers.fuse-preview]
+name = "fuse-preview"
+languages = ["XML"]

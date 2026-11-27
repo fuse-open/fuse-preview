@@ -217,11 +217,55 @@ These commands talk to the preview that is running for the project. They find
 it through `build/preview/.host` (its port, written while it runs) and
 `build/preview/.token`, connect on this machine only, print what the preview
 did, and exit with a non-zero code if no preview is running or the command
-failed. Editor integrations build on the same connection: a language server
-can stay connected and send a highlight whenever the cursor moves (see
-`PreviewControlClient`). If several previews of the same project run at once
+failed. If several previews of the same project run at once
 (on different `--port` values), these commands reach the one started last. Once
 it stops, they reach none of them until the others are restarted.
+
+### Highlighting from an editor
+
+`fuse-preview lsp` is a language server that makes the outline follow the
+cursor: in design mode, moving the cursor in a UX file outlines the element it
+is in. It works for any open UX file whose project has a preview running, and
+does nothing for the others. It also highlights the tag name under the cursor
+and its closing tag, as XML editors do. Unsaved edits are allowed: the element
+is found by its place in the file, so lines added or removed above it do not
+matter, but an element that is not saved yet is not outlined.
+
+**Zed.** Zed opens `.ux` files as XML with the XML extension and, in the
+settings, `"file_types": { "XML": ["ux"] }`. Install the extension in
+`editors/zed` with *zed: install dev extension*; Zed compiles it, so Rust has
+to be installed with rustup and on the `PATH` Zed starts with (e.g. through
+`~/.cargo/env` in `~/.zprofile`). Zed asks only the first XML
+language server for highlights, so put fuse-preview first:
+
+```json
+"languages": {
+  "XML": { "language_servers": ["fuse-preview", "..."] }
+}
+```
+
+The extension runs the `fuse-preview` on your `PATH`. To run another one, such
+as a build from source:
+
+```json
+"lsp": {
+  "fuse-preview": {
+    "binary": { "path": "/usr/local/share/dotnet/dotnet", "arguments": ["/path/to/fuse-preview.dll", "lsp"] }
+  }
+}
+```
+
+**VS Code.** The extension in `editors/vscode` runs `fuse-preview lsp` for
+`.ux` files, and adds *Fuse Preview: Start Preview* (in a terminal, where the
+keys work) and *Fuse Preview: Design Mode On/Off*. Build it with `npm install`
+and `npm run package` there, and install the `.vsix` with *Extensions: Install
+from VSIX...*. It works next to the Fuse Open extension, which serves Fuse
+Studio. For a build from source, set `fusePreview.command` to e.g.
+`["dotnet", "/path/to/fuse-preview.dll"]`.
+
+**Other editors.** Start `fuse-preview lsp` (over stdin and stdout) for `.ux`
+files. The editor has to ask for document highlights when the cursor moves, as
+Zed and VS Code do. In others, ask for them on a key or a cursor-hold event.
 
 ### When something goes wrong
 
@@ -501,7 +545,7 @@ each other.
 ### Project layout
 
 ```
-src/FusePreview.Cli/          the fuse-preview command
+src/FusePreview.Cli/          the fuse-preview command, and 'fuse-preview lsp' (LanguageServer)
 src/FusePreview.Host/         the host: proxy, build, file watching, asset sync
                                 PreviewRunner     starts the proxy and host, terminal keys
                                 SimulatorServer   accepts apps, broadcasts commands, design mode
@@ -513,6 +557,7 @@ src/FusePreview.Host/         the host: proxy, build, file watching, asset sync
                                 AppSession        one connected app: hello, UX, assets
                                 PreviewControl    what control tools send: highlight, design mode
                                 PreviewControlClient  the control tools' side, e.g. 'highlight'
+                                UxElements        the UX element at a line of a file
                                 AppOutput         what the terminal shows
 src/FusePreview.Host/Launch/  installing and starting the app (Android, iOS)
 src/FusePreview.Simulator/    the UX compiler: parser, UXIL, code generation
@@ -520,6 +565,8 @@ src/FusePreview.Core/         the host side of the code shared with the app
 packages/Fuse.Preview.Core/   the preview client inside the app (Uno)
 packages/Outracks.Simulator/  bytecode, messages and the virtual machine (Uno)
 src/FusePreview.Tests/        unit tests
+editors/zed/                  the Zed extension, which runs 'fuse-preview lsp'
+editors/vscode/               the VS Code extension, which runs it too
 bin/fuse-preview.js           the npm launcher
 lib/run.js                    finds dotnet and starts fuse-preview (launcher and index.js)
 scripts/                      runtime and npm packaging scripts

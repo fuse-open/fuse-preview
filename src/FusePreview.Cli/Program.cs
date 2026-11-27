@@ -58,6 +58,9 @@ namespace FusePreview.Cli
 				return 0;
 			}
 
+			if (args.Length == 1 && args[0] == "lsp")
+				return LanguageServer.Run();
+
 			if (ControlOptions.IsControlCommand(args))
 				return RunControl(args);
 
@@ -188,6 +191,7 @@ namespace FusePreview.Cli
 			Console.WriteLine("       fuse-preview highlight <file>:<line> [project]");
 			Console.WriteLine("       fuse-preview highlight --clear [project]");
 			Console.WriteLine("       fuse-preview design on|off [project]");
+			Console.WriteLine("       fuse-preview lsp");
 			Console.WriteLine();
 			Console.WriteLine("Targets (give several to preview on all of them at once):");
 			Console.WriteLine("  android      preview on a device, or the only emulator attached");
@@ -233,6 +237,8 @@ namespace FusePreview.Cli
 			Console.WriteLine("  highlight --clear        remove the outline");
 			Console.WriteLine("  design on|off            design mode, as with the d key: the apps ignore touches");
 			Console.WriteLine("                           and show the outline");
+			Console.WriteLine("  lsp                      a language server for editors: the outline follows the");
+			Console.WriteLine("                           cursor in UX files (see the README)");
 			Console.WriteLine("Without project, the file's project is used, or the one in the current directory.");
 		}
 	}

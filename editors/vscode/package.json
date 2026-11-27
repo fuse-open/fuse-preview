@@ -1,0 +1,74 @@
+{
+  "name": "fuse-preview",
+  "displayName": "Fuse Preview",
+  "description": "Outlines the UX element under the cursor in a running fuse-preview, and starts previews and design mode.",
+  "version": "0.1.0",
+  "publisher": "fuse-open",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fuse-open/fuse-preview.git",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/*.unoproj",
+    "onLanguage:ux"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "fusePreview.start",
+        "title": "Start Preview",
+        "category": "Fuse Preview"
+      },
+      {
+        "command": "fusePreview.designOn",
+        "title": "Design Mode On",
+        "category": "Fuse Preview"
+      },
+      {
+        "command": "fusePreview.designOff",
+        "title": "Design Mode Off",
+        "category": "Fuse Preview"
+      }
+    ],
+    "configuration": {
+      "title": "Fuse Preview",
+      "properties": {
+        "fusePreview.command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "fuse-preview"
+          ],
+          "markdownDescription": "How to run fuse-preview, e.g. `[\"dotnet\", \"/path/to/fuse-preview.dll\"]` for a build from source. Restart the extension (or VS Code) after changing it."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -watch -p .",
+    "test": "npm run compile && node ./out/test/run.js",
+    "package": "npm run compile && vsce package"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^18.19.0",
+    "@types/vscode": "~1.82.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "typescript": "^5.4.0"
+  }
+}
