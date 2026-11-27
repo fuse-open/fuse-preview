@@ -203,7 +203,16 @@ namespace Outracks.Simulator.Client
 
 		void RestartNow()
 		{
+			RemoveDeveloperMenu();
 			SetState(_state.Restart());
+		}
+
+		// Without the closing animation: the app is reset right after, and a native view
+		// removed while it animates out could stay on top of the app and take its touches.
+		public void RemoveDeveloperMenu()
+		{
+			if (Children.Contains(_developerMenu))
+				Children.Remove(_developerMenu);
 		}
 
 		void DoNothing() { }

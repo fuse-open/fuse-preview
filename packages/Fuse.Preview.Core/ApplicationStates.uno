@@ -238,7 +238,7 @@ namespace Outracks.Simulator.Client
 				app.OpenDeveloperMenu();
 			else if (command.Name == PreviewCommand.Restart)
 			{
-				app.CloseDeveloperMenu();
+				app.RemoveDeveloperMenu();
 				return Restart();
 			}
 

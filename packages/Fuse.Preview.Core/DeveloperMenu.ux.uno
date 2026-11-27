@@ -28,7 +28,6 @@ namespace Outracks.Simulator
 
 		void Restart(object sender, Uno.EventArgs args)
 		{
-			PreviewApp.CloseDeveloperMenu();
 			PreviewApp.RestartApp();
 		}
 
