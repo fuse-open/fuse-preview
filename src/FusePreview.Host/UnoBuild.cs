@@ -28,9 +28,15 @@ namespace Fuse.Preview
 		public Optional<ProjectBuild> Build(string projectPath, IReadOnlyList<string> defines, string outputDir,
 			Action<BuildIssueDetected> onIssue)
 		{
-			using (var output = new LineWriter(PreviewLog.Info))
+			// uno only animates its steps when it writes to Console.Out itself, so it is told to.
+			// Some of uno writes to Log.Default instead, e.g. Xcode signing warnings; sharing its
+			// state (which Log exposes as Lock) ends the animated line before those, as in 'uno build'.
+			var live = PreviewLog.IsTerminal;
+			using (var output = live ? PreviewLog.LiveWriter() : new LineWriter(PreviewLog.Info))
 			{
-				var log = new Log(new IssueList(onIssue), output);
+				var log = live
+					? new Log(new IssueList(onIssue), output, output, Log.Default.Lock as LogState) { EnableAnimation = true }
+					: new Log(new IssueList(onIssue), output);
 				try
 				{
 					var project = PreviewProject.Load(projectPath, defines, outputDir, _connection, out var options);
