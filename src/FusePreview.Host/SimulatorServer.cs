@@ -8,13 +8,15 @@ using System.Threading;
 using System.Threading.Tasks;
 using Outracks;
 using Outracks.Simulator;
+using Outracks.Simulator.Protocol;
 
 namespace Fuse.Preview
 {
 	// Hosts the preview: builds the project for each target (TargetBuilds), and serves every
 	// preview app that connects (AppSession) the UX compiled against the first build that
-	// succeeds, over the simulator protocol (type, byte count, payload).
-	public class SimulatorServer : IDisposable
+	// succeeds, over the simulator protocol (type, byte count, payload). Also keeps design mode
+	// and the highlight for every app, set from the terminal or by a control tool.
+	public class SimulatorServer : IDisposable, IDesignState
 	{
 		readonly TcpListener _listener;
 		readonly PreviewConnection _connection;
@@ -26,7 +28,15 @@ namespace Fuse.Preview
 		readonly IObservable<IList<string>> _changes;
 		readonly IDisposable _watching;
 		readonly List<AppSession> _sessions = new List<AppSession>();
+		readonly string _hostFile;
 		volatile bool _running = true;
+
+		// Held while design mode or the highlight changes and is sent, and while an app joins,
+		// so every app gets each change once and in order. Sending only queues the message
+		// (AppSession.Send), so an app that stopped reading does not hold it.
+		readonly object _designLock = new object();
+		bool _designMode;
+		Highlight _highlight = new Highlight("", 0);
 
 		/// <param name="onBuilt">Called with each target and the app built for it.</param>
 		/// <param name="rebuild">Whether to rebuild the app when its code changes.</param>
@@ -52,6 +62,8 @@ namespace Fuse.Preview
 			_listener.Start();
 			new Thread(AcceptLoop) { IsBackground = true }.Start();
 			PreviewLog.Debug("Simulator host listening on " + connection.ListenAddress + ":" + connection.HostPort);
+			_hostFile = PreviewConnection.HostFileFor(projectPath);
+			WriteHostFile();
 
 			_builds.Start();
 		}
@@ -69,6 +81,65 @@ namespace Fuse.Preview
 				_rebuilds.Request(code);
 			else if (_rebuilds.IsRebuilding && paths.Any(ProjectChanges.IsMarkup))
 				PreviewLog.Info("UX changed; it is compiled once the app is rebuilt");
+		}
+
+		public bool DesignMode
+		{
+			get { lock (_designLock) return _designMode; }
+		}
+
+		// In design mode the apps ignore touches and outline what the highlight points at. Apps
+		// keep their last highlight across reconnects, so they are sent the current one, even a
+		// clear, whenever design mode turns on or they join in design mode.
+		public int SetDesignMode(bool on)
+		{
+			lock (_designLock)
+			{
+				_designMode = on;
+				var apps = Broadcast(new PreviewCommand(on ? PreviewCommand.DesignOn : PreviewCommand.DesignOff));
+				if (on)
+					Broadcast(_highlight);
+				return apps;
+			}
+		}
+
+		// Turns design mode on if it is off and off if it is on; returns whether it is now on.
+		public bool ToggleDesignMode(out int apps)
+		{
+			lock (_designLock)
+			{
+				apps = SetDesignMode(!_designMode);
+				return _designMode;
+			}
+		}
+
+		// The apps keep the highlight and show it again after a reload; out of design mode they
+		// get it when design mode turns on.
+		public int SetHighlight(Highlight highlight)
+		{
+			lock (_designLock)
+			{
+				_highlight = highlight;
+				if (_designMode)
+					return Broadcast(highlight);
+				lock (_sessions)
+					return _sessions.Count;
+			}
+		}
+
+		void Join(AppSession session)
+		{
+			lock (_designLock)
+			{
+				lock (_sessions)
+					_sessions.Add(session);
+
+				if (_designMode)
+				{
+					session.Send(new PreviewCommand(PreviewCommand.DesignOn));
+					session.Send(_highlight);
+				}
+			}
 		}
 
 		// Sends a message to every connected app; returns how many there are.
@@ -102,10 +173,10 @@ namespace Fuse.Preview
 
 		void Serve(TcpClient client)
 		{
-			var session = new AppSession(client, _connection, _projectPath, _builds, _compiler, _output, _changes, _rebuilds);
+			var session = new AppSession(client, _connection, _projectPath, _builds, _compiler, _output, _changes, _rebuilds, this);
 			try
 			{
-				session.Run(() => _running, () => { lock (_sessions) _sessions.Add(session); });
+				session.Run(() => _running, () => Join(session));
 			}
 			catch (Exception e)
 			{
@@ -120,8 +191,34 @@ namespace Fuse.Preview
 			}
 		}
 
+		// Tools find the running preview by this file; see PreviewConnection.HostFileFor.
+		void WriteHostFile()
+		{
+			try
+			{
+				Directory.CreateDirectory(Path.GetDirectoryName(_hostFile));
+				File.WriteAllText(_hostFile, _connection.HostPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
+			}
+			catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+			{
+				PreviewLog.Debug("Could not write " + _hostFile + ": " + e.Message);
+			}
+		}
+
+		// Unless a preview of the same project on another port has written it since.
+		void DeleteHostFile()
+		{
+			try
+			{
+				if (File.ReadAllText(_hostFile).Trim() == _connection.HostPort.ToString(System.Globalization.CultureInfo.InvariantCulture))
+					File.Delete(_hostFile);
+			}
+			catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+		}
+
 		public void Dispose()
 		{
+			DeleteHostFile();
 			_running = false;
 			_listener.Stop();
 			_watching.Dispose();

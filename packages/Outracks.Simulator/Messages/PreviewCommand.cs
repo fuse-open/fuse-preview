@@ -12,6 +12,9 @@ namespace Outracks.Simulator.Protocol
 
 		public const string OpenMenu = "open-menu";
 		public const string Restart = "restart";
+		// Design mode: the app ignores touches, and shows what Highlight points at.
+		public const string DesignOn = "design-on";
+		public const string DesignOff = "design-off";
 
 		public string Type { get { return MessageType; } }
 

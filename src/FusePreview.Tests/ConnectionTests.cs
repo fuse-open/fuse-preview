@@ -161,7 +161,7 @@ namespace FusePreview.Tests
 			using (var stream = new MemoryStream())
 			{
 				using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true))
-					new Hello(Hello.CurrentProtocol, "secret").WriteTo(writer);
+					new Hello(Hello.CurrentProtocol, "secret", Hello.AppRole).WriteTo(writer);
 
 				stream.Position = 0;
 				using (var reader = new BinaryReader(stream))
@@ -169,6 +169,7 @@ namespace FusePreview.Tests
 					var hello = BinaryMessage.ReadFrom(reader, maxLength: 4096).TryParse(Hello.MessageType, Hello.ReadDataFrom);
 					Assert.Equal(Hello.CurrentProtocol, hello.Value.Protocol);
 					Assert.Equal("secret", hello.Value.Token);
+					Assert.Equal(Hello.AppRole, hello.Value.Role);
 				}
 			}
 		}

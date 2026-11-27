@@ -162,6 +162,7 @@ Press a key in the terminal where fuse-preview runs:
 | `r` | restart every app from a clean state, without rebuilding             |
 | `b` | rebuild the app and install it again, as when its code changes       |
 | `m` | open the developer menu in every app                                 |
+| `d` | turn [design mode](#design-mode-and-highlighting) on or off          |
 | `h` | show these keys                                                      |
 
 The **developer menu** in the app can also be opened by holding three fingers on
@@ -171,6 +172,56 @@ the screen for a second. It shows which app and device you are on, and has:
   test what the app does at startup.
 - **Back button**: send the app a hardware back button press, to test back
   navigation on iPhones, which have no back button.
+
+### Design mode and highlighting
+
+Design mode is for finding which UX made what you see. Press `d` in the
+terminal where fuse-preview runs, or run `fuse-preview design on` from another
+terminal. Every app then stops responding to touches and stays as it is
+(animations and JavaScript keep running), and shows a banner until you press
+`d` again or run `fuse-preview design off`. Apps that connect while it is on
+start in design mode.
+
+In design mode, point at a line of UX and the apps outline every element on
+screen that was made from it, with its type and size, e.g. *Panel 320×56*:
+
+```
+fuse-preview highlight MainView.ux:12          # file:line:column works too
+fuse-preview highlight Pages/Home.ux:30 app    # with the project, like other commands
+fuse-preview highlight --clear
+```
+
+- Any element can be outlined: text, inputs, switches, images, shapes,
+  panels, and your own components. A line inside a tag, or a closing tag,
+  counts as the element the tag belongs to.
+- An element used many times, such as a `ux:Class` or the items of an `Each`,
+  gets an outline for each one on screen. The `ux:Class` line of a component
+  outlines every instance of it, and a line inside the component outlines that
+  element in every instance. Elements that are not on screen, such as an
+  unselected page or a collapsed panel, get none.
+- The label names the element as written in the UX, e.g. *MyCard 362×70*.
+- A trigger, action or other element that is not drawn outlines the element
+  it is in.
+- The outline follows layout and animation. The apps keep the highlight when
+  the UX reloads, and when design mode turns off and on again.
+- Lines are those of the UX the apps last received. After you edit a file, save
+  it before highlighting in it.
+- The file has to be one of the project's UX files. Without a project argument,
+  the file's own project is used.
+- In an app that is not built with native UI, the native views inside a
+  `NativeViewHost` (`WebView`, `MapView`, `VideoPlayer`, native controls) are
+  drawn above the design overlay on iOS and Android, so outlines under them are
+  hidden, and they still take touches.
+
+These commands talk to the preview that is running for the project. They find
+it through `build/preview/.host` (its port, written while it runs) and
+`build/preview/.token`, connect on this machine only, print what the preview
+did, and exit with a non-zero code if no preview is running or the command
+failed. Editor integrations build on the same connection: a language server
+can stay connected and send a highlight whenever the cursor moves (see
+`PreviewControlClient`). If several previews of the same project run at once
+(on different `--port` values), these commands reach the one started last. Once
+it stops, they reach none of them until the others are restarted.
 
 ### When something goes wrong
 
@@ -387,7 +438,7 @@ npm test                      # or: dotnet test fuse-preview.sln
 ```
 
 The unit tests cover argument parsing, finding the project, the uno version
-check and the wire format between host and app. To check that real preview
+check, the wire format between host and app, and the control commands. To check that real preview
 apps still build, use `--build-only`, for example
 `fuse-preview android ios-sim testapp --build-only`.
 
@@ -426,7 +477,13 @@ fuse-preview ──► proxy (port)       ◄── the app asks where the host 
 
 The app's first message to the host (`Hello`) carries the protocol version and
 the token built into it. The host answers anything else with an error the app
-shows, and closes the connection. Raise `Hello.CurrentProtocol` when a change to
+shows, and closes the connection. Tools that control the preview
+(`fuse-preview highlight`, `fuse-preview design`, editors) say hello the same
+way with the control role, from this machine only: they get no UX. The host
+answers their hello with `DebugLog` "connected" or an `Error` refusal, and they
+send nothing before that answer. It then answers each of their messages with a
+`DebugLog` when it was done or an `Error` when it was not, and passes design mode and highlights on to the apps
+(`PreviewControl`). Raise `Hello.CurrentProtocol` when a change to
 the messages means apps and hosts of different versions no longer understand
 each other.
 
@@ -447,13 +504,15 @@ each other.
 src/FusePreview.Cli/          the fuse-preview command
 src/FusePreview.Host/         the host: proxy, build, file watching, asset sync
                                 PreviewRunner     starts the proxy and host, terminal keys
-                                SimulatorServer   accepts apps, broadcasts commands
+                                SimulatorServer   accepts apps, broadcasts commands, design mode
                                 TargetBuilds      builds each target, starts installs
                                 UnoBuild          one uno build of the preview app
                                 PreviewProject    the app's project as the preview builds it
                                 CodeRebuilds      rebuilds and reinstalls when code changes
                                 UxCompiler        compiles the UX to bytecode
                                 AppSession        one connected app: hello, UX, assets
+                                PreviewControl    what control tools send: highlight, design mode
+                                PreviewControlClient  the control tools' side, e.g. 'highlight'
                                 AppOutput         what the terminal shows
 src/FusePreview.Host/Launch/  installing and starting the app (Android, iOS)
 src/FusePreview.Simulator/    the UX compiler: parser, UXIL, code generation

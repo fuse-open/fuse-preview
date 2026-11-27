@@ -164,6 +164,90 @@ namespace FusePreview.Cli
 		}
 	}
 
+	// 'fuse-preview highlight' and 'fuse-preview design', which control a preview that is
+	// already running (see PreviewControlClient). Parse throws UsageException.
+	class ControlOptions
+	{
+		public const string Highlight = "highlight";
+		public const string Design = "design";
+
+		public string Command;
+		// As typed: relative to the current directory, or full.
+		public string File;
+		public int Line;
+		public bool Clear;
+		public bool DesignOn;
+		public string Project;
+
+		public static bool IsControlCommand(string[] args) =>
+			args.Length > 0 && (args[0] == Highlight || args[0] == Design);
+
+		public static ControlOptions Parse(string[] args)
+		{
+			var options = new ControlOptions { Command = args[0] };
+			var values = new List<string>();
+
+			foreach (var arg in args.Skip(1))
+			{
+				if (arg == "--clear" && options.Command == Highlight)
+					options.Clear = true;
+				else if (arg.StartsWith("-"))
+					throw new UsageException("Unknown option '" + arg + "' for '" + options.Command + "'.");
+				else
+					values.Add(arg);
+			}
+
+			if (options.Command == Design)
+			{
+				if (values.Count == 0 || (values[0] != "on" && values[0] != "off"))
+					throw new UsageException("'design' expects on or off, e.g. 'fuse-preview design on'.");
+				options.DesignOn = values[0] == "on";
+				values.RemoveAt(0);
+			}
+			else if (!options.Clear)
+			{
+				if (values.Count == 0)
+					throw new UsageException("'highlight' expects <file>:<line>, e.g. 'fuse-preview highlight MainView.ux:12', or --clear.");
+				if (!TryParseLocation(values[0], out options.File, out options.Line))
+					throw new UsageException("'highlight' expects <file>:<line> with a line number from 1, got '" + values[0] + "'.");
+				values.RemoveAt(0);
+			}
+
+			if (options.Clear && values.Count > 0 && TryParseLocation(values[0], out _, out _))
+				throw new UsageException("'highlight --clear' takes no <file>:<line>; it clears whatever is highlighted.");
+
+			if (values.Count > 1)
+				throw new UsageException("Unexpected '" + values[1] + "'; '" + options.Command + "' takes one project at most.");
+			options.Project = values.Count == 1 ? values[0] : null;
+			return options;
+		}
+
+		// file:line, or file:line:column as compilers and editors print locations. The line is
+		// after the last colon, as Windows paths have one after the drive letter.
+		internal static bool TryParseLocation(string text, out string file, out int line)
+		{
+			file = null;
+			line = 0;
+
+			var colon = text.LastIndexOf(':');
+			if (colon <= 0 || !TryParseNumber(text.Substring(colon + 1), out line))
+				return false;
+			file = text.Substring(0, colon);
+
+			var before = file.LastIndexOf(':');
+			if (before > 0 && TryParseNumber(file.Substring(before + 1), out var lineBeforeColumn))
+			{
+				line = lineBeforeColumn;
+				file = file.Substring(0, before);
+			}
+
+			return file.Length > 0 && line >= 1;
+		}
+
+		static bool TryParseNumber(string text, out int number) =>
+			int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out number);
+	}
+
 	static class ProjectLocator
 	{
 		// A path names a .unoproj or the directory holding one. Without one, the project is

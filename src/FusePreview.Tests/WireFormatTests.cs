@@ -105,6 +105,48 @@ namespace FusePreview.Tests
 			}
 		}
 
+		[Fact]
+		public void ControlHelloKeepsItsRole()
+		{
+			var parsed = RoundTrip(new Hello(Hello.CurrentProtocol, "token", Hello.ControlRole).WriteDataTo, Hello.ReadDataFrom);
+			Assert.Equal(Hello.CurrentProtocol, parsed.Protocol);
+			Assert.Equal("token", parsed.Token);
+			Assert.Equal(Hello.ControlRole, parsed.Role);
+		}
+
+		// Apps of protocol 2 send no role; they are apps, and are refused for their protocol.
+		[Fact]
+		public void OlderHellosAreApps()
+		{
+			var parsed = RoundTrip(w => { w.Write(2); w.Write("token"); }, Hello.ReadDataFrom);
+			Assert.Equal(2, parsed.Protocol);
+			Assert.Equal(Hello.AppRole, parsed.Role);
+		}
+
+		[Fact]
+		public void Highlights()
+		{
+			var parsed = RoundTrip(new Highlight("Pages/Home.ux", 12).WriteDataTo, Highlight.ReadDataFrom);
+			Assert.Equal("Pages/Home.ux", parsed.File);
+			Assert.Equal(12, parsed.Line);
+			Assert.False(parsed.IsClear);
+
+			var named = RoundTrip(new Highlight("MyCard.ux", 1, "MyCard", 5).WriteDataTo, Highlight.ReadDataFrom);
+			Assert.Equal("MyCard", named.Name);
+			Assert.Equal(5, named.ClassEndLine);
+
+			var clear = RoundTrip(new Highlight(null, 0).WriteDataTo, Highlight.ReadDataFrom);
+			Assert.Equal("", clear.File);
+			Assert.True(clear.IsClear);
+		}
+
+		[Fact]
+		public void DesignModeCommands()
+		{
+			Assert.Equal(PreviewCommand.DesignOn, RoundTrip(new PreviewCommand(PreviewCommand.DesignOn).WriteDataTo, PreviewCommand.ReadDataFrom).Name);
+			Assert.Equal(PreviewCommand.DesignOff, RoundTrip(new PreviewCommand(PreviewCommand.DesignOff).WriteDataTo, PreviewCommand.ReadDataFrom).Name);
+		}
+
 		[Theory]
 		[InlineData("Fuse.Controls.Panel")]
 		[InlineData("Uno.Collections.List<Fuse.Elements.Element>")]

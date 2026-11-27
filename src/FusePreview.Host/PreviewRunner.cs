@@ -104,7 +104,7 @@ namespace Fuse.Preview
 
 				if (!Console.IsInputRedirected)
 				{
-					PreviewLog.Info("Press r to restart the apps, b to rebuild them, m to open the developer menu, h for help.");
+					PreviewLog.Info("Press r to restart the apps, b to rebuild them, m to open the developer menu, d for design mode, h for help.");
 					new Thread(() => ReadKeys(server)) { IsBackground = true }.Start();
 				}
 				else
@@ -227,11 +227,20 @@ namespace Fuse.Preview
 					case 'm':
 						Report("Opening the developer menu on", server.Broadcast(new PreviewCommand(PreviewCommand.OpenMenu)));
 						break;
+					case 'd':
+						var on = server.ToggleDesignMode(out var apps);
+						PreviewLog.Info(on
+							? "Design mode on: the apps ignore touches and outline what 'fuse-preview highlight' or an editor points at."
+								+ (apps == 0 ? " No app is connected yet; apps that connect start in design mode." : "")
+								+ " Press d to leave."
+							: "Design mode off.");
+						break;
 					case 'h':
 					case '?':
 						PreviewLog.Info("r  restart the apps from a clean state, without rebuilding");
 						PreviewLog.Info("b  rebuild the app and install it again, as when its code changes");
 						PreviewLog.Info("m  open the developer menu in the apps");
+						PreviewLog.Info("d  design mode on or off: the apps ignore touches and outline the UX an editor points at");
 						PreviewLog.Info("h  show this help");
 						PreviewLog.Info("Ctrl+C  stop fuse-preview");
 						break;

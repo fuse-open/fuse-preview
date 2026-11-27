@@ -1,0 +1,21 @@
+<!--
+	Shown over the previewed app in design mode: a banner saying the app is frozen, and an
+	outline around each element the last Highlight points at. DesignOverlay.ux.uno draws the
+	outlines. It is only something to look at, so it takes no touches; on iOS and Android it
+	is a native view in front of the app, which would otherwise take the app's touches.
+-->
+<Panel ux:Class="Outracks.Simulator.DesignOverlay" HitTestMode="None">
+	<!-- In front of the banner, so it never hides an outline or its label. -->
+	<Panel ux:Name="Highlights" HitTestMode="None" />
+
+	<!-- At the bottom: apps keep more of what is edited at the top (headers, titles). -->
+	<ClientPanel HitTestMode="None">
+		<Panel Alignment="Bottom" Margin="10" Padding="12,6" HitTestMode="None">
+			<Rectangle Layer="Background" CornerRadius="8" Color="#172033E6">
+				<Stroke Width="1" Color="#5B8DEF" Alignment="Center" />
+			</Rectangle>
+			<Text Value="Design mode: press d in the fuse-preview terminal or run 'fuse-preview design off' to leave"
+				FontSize="12" Color="#FFF" TextAlignment="Center" TextWrapping="Wrap" />
+		</Panel>
+	</ClientPanel>
+</Panel>

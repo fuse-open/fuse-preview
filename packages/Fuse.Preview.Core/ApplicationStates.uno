@@ -104,7 +104,7 @@ namespace Outracks.Simulator.Client
 			{
 				var client = new SimulatorClient(_connecting.Result);
 				// The host only answers apps that say hello first.
-				client.Send(new Hello(Hello.CurrentProtocol, Context.Token));
+				client.Send(new Hello(Hello.CurrentProtocol, Context.Token, Hello.AppRole));
 				Uno.Platform.CoreApp.Terminating += Closure.ToAppStateChangeHandler(client.Dispose);
 				return new Idle(client);
 			}
@@ -202,6 +202,14 @@ namespace Outracks.Simulator.Client
 			if (command.HasValue)
 				return OnCommand(command.Value);
 
+			var highlight = message.TryParse(Highlight.MessageType, (Func<System.IO.BinaryReader, Highlight>)Highlight.ReadDataFrom);
+			if (highlight.HasValue)
+			{
+				Application.Instance.SetHighlight(highlight.Value.IsClear ? null : highlight.Value.File, highlight.Value.Line,
+					highlight.Value.Name, highlight.Value.ClassEndLine);
+				return this;
+			}
+
 			return this;
 		}
 
@@ -219,6 +227,10 @@ namespace Outracks.Simulator.Client
 				app.RemoveDeveloperMenu();
 				return Restart();
 			}
+			else if (command.Name == PreviewCommand.DesignOn)
+				app.SetDesignMode(true);
+			else if (command.Name == PreviewCommand.DesignOff)
+				app.SetDesignMode(false);
 
 			return this;
 		}
@@ -357,6 +369,8 @@ namespace Outracks.Simulator.Client
 
 			VirtualMachine.Execute(_reify.Bytecode.Reify, Context.App);
 			var userState = UserAppState.Save(Context.App);
+			// The new UX may set the app's hit testing, which design mode turns off.
+			Application.Instance.UpdateDesignMode();
 
 			return new Running(Client, userState, _reify);
 		}

@@ -54,6 +54,7 @@ namespace Outracks.Simulator.Client
 
 			_developerMenu = new Outracks.Simulator.DeveloperMenu();
 			_errorOverlay = new Outracks.Simulator.ErrorOverlay();
+			_designOverlay = new Outracks.Simulator.DesignOverlay();
 		}
 
 		public void ResetEverything(object overlay = null)
@@ -64,6 +65,8 @@ namespace Outracks.Simulator.Client
 			// So is the error overlay, which outlives the reset (it may be showing why the app was reset).
 			if (_errorOverlay != null && Children.Contains(_errorOverlay))
 				Children.Remove(_errorOverlay);
+			if (_designOverlay != null && Children.Contains(_designOverlay))
+				Children.Remove(_designOverlay);
 
 			var fakeApp = new FakeApp(this);
 
@@ -94,6 +97,8 @@ namespace Outracks.Simulator.Client
 
 			if (_errorOverlay != null)
 				UpdateErrorOverlay();
+			if (_designOverlay != null)
+				UpdateDesignMode();
 		}
 
 		Outracks.Simulator.ErrorOverlay _errorOverlay;
@@ -112,6 +117,71 @@ namespace Outracks.Simulator.Client
 				Children.Insert(Children.Contains(_developerMenu) ? 1 : 0, _errorOverlay);
 			else if (!_errorOverlay.HasSomethingToShow && shown)
 				Children.Remove(_errorOverlay);
+		}
+
+		// Design mode freezes the app as it is, so an editor can point at its elements: the app
+		// takes no touches (animations and JavaScript keep running), and the design overlay
+		// outlines what the last Highlight points at. The overlay and menu in front still work.
+		bool _designMode;
+		Outracks.Simulator.DesignOverlay _designOverlay;
+
+		// The app whose hit testing design mode turned off, and what to set it back to.
+		FakeApp _frozenApp;
+		Fuse.Elements.HitTestMode _frozenAppHitTestMode;
+
+		public void SetDesignMode(bool on)
+		{
+			if (on == _designMode)
+				return;
+			_designMode = on;
+			UpdateDesignMode();
+		}
+
+		// Kept while design mode is off, and across reloads: the overlay finds the elements anew
+		// every frame.
+		public void SetHighlight(string file, int line, string name, int classEndLine)
+		{
+			_designOverlay.SetHighlight(file, line, name, classEndLine);
+		}
+
+		// Called again whenever the app is replaced or reloaded. Turning hit testing off on the
+		// app's root also stops the native views under it from taking touches: on iOS the root
+		// view stops interacting, on Android it intercepts its children's touches, and Fuse skips
+		// the subtree. Touches then reach the application, so the three-finger hold still works.
+		public void UpdateDesignMode()
+		{
+			var app = _designMode ? Context.App : null;
+
+			if (_frozenApp != null && _frozenApp != app)
+			{
+				_frozenApp.HitTestMode = _frozenAppHitTestMode;
+				_frozenApp = null;
+			}
+
+			if (app != null)
+			{
+				if (_frozenApp != app)
+				{
+					_frozenApp = app;
+					_frozenAppHitTestMode = app.HitTestMode;
+				}
+				if (app.HitTestMode != Fuse.Elements.HitTestMode.None)
+					app.HitTestMode = Fuse.Elements.HitTestMode.None;
+			}
+
+			// In front of the app, behind the error overlay and the developer menu.
+			var shown = Children.Contains(_designOverlay);
+			if (_designMode && !shown)
+			{
+				var index = 0;
+				if (Children.Contains(_developerMenu))
+					index++;
+				if (Children.Contains(_errorOverlay))
+					index++;
+				Children.Insert(index, _designOverlay);
+			}
+			else if (!_designMode && shown)
+				Children.Remove(_designOverlay);
 		}
 
 		// Diagnostics are reported from any thread; they reach the overlay in OnUpdate.
@@ -275,6 +345,11 @@ namespace Outracks.Simulator.Client
 				_state = nextState;
 				nextState = _state.OnEnterState();
 			}
+
+			// Without the host nothing could turn design mode off, and the dialogs shown
+			// meanwhile are part of the frozen app.
+			if (_designMode && !(_state is Connected))
+				SetDesignMode(false);
 		}
 	}
 

@@ -58,6 +58,9 @@ namespace FusePreview.Cli
 				return 0;
 			}
 
+			if (ControlOptions.IsControlCommand(args))
+				return RunControl(args);
+
 			Options options;
 			try
 			{
@@ -119,6 +122,61 @@ namespace FusePreview.Cli
 			return PreviewRunner.StartHost(options.Port, project, options.Targets, launch, options.BuildOnly, options.Defines, options.Lan, options.Rebuild);
 		}
 
+		// Sends one command to the running preview and prints its answer.
+		static int RunControl(string[] args)
+		{
+			ControlOptions options;
+			try
+			{
+				options = ControlOptions.Parse(args);
+			}
+			catch (UsageException e)
+			{
+				Console.Error.WriteLine(e.Message);
+				Console.Error.WriteLine("Run 'fuse-preview --help' for usage.");
+				return 1;
+			}
+
+			var currentDirectory = Directory.GetCurrentDirectory();
+			string file = null;
+			if (options.File != null)
+			{
+				file = Path.GetFullPath(options.File, currentDirectory);
+				if (!File.Exists(file))
+				{
+					Console.Error.WriteLine("'" + file + "' does not exist.");
+					return 1;
+				}
+			}
+
+			// An editor may run this from anywhere, so a file finds its own project.
+			var searchFrom = options.Project == null && file != null ? Path.GetDirectoryName(file) : currentDirectory;
+			var project = ProjectLocator.Find(options.Project, searchFrom, out var error);
+			if (project == null)
+			{
+				Console.Error.WriteLine(error);
+				return 1;
+			}
+
+			try
+			{
+				using (var client = PreviewControlClient.Connect(project))
+				{
+					var reply = options.Command == ControlOptions.Design ? client.SetDesignMode(options.DesignOn)
+						: options.Clear ? client.ClearHighlight()
+						: client.Highlight(file, options.Line);
+
+					(reply.Succeeded ? Console.Out : Console.Error).WriteLine(reply.Message);
+					return reply.Succeeded ? 0 : 1;
+				}
+			}
+			catch (PreviewControlException e)
+			{
+				Console.Error.WriteLine(e.Message);
+				return 1;
+			}
+		}
+
 		static string Version =>
 			typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
 			?? typeof(Program).Assembly.GetName().Version.ToString();
@@ -127,6 +185,9 @@ namespace FusePreview.Cli
 		{
 			var mac = OperatingSystem.IsMacOS();
 			Console.WriteLine("Usage: fuse-preview <target>... [project] [options]");
+			Console.WriteLine("       fuse-preview highlight <file>:<line> [project]");
+			Console.WriteLine("       fuse-preview highlight --clear [project]");
+			Console.WriteLine("       fuse-preview design on|off [project]");
 			Console.WriteLine();
 			Console.WriteLine("Targets (give several to preview on all of them at once):");
 			Console.WriteLine("  android      preview on a device, or the only emulator attached");
@@ -165,6 +226,14 @@ namespace FusePreview.Cli
 			Console.WriteLine("  -v, --verbose           show tool commands, protocol messages and stack traces");
 			Console.WriteLine("  --version               show the fuse-preview and uno versions");
 			Console.WriteLine("  -h, --help              show this help");
+			Console.WriteLine();
+			Console.WriteLine("Commands for a preview that is running, e.g. from another terminal or an editor:");
+			Console.WriteLine("  highlight <file>:<line>  in design mode, outline in the apps what that line of UX");
+			Console.WriteLine("                           made; file:line:column works too");
+			Console.WriteLine("  highlight --clear        remove the outline");
+			Console.WriteLine("  design on|off            design mode, as with the d key: the apps ignore touches");
+			Console.WriteLine("                           and show the outline");
+			Console.WriteLine("Without project, the file's project is used, or the one in the current directory.");
 		}
 	}
 }

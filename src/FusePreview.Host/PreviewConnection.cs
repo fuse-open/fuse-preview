@@ -151,27 +151,44 @@ namespace Fuse.Preview
 			token != null && CryptographicOperations.FixedTimeEquals(
 				Encoding.UTF8.GetBytes(token), Encoding.UTF8.GetBytes(Token));
 
+		// Where a project's preview builds go, with the files below.
+		public static string PreviewDir(string projectPath) =>
+			Path.Combine(Path.GetDirectoryName(projectPath), "build", "preview");
+
+		// The host port of the preview running for a project, as decimal text, for tools such
+		// as 'fuse-preview highlight' to find it. Written when the host listens and deleted when
+		// it stops; a preview that was killed leaves it behind.
+		public static string HostFileFor(string projectPath) => Path.Combine(PreviewDir(projectPath), ".host");
+
 		// One token per project, kept with its preview builds. A new token changes the app's
 		// code, so it is kept between runs to spare a rebuild, and so an installed app keeps
 		// working when fuse-preview restarts.
 		public static string TokenFor(string projectPath)
 		{
-			var dir = Path.Combine(Path.GetDirectoryName(projectPath), "build", "preview");
-			var file = Path.Combine(dir, ".token");
+			var existing = ExistingTokenFor(projectPath);
+			if (existing != null)
+				return existing;
 
+			var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+			Directory.CreateDirectory(PreviewDir(projectPath));
+			File.WriteAllText(TokenFile(projectPath), token);
+			return token;
+		}
+
+		// The project's token, or null if no preview has made one yet.
+		public static string ExistingTokenFor(string projectPath)
+		{
 			try
 			{
-				var existing = File.ReadAllText(file).Trim();
+				var existing = File.ReadAllText(TokenFile(projectPath)).Trim();
 				if (existing.Length >= 32 && existing.All(Uri.IsHexDigit))
 					return existing;
 			}
 			catch (IOException) { }
 			catch (UnauthorizedAccessException) { }
-
-			var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
-			Directory.CreateDirectory(dir);
-			File.WriteAllText(file, token);
-			return token;
+			return null;
 		}
+
+		static string TokenFile(string projectPath) => Path.Combine(PreviewDir(projectPath), ".token");
 	}
 }

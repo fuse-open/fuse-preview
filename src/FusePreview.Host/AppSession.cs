@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
@@ -8,15 +10,19 @@ using Outracks;
 using Outracks.Simulator;
 using Outracks.Simulator.Parser;
 using Outracks.Simulator.Protocol;
-using Uno.ProjectFormat;
 
 namespace Fuse.Preview
 {
 	// One connected preview app: checks its hello, then sends it the compiled UX and the files
 	// it uses, again whenever the project changes, and prints what the app sends back. Runs
-	// until the app disconnects or the preview stops.
+	// until the app disconnects or the preview stops. A tool on this machine that controls the
+	// preview (PreviewControl) connects the same way, but says hello with the control role.
 	sealed class AppSession
 	{
+		// A write that takes longer means the app stopped reading, e.g. paused in a debugger. The
+		// stream may then hold half a message, so the connection is closed and the app reconnects.
+		const int SendTimeoutMilliseconds = 30000;
+
 		readonly TcpClient _client;
 		readonly PreviewConnection _connection;
 		readonly string _projectPath;
@@ -25,9 +31,14 @@ namespace Fuse.Preview
 		readonly AppOutput _output;
 		readonly IObservable<IList<string>> _changes;
 		readonly CodeRebuilds _rebuilds;
-		readonly object _sendLock = new object();
+		readonly IDesignState _design;
 		readonly object _compileLock = new object();
+
+		// Written by a thread of its own, so a caller is never held up by an app that stopped
+		// reading, e.g. one broadcasting to every app while it holds the design lock.
+		readonly BlockingCollection<IBinaryMessage> _outgoing = new BlockingCollection<IBinaryMessage>();
 		BinaryWriter _writer;
+		Thread _writing;
 
 		// The build the UX is compiled against, null until there is one.
 		volatile ProjectBuild _uxBuild;
@@ -37,7 +48,7 @@ namespace Fuse.Preview
 
 		public AppSession(TcpClient client, PreviewConnection connection, string projectPath,
 			TargetBuilds builds, UxCompiler compiler, AppOutput output,
-			IObservable<IList<string>> changes, CodeRebuilds rebuilds)
+			IObservable<IList<string>> changes, CodeRebuilds rebuilds, IDesignState design)
 		{
 			_client = client;
 			_connection = connection;
@@ -47,28 +58,53 @@ namespace Fuse.Preview
 			_output = output;
 			_changes = changes;
 			_rebuilds = rebuilds;
+			_design = design;
+			_client.SendTimeout = SendTimeoutMilliseconds;
 		}
 
-		// Sends a message to the app; an app that went away is noticed by the read loop.
+		// Queues a message for the app, in order; an app that went away is noticed by the read loop.
 		public void Send(IBinaryMessage message)
 		{
 			try
 			{
-				lock (_sendLock)
+				_outgoing.Add(message);
+			}
+			catch (InvalidOperationException)
+			{
+				PreviewLog.Debug("Not sending " + message.Type + ": the connection is closed");
+			}
+		}
+
+		void WriteLoop()
+		{
+			foreach (var message in _outgoing.GetConsumingEnumerable())
+			{
+				try
 				{
 					message.WriteTo(_writer);
 					_writer.Flush();
+					PreviewLog.Debug("host message: " + AppOutput.Describe(message));
 				}
-				PreviewLog.Debug("host message: " + AppOutput.Describe(message));
+				catch (Exception e)
+				{
+					if (e is IOException || e is ObjectDisposedException || e is SocketException)
+						PreviewLog.Debug("Failed to send " + message.Type + " to the app: " + e.Message);
+					else
+						PreviewLog.Error("Failed to send " + message.Type + " to the app: " + e.Message);
+
+					// The read loop then ends, and the session with it.
+					_outgoing.CompleteAdding();
+					_client.Close();
+					return;
+				}
 			}
-			catch (IOException e)
-			{
-				PreviewLog.Debug("Failed to send " + message.Type + " to the app: " + e.Message);
-			}
-			catch (Exception e)
-			{
-				PreviewLog.Error("Failed to send " + message.Type + " to the app: " + e.Message);
-			}
+		}
+
+		// Writes what was queued, and stops the writer.
+		void FinishWriting()
+		{
+			_outgoing.CompleteAdding();
+			_writing.Join();
 		}
 
 		// Serves the app; onReady is called once it may get messages from elsewhere (Broadcast).
@@ -79,35 +115,60 @@ namespace Fuse.Preview
 			using (var reader = new BinaryReader(stream))
 			using (_writer = new BinaryWriter(stream))
 			{
-				PreviewLog.Debug("Preview client connected from " + _client.Client.RemoteEndPoint);
-
-				if (!Greet(reader))
-					return;
-
-				Send(new DebugLog("host", "host", "connected"));
-				onReady();
-
-				var rebuild = _rebuilds.Status;
-				if (rebuild != null)
-					Send(rebuild);
-
-				using (var assets = new PreviewAssets(_projectPath, _builds.BundleBaseline, PreviewLog.Info))
-				using (_builds.UxBuild.Subscribe(build => OnUxBuild(build, assets)))
-				using (_changes.Subscribe(paths => OnChanged(paths, assets)))
-				using (_rebuilds.Ended.Subscribe(installed => OnRebuilt(installed, assets)))
+				_writing = new Thread(WriteLoop) { IsBackground = true, Name = "fuse-preview app writer" };
+				_writing.Start();
+				try
 				{
-					ReadUntilDisconnected(reader, running);
+					Serve(reader, running, onReady);
 				}
-
-				PreviewLog.Info("Preview app disconnected");
+				finally
+				{
+					FinishWriting();
+				}
 			}
+		}
+
+		void Serve(BinaryReader reader, Func<bool> running, Action onReady)
+		{
+			PreviewLog.Debug("Preview client connected from " + _client.Client.RemoteEndPoint);
+
+			var hello = Greet(reader);
+			if (hello == null)
+				return;
+
+			if (hello.Role == Hello.ControlRole)
+			{
+				// Control tools wait for this before they send a command, so a refusal is never
+				// lost to commands the host did not read.
+				Send(new DebugLog("host", "host", "connected"));
+				ServeControl(reader, running);
+				return;
+			}
+
+			Send(new DebugLog("host", "host", "connected"));
+			onReady();
+
+			var rebuild = _rebuilds.Status;
+			if (rebuild != null)
+				Send(rebuild);
+
+			using (var assets = new PreviewAssets(_projectPath, _builds.BundleBaseline, PreviewLog.Info))
+			using (_builds.UxBuild.Subscribe(build => OnUxBuild(build, assets)))
+			using (_changes.Subscribe(paths => OnChanged(paths, assets)))
+			using (_rebuilds.Ended.Subscribe(installed => OnRebuilt(installed, assets)))
+			{
+				ReadUntilDisconnected(reader, running);
+			}
+
+			PreviewLog.Info("Preview app disconnected");
 		}
 
 		// The app's first message says which protocol it speaks and proves, with the token built
 		// into it, that it was built from this project. Anything else gets an error the app
 		// shows, and the connection is closed. Apps that connected to several addresses close
-		// the extra connections without a word, which is not worth reporting.
-		bool Greet(BinaryReader reader)
+		// the extra connections without a word, which is not worth reporting. Returns the hello,
+		// or null if the connection is to be closed.
+		Hello Greet(BinaryReader reader)
 		{
 			IBinaryMessage first;
 			// The whole hello has to arrive in time, not just each part of it.
@@ -119,17 +180,41 @@ namespace Fuse.Preview
 			catch (Exception e) when (e is IOException || e is InvalidDataException || e is ObjectDisposedException)
 			{
 				PreviewLog.Debug("Preview client left before saying hello: " + e.Message);
-				return false;
+				return null;
 			}
 
-			var refusal = Refusal(first.TryParse(Hello.MessageType, Hello.ReadDataFrom));
+			var hello = first.TryParse(Hello.MessageType, Hello.ReadDataFrom);
+			var control = hello.HasValue && hello.Value.Role == Hello.ControlRole;
+			var refusal = control ? ControlRefusal(hello.Value) : Refusal(hello);
 			if (refusal == null)
-				return true;
+				return hello.Value;
 
-			PreviewLog.Error("Refused a preview app at " + _client.Client.RemoteEndPoint + ": " + refusal);
+			PreviewLog.Error("Refused " + (control ? "a control connection" : "a preview app") + " from " + _client.Client.RemoteEndPoint + ": " + refusal);
 			var error = new ExceptionInfo(Outracks.Simulator.Bytecode.TypeName.Parse(Hello.RefusedType), refusal, "", ImmutableList<ExceptionInfo>.Empty);
 			Send(new Error(error));
-			return false;
+			CloseAfterRefusal(reader);
+			return null;
+		}
+
+		// Closing a socket with unread data resets the connection, and on Windows the peer then
+		// loses the error it has not read yet. So the host stops sending, and reads whatever the
+		// client sent after its hello until it closes too, for a second at most.
+		void CloseAfterRefusal(BinaryReader reader)
+		{
+			FinishWriting();
+			try
+			{
+				_client.Client.Shutdown(SocketShutdown.Send);
+				_client.ReceiveTimeout = 1000;
+				var buffer = new byte[4096];
+				var time = Stopwatch.StartNew();
+				while (time.ElapsedMilliseconds < 1000 && reader.BaseStream.Read(buffer, 0, buffer.Length) > 0)
+				{
+				}
+			}
+			catch (Exception e) when (e is IOException || e is SocketException || e is ObjectDisposedException)
+			{
+			}
 		}
 
 		string Refusal(Optional<Hello> hello)
@@ -147,7 +232,52 @@ namespace Fuse.Preview
 				return "This app was not built by this fuse-preview for this project, so it may not preview it."
 					+ " If it is your preview app, run fuse-preview again to reinstall it.";
 
+			if (hello.Value.Role != Hello.AppRole)
+				return "This fuse-preview does not know the role '" + hello.Value.Role + "'; it may be older than the program connecting.";
+
 			return null;
+		}
+
+		// Control tools read the token from the project's build folder, so they have to run on
+		// this machine; with --lan the host also listens on the network, which must not let
+		// anyone else steer the apps.
+		string ControlRefusal(Hello hello)
+		{
+			var remote = (_client.Client.RemoteEndPoint as System.Net.IPEndPoint)?.Address;
+			if (remote == null || !System.Net.IPAddress.IsLoopback(remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote))
+				return "Only programs on this machine can control the preview.";
+
+			if (hello.Protocol != Hello.CurrentProtocol)
+				return "The running preview was started by a different version of fuse-preview (it speaks protocol "
+					+ Hello.CurrentProtocol + ", this command " + hello.Protocol + "). Use the same version for both.";
+
+			if (!_connection.IsValidToken(hello.Token))
+				return "The preview on this port is not this project's, or was started before the project's"
+					+ " build/preview/.token changed.";
+
+			return null;
+		}
+
+		// Reads what the control tool sends until it disconnects, and answers each message.
+		void ServeControl(BinaryReader reader, Func<bool> running)
+		{
+			PreviewLog.Debug("Control client connected from " + _client.Client.RemoteEndPoint);
+			var control = new PreviewControl(_design, _projectPath, PreviewLog.Info);
+			while (running())
+			{
+				IBinaryMessage message;
+				try
+				{
+					message = BinaryMessage.ReadFrom(reader, maxLength: 64 * 1024);
+				}
+				catch (Exception e) when (e is EndOfStreamException || e is IOException || e is ObjectDisposedException || e is InvalidDataException)
+				{
+					return;
+				}
+
+				PreviewLog.Debug("control message: " + message.Type);
+				Send(control.Handle(message));
+			}
 		}
 
 		// The UX is compiled once there is a build to compile it against. An app installed
@@ -257,9 +387,7 @@ namespace Fuse.Preview
 		{
 			try
 			{
-				var project = Project.Load(_projectPath);
-				return System.Collections.Immutable.ImmutableList.CreateRange(project.UXFiles
-					.Select(f => Path.Combine(project.RootDirectory, f.NativePath))
+				return System.Collections.Immutable.ImmutableList.CreateRange(UxFiles.Of(_projectPath)
 					.Select(path => new UxFileContents { Path = path, Contents = File.ReadAllText(path) }));
 			}
 			catch (Exception e)
