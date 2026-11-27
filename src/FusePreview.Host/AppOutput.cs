@@ -88,6 +88,29 @@ namespace Fuse.Preview
 			// printed.
 			string _lastLog;
 
+			// Warnings Fuse takes back a moment later are part of starting up, e.g. a binding
+			// looked up before the JavaScript has run ("{events} not found in data context"),
+			// so a warning is printed only if it is still there after a second.
+			static readonly TimeSpan WarningDelay = TimeSpan.FromSeconds(1);
+			readonly Dictionary<int, string> _pending = new Dictionary<int, string>();
+
+			void PrintUnlessDismissed(int id, string text)
+			{
+				lock (_pending)
+					_pending[id] = text;
+
+				System.Threading.Tasks.Task.Delay(WarningDelay).ContinueWith(_ =>
+				{
+					lock (_pending)
+					{
+						if (!_pending.TryGetValue(id, out var pending) || pending != text)
+							return;
+						_pending.Remove(id);
+					}
+					PreviewLog.Info(text);
+				});
+			}
+
 			public void Report(IBinaryMessage message)
 			{
 				var unhandled = message.TryParse(UnhandledException.MessageType, UnhandledException.ReadDataFrom);
@@ -106,11 +129,19 @@ namespace Fuse.Preview
 				var diagnostic = message.TryParse(Diagnostic.MessageType, Diagnostic.ReadDataFrom);
 				if (diagnostic.HasValue)
 				{
-					var text = (diagnostic.Value.Details ?? diagnostic.Value.Message).Replace("\t", "  ").TrimEnd();
-					if (text.StartsWith("Error") || text.StartsWith("InternalError"))
-						PreviewLog.Error("App: " + text);
+					var text = "App: " + (diagnostic.Value.Details ?? diagnostic.Value.Message).Replace("\t", "  ").TrimEnd();
+					if (text.StartsWith("App: Error") || text.StartsWith("App: InternalError"))
+						PreviewLog.Error(text);
 					else
-						PreviewLog.Info("App: " + text);
+						PrintUnlessDismissed(diagnostic.Value.DiagnosticId, text);
+					return;
+				}
+
+				var dismissed = message.TryParse(DismissDiagnostic.MessageType, DismissDiagnostic.ReadDataFrom);
+				if (dismissed.HasValue)
+				{
+					lock (_pending)
+						_pending.Remove(dismissed.Value.DiagnosticId);
 					return;
 				}
 
