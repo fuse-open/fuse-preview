@@ -188,7 +188,9 @@ namespace Fuse.Preview.Launch
 					return null;
 				}
 
-				avd = avds[0];
+				// A phone, unless there is none: --tablet asks for a tablet.
+				var tablets = AndroidAvds.List(AndroidAvds.Home()).Where(a => a.IsTablet).Select(a => a.Name).ToList();
+				avd = avds.FirstOrDefault(a => !tablets.Contains(a)) ?? avds[0];
 			}
 
 			// Another emulator may be running already (a phone, when a tablet was asked for).
