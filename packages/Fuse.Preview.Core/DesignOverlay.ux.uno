@@ -4,6 +4,7 @@ using Fuse;
 using Fuse.Controls;
 using Fuse.Drawing;
 using Fuse.Elements;
+using Fuse.Gestures;
 using Outracks.Simulator.Client;
 
 namespace Outracks.Simulator
@@ -46,14 +47,19 @@ namespace Outracks.Simulator
 			UpdateListening();
 		}
 
+		// Called with the SourceFileName and line of the element tapped.
+		public Action<string, int> Selected;
+
 		protected override void OnRooted()
 		{
 			base.OnRooted();
+			Tapped.AddHandler(TouchCatcher, OnTapped);
 			UpdateListening();
 		}
 
 		protected override void OnUnrooted()
 		{
+			Tapped.RemoveHandler(TouchCatcher, OnTapped);
 			StopListening();
 			// Outlines of an app tree that is being replaced must not show when the overlay is back.
 			HideOutlinesFrom(0);
@@ -106,6 +112,48 @@ namespace Outracks.Simulator
 			// The elements keep the whole app tree alive, also after it is replaced.
 			_found.Clear();
 			_named.Clear();
+		}
+
+		void OnTapped(object sender, TappedArgs args)
+		{
+			if (Context.App == null || Selected == null)
+				return;
+
+			Element smallest = null;
+			var smallestArea = 0.0f;
+			ElementAt(Context.App, args.WindowPoint, ref smallest, ref smallestArea);
+			if (smallest != null)
+				Selected(smallest.SourceFileName, smallest.SourceLineNumber);
+		}
+
+		// The smallest element under the point that was made from the UX; of those as small, the
+		// front-most (searched front to back, as Fuse hit tests). The smallest, as an element
+		// often covers others without drawing over them, e.g. a Text stretched across a card
+		// over the card's icon. Elements made by controls themselves (a Button's text) are not
+		// from the UX, so the control is. Any element counts, also one that takes no touches;
+		// hidden and fully transparent ones and their children do not.
+		static void ElementAt(Visual visual, float2 windowPoint, ref Element smallest, ref float smallestArea)
+		{
+			if (!visual.IsVisible)
+				return;
+			var element = visual as Element;
+			if (element != null && element.Opacity <= 0)
+				return;
+
+			for (var i = visual.VisualChildCount - 1; i >= 0; --i)
+				ElementAt(visual.GetZOrderChild(i), windowPoint, ref smallest, ref smallestArea);
+
+			if (element == null || element.SourceFileName == null || element.SourceLineNumber <= 0)
+				return;
+
+			var size = element.ActualSize;
+			var area = size.X * size.Y;
+			if (area > 0 && (smallest == null || area < smallestArea)
+				&& element.IsPointInside(element.WindowToLocal(windowPoint)))
+			{
+				smallest = element;
+				smallestArea = area;
+			}
 		}
 
 		// Hidden subtrees are skipped: nothing in them is on screen.

@@ -449,5 +449,52 @@ namespace FusePreview.Tests
 				listener.Stop();
 			}
 		}
+
+		// A subscribed client gets what the host sends until the host closes the connection.
+		[Fact]
+		public void ASubscribedClientReadsEventsUntilThePreviewStops()
+		{
+			var listener = new TcpListener(IPAddress.Loopback, 0);
+			listener.Start();
+			WritePreviewFiles(((IPEndPoint)listener.LocalEndpoint).Port);
+			string command = null;
+
+			var host = new Thread(() =>
+			{
+				using (var client = listener.AcceptTcpClient())
+				using (var stream = client.GetStream())
+				using (var reader = new BinaryReader(stream))
+				using (var writer = new BinaryWriter(stream))
+				{
+					BinaryMessage.ReadFrom(reader, maxLength: 4096);
+					new DebugLog("host", "host", "connected").WriteTo(writer);
+					command = BinaryMessage.ReadFrom(reader).TryParse(PreviewCommand.MessageType, PreviewCommand.ReadDataFrom).Value.Name;
+					new DebugLog("host", "host", "subscribed").WriteTo(writer);
+					new ProjectIssues(new[] { new ProjectIssue("/p/MainView.ux", 3, 5, true, "Bad") }).WriteTo(writer);
+					new SourceShown("/p/MainView.ux", 7, "Text").WriteTo(writer);
+					writer.Flush();
+				}
+			});
+			host.Start();
+
+			try
+			{
+				using (var client = PreviewControlClient.Connect(Project))
+				{
+					client.Subscribe();
+					var issues = client.ReadEvent().TryParse(ProjectIssues.MessageType, ProjectIssues.ReadDataFrom).Value;
+					Assert.Equal(new ProjectIssue("/p/MainView.ux", 3, 5, true, "Bad"), Assert.Single(issues.Issues));
+					var shown = client.ReadEvent().TryParse(SourceShown.MessageType, SourceShown.ReadDataFrom).Value;
+					Assert.Equal(("/p/MainView.ux", 7, "Text"), (shown.File, shown.Line, shown.Name));
+					Assert.Throws<PreviewControlException>(() => client.ReadEvent());
+				}
+				Assert.True(host.Join(TimeSpan.FromSeconds(10)));
+				Assert.Equal(PreviewCommand.Subscribe, command);
+			}
+			finally
+			{
+				listener.Stop();
+			}
+		}
 	}
 }

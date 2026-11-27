@@ -30,6 +30,7 @@ namespace Fuse.Preview
 		readonly string _projectPath;
 		readonly IReadOnlyList<string> _defines;
 		readonly Action<string, string> _onBuilt;
+		readonly PreviewEvents _events;
 		readonly IReadOnlyList<TargetBuild> _builds;
 		readonly List<LockFile> _locks = new List<LockFile>();
 		readonly ReplaySubject<Optional<ProjectBuild>> _uxBuild = new ReplaySubject<Optional<ProjectBuild>>(1);
@@ -38,12 +39,15 @@ namespace Fuse.Preview
 		volatile bool _running = true;
 
 		/// <param name="onBuilt">Called with each target and the app built for it.</param>
+		/// <param name="events">Gets each build's problems, for editors; may be null.</param>
 		public TargetBuilds(string projectPath, IReadOnlyList<string> targets,
-			PreviewConnection connection, IReadOnlyList<string> defines, Action<string, string> onBuilt)
+			PreviewConnection connection, IReadOnlyList<string> defines, Action<string, string> onBuilt,
+			PreviewEvents events = null)
 		{
 			_projectPath = projectPath;
 			_defines = defines ?? new string[0];
 			_onBuilt = onBuilt;
+			_events = events;
 
 			var previewDir = Path.Combine(Path.GetDirectoryName(projectPath), "build", "preview");
 			_builds = targets
@@ -216,8 +220,20 @@ namespace Fuse.Preview
 			return installs;
 		}
 
-		Optional<ProjectBuild> Build(TargetBuild build, Action<BuildIssueDetected> onIssue) =>
-			build.Uno.Build(_projectPath, _defines, build.OutputDir, onIssue);
+		// The build's problems replace those of its last build once it is done.
+		Optional<ProjectBuild> Build(TargetBuild build, Action<BuildIssueDetected> onIssue)
+		{
+			var issues = new List<BuildIssueDetected>();
+			var result = build.Uno.Build(_projectPath, _defines, build.OutputDir, issue =>
+			{
+				lock (issues)
+					issues.Add(issue);
+				onIssue?.Invoke(issue);
+			});
+			lock (issues)
+				_events?.SetIssues("build " + build.Name, issues);
+			return result;
+		}
 
 		// Two previews of the same project and target would build into the same directory.
 		bool TryLock(TargetBuild build)

@@ -32,6 +32,12 @@ namespace Fuse.Preview
 		readonly IObservable<IList<string>> _changes;
 		readonly CodeRebuilds _rebuilds;
 		readonly IDesignState _design;
+		readonly PreviewEvents _events;
+		readonly Action<ElementSelected> _onSelected;
+
+		// Problems the app reports at run time (Fuse diagnostics), by id, for editors.
+		readonly Dictionary<int, ProjectIssue> _appIssues = new Dictionary<int, ProjectIssue>();
+		readonly string _appIssuesSource = "app " + Guid.NewGuid().ToString("N");
 		readonly object _compileLock = new object();
 
 		// Written by a thread of its own, so a caller is never held up by an app that stopped
@@ -48,8 +54,11 @@ namespace Fuse.Preview
 
 		public AppSession(TcpClient client, PreviewConnection connection, string projectPath,
 			TargetBuilds builds, UxCompiler compiler, AppOutput output,
-			IObservable<IList<string>> changes, CodeRebuilds rebuilds, IDesignState design)
+			IObservable<IList<string>> changes, CodeRebuilds rebuilds, IDesignState design,
+			PreviewEvents events, Action<ElementSelected> onSelected)
 		{
+			_events = events;
+			_onSelected = onSelected;
 			_client = client;
 			_connection = connection;
 			_projectPath = projectPath;
@@ -157,7 +166,14 @@ namespace Fuse.Preview
 			using (_changes.Subscribe(paths => OnChanged(paths, assets)))
 			using (_rebuilds.Ended.Subscribe(installed => OnRebuilt(installed, assets)))
 			{
-				ReadUntilDisconnected(reader, running);
+				try
+				{
+					ReadUntilDisconnected(reader, running);
+				}
+				finally
+				{
+					_events.SetIssues(_appIssuesSource, new ProjectIssue[0]);
+				}
 			}
 
 			PreviewLog.Info("Preview app disconnected");
@@ -263,6 +279,19 @@ namespace Fuse.Preview
 		{
 			PreviewLog.Debug("Control client connected from " + _client.Client.RemoteEndPoint);
 			var control = new PreviewControl(_design, _projectPath, PreviewLog.Info);
+			IDisposable subscription = null;
+			try
+			{
+				ServeControl(reader, running, control, ref subscription);
+			}
+			finally
+			{
+				subscription?.Dispose();
+			}
+		}
+
+		void ServeControl(BinaryReader reader, Func<bool> running, PreviewControl control, ref IDisposable subscription)
+		{
 			while (running())
 			{
 				IBinaryMessage message;
@@ -276,6 +305,16 @@ namespace Fuse.Preview
 				}
 
 				PreviewLog.Debug("control message: " + message.Type);
+
+				// Answered first: the tool waits for the answer before it reads events.
+				var command = message.TryParse(PreviewCommand.MessageType, PreviewCommand.ReadDataFrom);
+				if (command.HasValue && command.Value.Name == PreviewCommand.Subscribe && subscription == null)
+				{
+					Send(new DebugLog("host", "host", "subscribed"));
+					subscription = _events.Subscribe(Send);
+					continue;
+				}
+
 				Send(control.Handle(message));
 			}
 		}
@@ -318,6 +357,7 @@ namespace Fuse.Preview
 					PreviewLog.Info("Preview updated");
 				}
 
+				_events.SetIssues("ux", issues);
 				var failed = _output.ReportCompile(bytecode.HasValue, issues);
 				if (failed != null)
 					Send(failed);
@@ -377,8 +417,46 @@ namespace Fuse.Preview
 					return;
 				}
 
+				var selected = message.TryParse(ElementSelected.MessageType, ElementSelected.ReadDataFrom);
+				if (selected.HasValue)
+				{
+					_onSelected(selected.Value);
+					continue;
+				}
+
+				TrackAppIssue(message);
 				fromApp.Report(message);
 			}
+		}
+
+		// Fuse reports a problem (Diagnostic) and takes it back when it is over (DismissDiagnostic),
+		// e.g. a binding to data that is not there, or a JavaScript error.
+		void TrackAppIssue(IBinaryMessage message)
+		{
+			var diagnostic = message.TryParse(Diagnostic.MessageType, Diagnostic.ReadDataFrom);
+			if (diagnostic.HasValue)
+			{
+				var d = diagnostic.Value;
+				if (string.IsNullOrEmpty(d.SourceFile))
+					return;
+				var file = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(_projectPath), d.SourceFile));
+				var details = d.Details ?? "";
+				// Details starts with the kind, as the terminal shows it (AppOutput).
+				var isError = details.StartsWith("Error") || details.StartsWith("InternalError");
+				var issue = new ProjectIssue(file, Math.Max(d.LineNumber, 1), 0, isError, d.Message);
+				lock (_appIssues)
+				{
+					_appIssues[d.DiagnosticId] = issue;
+					_events.SetIssues(_appIssuesSource, _appIssues.Values.ToList());
+				}
+				return;
+			}
+
+			var dismissed = message.TryParse(DismissDiagnostic.MessageType, DismissDiagnostic.ReadDataFrom);
+			if (dismissed.HasValue)
+				lock (_appIssues)
+					if (_appIssues.Remove(dismissed.Value.DiagnosticId))
+						_events.SetIssues(_appIssuesSource, _appIssues.Values.ToList());
 		}
 
 		// The project's UX files as they are now; None if one could not be read, e.g. while an

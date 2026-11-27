@@ -55,6 +55,7 @@ namespace Outracks.Simulator.Client
 			_developerMenu = new Outracks.Simulator.DeveloperMenu();
 			_errorOverlay = new Outracks.Simulator.ErrorOverlay();
 			_designOverlay = new Outracks.Simulator.DesignOverlay();
+			_designOverlay.Selected = OnElementSelected;
 		}
 
 		public void ResetEverything(object overlay = null)
@@ -135,6 +136,15 @@ namespace Outracks.Simulator.Client
 				return;
 			_designMode = on;
 			UpdateDesignMode();
+		}
+
+		// A tap in design mode: the host outlines the element in every app (sending this app a
+		// Highlight too) and has the editors show its line.
+		void OnElementSelected(string file, int line)
+		{
+			var connected = _state as Connected;
+			if (connected != null)
+				connected.Send(new Protocol.ElementSelected(file, line));
 		}
 
 		// Kept while design mode is off, and across reloads: the overlay finds the elements anew

@@ -125,6 +125,11 @@ namespace Outracks.Simulator.Client
 			Client = client;
 		}
 
+		public void Send(IBinaryMessage message)
+		{
+			Client.Send(message);
+		}
+
 		public override State OnEnterState()
 		{
 			if defined(PREVIEW)

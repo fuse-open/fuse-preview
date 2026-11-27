@@ -1,8 +1,11 @@
 # Fuse Preview for VS Code
 
-Makes the outline of [fuse-preview](https://github.com/fuse-open/fuse-preview)'s
-design mode follow the cursor: while a preview runs with design mode on, moving
-the cursor in a UX file outlines the element it is in, in every app connected.
+Connects VS Code to a running [fuse-preview](https://github.com/fuse-open/fuse-preview):
+
+- In design mode, moving the cursor in a UX file outlines the element it is in,
+  in every app connected, and tapping an element in an app opens its UX here.
+- The preview's problems show in the Problems panel: UX that does not compile,
+  Uno code that does not build, and what the apps report while they run.
 
 - **Fuse Preview: Start Preview** starts a preview of the project in a terminal,
   where its keys work (`d` for design mode).

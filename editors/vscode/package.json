@@ -1,7 +1,7 @@
 {
   "name": "fuse-preview",
   "displayName": "Fuse Preview",
-  "description": "Outlines the UX element under the cursor in a running fuse-preview, and starts previews and design mode.",
+  "description": "Connects VS Code to a running fuse-preview: the outline follows the cursor, tapped elements open here, and problems show in the Problems panel.",
   "version": "0.1.0",
   "publisher": "fuse-open",
   "license": "MIT",

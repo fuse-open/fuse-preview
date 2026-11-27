@@ -3,7 +3,7 @@ name = "Fuse Preview"
 version = "0.1.0"
 schema_version = 1
 authors = ["Fuse Open"]
-description = "Outlines the UX element under the cursor in a running fuse-preview."
+description = "Connects Zed to a running fuse-preview: the outline follows the cursor, tapped elements open here, and problems show as diagnostics."
 repository = "https://github.com/fuse-open/fuse-preview"
 
 # Zed has no UX language; .ux files open as XML (with the XML extension and

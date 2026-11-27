@@ -154,6 +154,31 @@ namespace Fuse.Preview
 		public PreviewControlReply SetDesignMode(bool on) =>
 			Send(new PreviewCommand(on ? PreviewCommand.DesignOn : PreviewCommand.DesignOff));
 
+		// Has the host send this connection the project's problems (ProjectIssues) and the
+		// elements tapped in design mode (SourceShown), read with ReadEvent. The connection then
+		// takes no more commands, and waits for events as long as they take to come.
+		public void Subscribe()
+		{
+			var answer = Send(new PreviewCommand(PreviewCommand.Subscribe));
+			if (!answer.Succeeded)
+				throw new PreviewControlException(answer.Message);
+			_client.ReceiveTimeout = 0;
+		}
+
+		// The next event after Subscribe. Throws PreviewControlException when the preview stops.
+		public IBinaryMessage ReadEvent()
+		{
+			try
+			{
+				return BinaryMessage.ReadFrom(_reader, maxLength: 16 * 1024 * 1024);
+			}
+			catch (Exception e) when (e is IOException || e is InvalidDataException || e is ObjectDisposedException)
+			{
+				Close();
+				throw new PreviewControlException("The preview of " + ProjectPath + " closed the connection; it may have stopped.");
+			}
+		}
+
 		// Sends a message and waits for the host's answer. Throws PreviewControlException when
 		// the preview has gone or does not answer in time.
 		public PreviewControlReply Send(IBinaryMessage message)

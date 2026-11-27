@@ -24,6 +24,7 @@ namespace Fuse.Preview
 		readonly TargetBuilds _builds;
 		readonly UxCompiler _compiler = new UxCompiler();
 		readonly AppOutput _output;
+		readonly PreviewEvents _events;
 		readonly CodeRebuilds _rebuilds;
 		readonly IObservable<IList<string>> _changes;
 		readonly IDisposable _watching;
@@ -46,7 +47,8 @@ namespace Fuse.Preview
 		{
 			_connection = connection;
 			_projectPath = projectPath;
-			_builds = new TargetBuilds(projectPath, targets, connection, defines, onBuilt);
+			_events = new PreviewEvents(projectPath);
+			_builds = new TargetBuilds(projectPath, targets, connection, defines, onBuilt, _events);
 			_output = new AppOutput(projectPath);
 			_rebuilds = new CodeRebuilds(_builds, _output, projectPath, m => Broadcast(m));
 
@@ -127,6 +129,22 @@ namespace Fuse.Preview
 			}
 		}
 
+		// An element tapped in an app in design mode: every app outlines it, and the editors
+		// that subscribed show its line. file is its SourceFileName.
+		void ShowElement(ElementSelected selected)
+		{
+			var file = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(_projectPath), selected.File));
+			var element = File.Exists(file) ? UxElement.At(file, selected.Line) : null;
+			SetHighlight(element != null
+				? new Highlight(selected.File, element.Line, element.Name, element.ClassEndLine)
+				: new Highlight(selected.File, selected.Line));
+
+			var where = selected.File + ":" + selected.Line + (element != null ? " (" + element.Name + ")" : "");
+			PreviewLog.Info("Tapped " + where);
+			if (File.Exists(file))
+				_events.ShowSource(file, selected.Line, element?.Name);
+		}
+
 		void Join(AppSession session)
 		{
 			lock (_designLock)
@@ -173,7 +191,8 @@ namespace Fuse.Preview
 
 		void Serve(TcpClient client)
 		{
-			var session = new AppSession(client, _connection, _projectPath, _builds, _compiler, _output, _changes, _rebuilds, this);
+			var session = new AppSession(client, _connection, _projectPath, _builds, _compiler, _output, _changes, _rebuilds, this,
+				_events, ShowElement);
 			try
 			{
 				session.Run(() => _running, () => Join(session));

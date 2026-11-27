@@ -182,7 +182,14 @@ terminal. Every app then stops responding to touches and stays as it is
 `d` again or run `fuse-preview design off`. Apps that connect while it is on
 start in design mode.
 
-In design mode, point at a line of UX and the apps outline every element on
+In design mode, tap an element in an app to find its UX: every app outlines
+it, the terminal prints where it is (`Tapped MyCard.ux:4 (Rectangle)`), and an
+editor with the [language server](#working-from-an-editor) opens the file at
+that line. Of the elements under your finger, the smallest is taken, so a text
+stretched across a card does not hide the icon on it; a control's own parts
+(a Button's label) count as the control.
+
+The other way round, point at a line of UX and the apps outline every element on
 screen that was made from it, with its type and size, e.g. *Panel 320×56*:
 
 ```
@@ -221,15 +228,26 @@ failed. If several previews of the same project run at once
 (on different `--port` values), these commands reach the one started last. Once
 it stops, they reach none of them until the others are restarted.
 
-### Highlighting from an editor
+### Working from an editor
 
-`fuse-preview lsp` is a language server that makes the outline follow the
-cursor: in design mode, moving the cursor in a UX file outlines the element it
-is in. It works for any open UX file whose project has a preview running, and
-does nothing for the others. It also highlights the tag name under the cursor
-and its closing tag, as XML editors do. Unsaved edits are allowed: the element
-is found by its place in the file, so lines added or removed above it do not
-matter, but an element that is not saved yet is not outlined.
+`fuse-preview lsp` is a language server that connects an editor to the preview
+running for the project of an open UX file. Without a preview it does nothing,
+and it picks up a preview started later.
+
+- **The outline follows the cursor.** In design mode, moving the cursor in a UX
+  file outlines the element it is in. Unsaved edits are allowed: the element is
+  found by its place in the file, so lines added or removed above it do not
+  matter, but an element that is not saved yet is not outlined. It also
+  highlights the tag name under the cursor and its closing tag, as XML editors
+  do.
+- **Tapping an element opens its UX** at the line of its tag (see
+  [design mode](#design-mode-and-highlighting)). Editors that cannot open files
+  for a language server show where it is in a message instead.
+- **Problems show in the editor**, where they are: UX that does not compile,
+  Uno code that does not build (with the automatic rebuild), and what the apps
+  report while they run, such as a binding to data that is not there or a
+  JavaScript error. Only problems in the project's own files are shown, and
+  they go away when fixed, or when the preview stops.
 
 **Zed.** Zed opens `.ux` files as XML with the XML extension and, in the
 settings, `"file_types": { "XML": ["ux"] }`. Install the extension in
@@ -527,7 +545,10 @@ way with the control role, from this machine only: they get no UX. The host
 answers their hello with `DebugLog` "connected" or an `Error` refusal, and they
 send nothing before that answer. It then answers each of their messages with a
 `DebugLog` when it was done or an `Error` when it was not, and passes design mode and highlights on to the apps
-(`PreviewControl`). Raise `Hello.CurrentProtocol` when a change to
+(`PreviewControl`). After `PreviewCommand` "subscribe", a connection gets no
+more answers, only events (`PreviewEvents`): the project's problems
+(`ProjectIssues`) and the elements tapped in design mode (`SourceShown`), which
+apps report with `ElementSelected`. Raise `Hello.CurrentProtocol` when a change to
 the messages means apps and hosts of different versions no longer understand
 each other.
 
@@ -557,6 +578,7 @@ src/FusePreview.Host/         the host: proxy, build, file watching, asset sync
                                 AppSession        one connected app: hello, UX, assets
                                 PreviewControl    what control tools send: highlight, design mode
                                 PreviewControlClient  the control tools' side, e.g. 'highlight'
+                                PreviewEvents     problems and tapped elements, for editors
                                 UxElements        the UX element at a line of a file
                                 AppOutput         what the terminal shows
 src/FusePreview.Host/Launch/  installing and starting the app (Android, iOS)

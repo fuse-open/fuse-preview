@@ -7,20 +7,33 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using Fuse.Preview;
+using Outracks;
 
 namespace FusePreview.Cli
 {
 	// 'fuse-preview lsp': a language server an editor starts for its UX files, over stdin and
-	// stdout. It offers no language features. It only follows the cursor: editors ask for the
-	// highlights of the symbol under the cursor whenever it moves (Zed, VS Code). The server
-	// answers with the tag names editors highlight in XML, and has the running preview outline
-	// the element the cursor is in.
+	// stdout. It connects the editor to the preview running for a file's project:
+	// - It follows the cursor: editors ask for the highlights of the symbol under the cursor
+	//   whenever it moves (Zed, VS Code). The server answers with the tag names editors
+	//   highlight in XML, and has the preview outline the element the cursor is in.
+	// - It shows the project's problems that the preview knows of (UX and build errors, and
+	//   what the apps report) as the editor's diagnostics.
+	// - An element tapped in design mode is shown in the editor (window/showDocument).
 	sealed class LanguageServer
 	{
 		readonly Stream _input;
 		readonly Stream _output;
 		readonly IElementHighlighter _highlighter;
+		readonly Func<string, string> _projectOf;
+		readonly Func<string, Action<IBinaryMessage>, IDisposable> _listen;
 		readonly object _writeLock = new object();
+
+		// What the preview of each project with an open UX file sends, and the documents its
+		// problems were last published for.
+		readonly Dictionary<string, IDisposable> _listening = new Dictionary<string, IDisposable>();
+		readonly Dictionary<string, List<string>> _published = new Dictionary<string, List<string>>();
+		bool _canShowDocument;
+		int _requestId;
 
 		// The text of each open document, by URI, as the editor last sent it.
 		readonly Dictionary<string, string> _documents = new Dictionary<string, string>();
@@ -32,11 +45,17 @@ namespace FusePreview.Cli
 
 		bool _shutdown;
 
-		public LanguageServer(Stream input, Stream output, IElementHighlighter highlighter)
+		/// <param name="projectOf">The project (.unoproj) of a UX file, or null.</param>
+		/// <param name="listen">Calls back with what the preview of a project sends (ProjectIssues,
+		/// SourceShown) until disposed; ProjectIssues with none when the preview stops.</param>
+		public LanguageServer(Stream input, Stream output, IElementHighlighter highlighter,
+			Func<string, string> projectOf = null, Func<string, Action<IBinaryMessage>, IDisposable> listen = null)
 		{
 			_input = input;
 			_output = output;
 			_highlighter = highlighter;
+			_projectOf = projectOf;
+			_listen = listen;
 		}
 
 		public static int Run()
@@ -44,8 +63,11 @@ namespace FusePreview.Cli
 			var output = Console.OpenStandardOutput();
 			// stdout carries the protocol; anything printed goes to the editor's log instead.
 			Console.SetOut(Console.Error);
-			using (var highlighter = new PreviewHighlighter(message => Console.Error.WriteLine(message)))
-				return new LanguageServer(Console.OpenStandardInput(), output, highlighter).Serve();
+			Action<string> log = message => Console.Error.WriteLine(message);
+			using (var highlighter = new PreviewHighlighter(log))
+				return new LanguageServer(Console.OpenStandardInput(), output, highlighter,
+					file => ProjectLocator.Find(null, Path.GetDirectoryName(file), out _),
+					(project, onEvent) => new PreviewListener(project, onEvent)).Serve();
 		}
 
 		// Answers until the editor says exit or closes stdin. Returns the exit code: 0 after a
@@ -65,6 +87,12 @@ namespace FusePreview.Cli
 			}
 			finally
 			{
+				lock (_listening)
+				{
+					foreach (var listening in _listening.Values)
+						listening.Dispose();
+					_listening.Clear();
+				}
 				lock (_cursorLock)
 				{
 					_stopping = true;
@@ -94,89 +122,228 @@ namespace FusePreview.Cli
 				var method = root.TryGetProperty("method", out var m) ? m.GetString() : null;
 				var hasId = root.TryGetProperty("id", out var id);
 				var parameters = root.TryGetProperty("params", out var p) ? p : default;
-
-				switch (method)
+				try
 				{
-					case "initialize":
-						Reply(id, new
-						{
-							capabilities = new
-							{
-								textDocumentSync = new { openClose = true, change = 1 },
-								documentHighlightProvider = true,
-							},
-							serverInfo = new { name = "fuse-preview" },
-						});
-						return true;
-
-					case "shutdown":
-						_shutdown = true;
-						Reply(id, null);
-						return true;
-
-					case "exit":
-						return false;
-
-					case "textDocument/didOpen":
-						{
-							var document = parameters.GetProperty("textDocument");
-							lock (_documents)
-								_documents[document.GetProperty("uri").GetString()] = document.GetProperty("text").GetString();
-							return true;
-						}
-
-					case "textDocument/didChange":
-						{
-							// Full sync: the last change is the whole text.
-							var changes = parameters.GetProperty("contentChanges");
-							var count = changes.GetArrayLength();
-							if (count > 0)
-								lock (_documents)
-									_documents[parameters.GetProperty("textDocument").GetProperty("uri").GetString()] =
-										changes[count - 1].GetProperty("text").GetString();
-							return true;
-						}
-
-					case "textDocument/didClose":
-						lock (_documents)
-							_documents.Remove(parameters.GetProperty("textDocument").GetProperty("uri").GetString());
-						return true;
-
-					case "textDocument/documentHighlight":
-						{
-							var uri = parameters.GetProperty("textDocument").GetProperty("uri").GetString();
-							var position = parameters.GetProperty("position");
-							var line = position.GetProperty("line").GetInt32() + 1;
-							string text;
-							lock (_documents)
-								_documents.TryGetValue(uri, out text);
-							if (text == null)
-							{
-								Reply(id, Array.Empty<object>());
-								return true;
-							}
-
-							// What editors highlight in XML (and the server they would ask
-							// otherwise does): the tag name under the cursor and its pair.
-							var column = position.GetProperty("character").GetInt32() + 1;
-							Reply(id, UxElement.TagNames(text, line, column).Select(name => new
-							{
-								range = new
-								{
-									start = new { line = name.Line - 1, character = name.Column - 1 },
-									end = new { line = name.Line - 1, character = name.Column - 1 + name.Length },
-								},
-							}).ToArray());
-							Post(new Cursor(uri, line, text));
-							return true;
-						}
-
-					default:
-						// Requests this server does not offer; notifications are ignored.
-						if (hasId && method != null)
-							ReplyError(id, -32601, "Unhandled method " + method);
-						return true;
+					return Handle(method, hasId, id, parameters);
 				}
+				catch (Exception e) when (e is KeyNotFoundException || e is InvalidOperationException)
+				{
+					// Parameters missing or of the wrong kind.
+					if (hasId)
+						ReplyError(id, -32602, "Invalid parameters for " + method);
+					return true;
+				}
+			}
+		}
+
+		bool Handle(string method, bool hasId, JsonElement id, JsonElement parameters)
+		{
+			switch (method)
+			{
+				case "initialize":
+					_canShowDocument = parameters.ValueKind == JsonValueKind.Object
+						&& parameters.TryGetProperty("capabilities", out var capabilities)
+						&& capabilities.TryGetProperty("window", out var window)
+						&& window.TryGetProperty("showDocument", out var showDocument)
+						&& showDocument.TryGetProperty("support", out var support)
+						&& support.ValueKind == JsonValueKind.True;
+					Reply(id, new
+					{
+						capabilities = new
+						{
+							textDocumentSync = new { openClose = true, change = 1 },
+							documentHighlightProvider = true,
+						},
+						serverInfo = new { name = "fuse-preview" },
+					});
+					return true;
+
+				case "shutdown":
+					_shutdown = true;
+					Reply(id, null);
+					return true;
+
+				case "exit":
+					return false;
+
+				case "textDocument/didOpen":
+					{
+						var document = parameters.GetProperty("textDocument");
+						var uri = document.GetProperty("uri").GetString();
+						lock (_documents)
+							_documents[uri] = document.GetProperty("text").GetString();
+						ListenToProjectOf(uri);
+						return true;
+					}
+
+				case "textDocument/didChange":
+					{
+						// Full sync: the last change is the whole text.
+						var changes = parameters.GetProperty("contentChanges");
+						var count = changes.GetArrayLength();
+						if (count > 0)
+							lock (_documents)
+								_documents[parameters.GetProperty("textDocument").GetProperty("uri").GetString()] =
+									changes[count - 1].GetProperty("text").GetString();
+						return true;
+					}
+
+				case "textDocument/didClose":
+					lock (_documents)
+						_documents.Remove(parameters.GetProperty("textDocument").GetProperty("uri").GetString());
+					return true;
+
+				case "textDocument/documentHighlight":
+					{
+						var uri = parameters.GetProperty("textDocument").GetProperty("uri").GetString();
+						var position = parameters.GetProperty("position");
+						var line = position.GetProperty("line").GetInt32() + 1;
+						string text;
+						lock (_documents)
+							_documents.TryGetValue(uri, out text);
+						if (text == null)
+						{
+							Reply(id, Array.Empty<object>());
+							return true;
+						}
+
+						// What editors highlight in XML (and the server they would ask
+						// otherwise does): the tag name under the cursor and its pair.
+						var column = position.GetProperty("character").GetInt32() + 1;
+						Reply(id, UxElement.TagNames(text, line, column).Select(name => new
+						{
+							range = new
+							{
+								start = new { line = name.Line - 1, character = name.Column - 1 },
+								end = new { line = name.Line - 1, character = name.Column - 1 + name.Length },
+							},
+						}).ToArray());
+						Post(new Cursor(uri, line, text));
+						return true;
+					}
+
+				default:
+					// Requests this server does not offer; notifications are ignored.
+					if (hasId && method != null)
+						ReplyError(id, -32601, "Unhandled method " + method);
+					return true;
+			}
+		}
+
+		// Starts listening to the preview of the project of a UX file, once per project.
+		void ListenToProjectOf(string uri)
+		{
+			var file = FileOf(uri);
+			if (_listen == null || _projectOf == null || file == null || !file.EndsWith(".ux", StringComparison.OrdinalIgnoreCase))
+				return;
+
+			var project = _projectOf(file);
+			if (project == null)
+				return;
+
+			lock (_listening)
+			{
+				if (_listening.ContainsKey(project))
+					return;
+				_listening[project] = _listen(project, message => OnPreviewEvent(project, message));
+			}
+		}
+
+		void OnPreviewEvent(string project, IBinaryMessage message)
+		{
+			var issues = message.TryParse(ProjectIssues.MessageType, ProjectIssues.ReadDataFrom);
+			if (issues.HasValue)
+			{
+				PublishDiagnostics(project, issues.Value.Issues);
+				return;
+			}
+
+			var shown = message.TryParse(SourceShown.MessageType, SourceShown.ReadDataFrom);
+			if (shown.HasValue)
+				ShowDocument(shown.Value);
+		}
+
+		// The project's problems in place of those published before; files that have none now
+		// are published empty, which clears them.
+		void PublishDiagnostics(string project, IReadOnlyList<ProjectIssue> issues)
+		{
+			lock (_published)
+			{
+				var uris = new List<string>();
+				foreach (var file in issues.GroupBy(i => i.File))
+				{
+					var lines = ReadLines(file.Key);
+					var uri = new Uri(file.Key).AbsoluteUri;
+					uris.Add(uri);
+					Notify("textDocument/publishDiagnostics", new
+					{
+						uri,
+						diagnostics = file.Select(issue => new
+						{
+							range = RangeOf(issue, lines),
+							severity = issue.IsError ? 1 : 2,
+							source = "fuse-preview",
+							message = issue.Message.Trim(),
+						}).ToArray(),
+					});
+				}
+
+				if (_published.TryGetValue(project, out var before))
+					foreach (var uri in before.Except(uris))
+						Notify("textDocument/publishDiagnostics", new { uri, diagnostics = Array.Empty<object>() });
+				_published[project] = uris;
+			}
+		}
+
+		// From the column to the end of the line, or the line's text without a column. The UX
+		// compiler gives every problem column 1, which is taken as no column.
+		static object RangeOf(ProjectIssue issue, string[] lines)
+		{
+			var line = issue.Line - 1;
+			var length = line < lines.Length ? lines[line].Length : 0;
+			var start = issue.Column > 1 ? Math.Min(issue.Column - 1, length) : 0;
+			if (issue.Column <= 1 && line < lines.Length)
+				start = lines[line].Length - lines[line].TrimStart().Length;
+			return new
+			{
+				start = new { line, character = start },
+				end = new { line, character = Math.Max(length, start) },
+			};
+		}
+
+		static string[] ReadLines(string file)
+		{
+			try
+			{
+				return File.ReadAllLines(file);
+			}
+			catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+			{
+				return new string[0];
+			}
+		}
+
+		// Editors that cannot open a document for the server are told where it is instead.
+		void ShowDocument(SourceShown shown)
+		{
+			var uri = new Uri(shown.File).AbsoluteUri;
+			var line = Math.Max(shown.Line - 1, 0);
+			if (_canShowDocument)
+			{
+				Request("window/showDocument", new
+				{
+					uri,
+					takeFocus = true,
+					selection = new { start = new { line, character = 0 }, end = new { line, character = 0 } },
+				});
+			}
+			else
+			{
+				Notify("window/showMessage", new
+				{
+					type = 3,
+					message = "Tapped " + (string.IsNullOrEmpty(shown.Name) ? "" : shown.Name + " at ") + shown.File + ":" + shown.Line,
+				});
 			}
 		}
 
@@ -223,15 +390,35 @@ namespace FusePreview.Cli
 		static string FileOf(string uri) =>
 			Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && parsed.IsFile ? parsed.LocalPath : null;
 
+		void Notify(string method, object parameters) =>
+			Write(new Dictionary<string, object> { ["jsonrpc"] = "2.0", ["method"] = method, ["params"] = parameters });
+
+		// The editor's answer is not waited for; it comes in as a message without a method.
+		void Request(string method, object parameters) =>
+			Write(new Dictionary<string, object>
+			{
+				["jsonrpc"] = "2.0",
+				["id"] = "fuse-preview-" + Interlocked.Increment(ref _requestId),
+				["method"] = method,
+				["params"] = parameters,
+			});
+
 		void Reply(JsonElement id, object result) =>
 			Write(new Dictionary<string, object> { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = result });
 
 		void ReplyError(JsonElement id, int code, string message) =>
 			Write(new Dictionary<string, object> { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new { code, message } });
 
-		void Write(object message)
+		// Optional fields left unset are left out; a reply's null result is kept, as it is a
+		// dictionary entry.
+		static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
 		{
-			var body = JsonSerializer.SerializeToUtf8Bytes(message);
+			DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+		};
+
+				void Write(object message)
+		{
+			var body = JsonSerializer.SerializeToUtf8Bytes(message, JsonOptions);
 			var header = Encoding.ASCII.GetBytes("Content-Length: " + body.Length.ToString(CultureInfo.InvariantCulture) + "\r\n\r\n");
 			lock (_writeLock)
 			{
@@ -296,6 +483,77 @@ namespace FusePreview.Cli
 				Uri = uri;
 				Line = line;
 				Text = text;
+			}
+		}
+	}
+
+	// Listens to the preview of a project: connects, subscribes, and passes on what it sends,
+	// connecting again whenever the preview is not running or stops, until disposed.
+	sealed class PreviewListener : IDisposable
+	{
+		static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
+
+		readonly string _project;
+		readonly Action<IBinaryMessage> _onEvent;
+		readonly ManualResetEventSlim _stopped = new ManualResetEventSlim();
+		readonly object _lock = new object();
+		PreviewControlClient _client;
+
+		public PreviewListener(string project, Action<IBinaryMessage> onEvent)
+		{
+			_project = project;
+			_onEvent = onEvent;
+			new Thread(Listen) { IsBackground = true, Name = "Preview events" }.Start();
+		}
+
+		void Listen()
+		{
+			while (!_stopped.IsSet)
+			{
+				var connected = false;
+				try
+				{
+					var client = PreviewControlClient.Connect(_project, TimeSpan.FromSeconds(2));
+					lock (_lock)
+					{
+						if (_stopped.IsSet)
+						{
+							client.Dispose();
+							return;
+						}
+						_client = client;
+					}
+
+					client.Subscribe();
+					connected = true;
+					while (true)
+						_onEvent(client.ReadEvent());
+				}
+				catch (Exception e) when (e is PreviewControlException || e is ObjectDisposedException)
+				{
+				}
+				finally
+				{
+					lock (_lock)
+					{
+						_client?.Dispose();
+						_client = null;
+					}
+				}
+
+				// The problems were the stopped preview's.
+				if (connected && !_stopped.IsSet)
+					_onEvent(new ProjectIssues(new ProjectIssue[0]));
+				_stopped.Wait(RetryDelay);
+			}
+		}
+
+		public void Dispose()
+		{
+			lock (_lock)
+			{
+				_stopped.Set();
+				_client?.Dispose();
 			}
 		}
 	}
