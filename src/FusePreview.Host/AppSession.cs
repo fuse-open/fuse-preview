@@ -457,8 +457,31 @@ namespace Fuse.Preview
 					continue;
 				}
 
+				// A switch in the app's developer menu: on or off for every app, as from the terminal.
+				var command = message.TryParse(PreviewCommand.MessageType, PreviewCommand.ReadDataFrom);
+				if (command.HasValue)
+				{
+					OnMenuCommand(command.Value.Name);
+					continue;
+				}
+
 				TrackAppIssue(message);
 				fromApp.Report(message);
+			}
+		}
+
+		void OnMenuCommand(string name)
+		{
+			if (name == PreviewCommand.DesignOn || name == PreviewCommand.DesignOff)
+			{
+				var on = name == PreviewCommand.DesignOn;
+				_design.SetDesignMode(on);
+				PreviewLog.Info(on ? "Design mode on, from the app's developer menu." : "Design mode off, from the app's developer menu.");
+			}
+			else if (Tools.Parse(name, out var tool, out var on))
+			{
+				_design.SetTool(tool, on);
+				PreviewLog.Info(Tools.Describe(tool) + (on ? " on" : " off") + ", from the app's developer menu.");
 			}
 		}
 

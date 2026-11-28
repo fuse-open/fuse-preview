@@ -37,6 +37,8 @@ namespace Fuse.Preview
 		// (AppSession.Send), so an app that stopped reading does not hold it.
 		readonly object _designLock = new object();
 		bool _designMode;
+		// The debugging aids that are on.
+		readonly HashSet<string> _tools = new HashSet<string>();
 		Highlight _highlight = new Highlight("", 0);
 
 		/// <param name="onBuilt">Called with each target and the app built for it.</param>
@@ -103,6 +105,29 @@ namespace Fuse.Preview
 				if (on)
 					Broadcast(_highlight);
 				return apps;
+			}
+		}
+
+		// Debugging aids stay on for apps that connect later.
+		public int SetTool(string tool, bool on)
+		{
+			lock (_designLock)
+			{
+				if (on)
+					_tools.Add(tool);
+				else
+					_tools.Remove(tool);
+				return Broadcast(new PreviewCommand(tool + (on ? PreviewCommand.OnSuffix : PreviewCommand.OffSuffix)));
+			}
+		}
+
+		public bool ToggleTool(string tool, out int apps)
+		{
+			lock (_designLock)
+			{
+				var on = !_tools.Contains(tool);
+				apps = SetTool(tool, on);
+				return on;
 			}
 		}
 
@@ -197,6 +222,8 @@ namespace Fuse.Preview
 					session.Send(new PreviewCommand(PreviewCommand.DesignOn));
 					session.Send(_highlight);
 				}
+				foreach (var tool in _tools)
+					session.Send(new PreviewCommand(tool + PreviewCommand.OnSuffix));
 			}
 		}
 

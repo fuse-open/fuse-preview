@@ -87,6 +87,29 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void DebuggingAidsAreOnOrOff()
+		{
+			Assert.True(Parse("bounds", "on").DesignOn);
+			Assert.True(Parse("network", "off").IsTool);
+			Assert.Contains("'perf' expects on or off", ParseError("perf"));
+			Assert.False(Parse("stats").IsTool);
+
+			Assert.True(Tools.Parse("triggers-on", out var tool, out var on));
+			Assert.Equal(("triggers", true), (tool, on));
+			Assert.False(Tools.Parse("design-on", out _, out _));
+		}
+
+		[Fact]
+		public void AToolTurnsOnForTheApps()
+		{
+			var design = new FakeDesign();
+			var answer = Answer(Control(design).Handle(new PreviewCommand("bounds-on")));
+			Assert.True(answer.Done);
+			Assert.Equal("Layout bounds on for 1 app", answer.Text);
+			Assert.Equal(("bounds", true), Assert.Single(design.Tools));
+		}
+
+		[Fact]
 		public void TreeInspectAndJs()
 		{
 			var tree = Parse("tree", "--all", "--json", "app");
@@ -198,6 +221,14 @@ namespace FusePreview.Tests
 			public int SetHighlight(Highlight highlight)
 			{
 				Highlights.Add(highlight);
+				return Apps;
+			}
+
+			public readonly List<(string Tool, bool On)> Tools = new List<(string, bool)>();
+
+			public int SetTool(string tool, bool on)
+			{
+				Tools.Add((tool, on));
 				return Apps;
 			}
 		}

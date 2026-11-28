@@ -184,8 +184,14 @@ namespace FusePreview.Cli
 		public const string Tree = "tree";
 		public const string Inspect = "inspect";
 		public const string JavaScript = "js";
+		public const string Stats = "stats";
 
-		static readonly string[] Commands = { Highlight, Design, Tree, Inspect, JavaScript };
+		// The debugging aids, on or off like design mode.
+		static readonly string[] ToolCommands = Tools.All;
+
+		static readonly string[] Commands = new[] { Highlight, Design, Tree, Inspect, JavaScript, Stats }.Concat(ToolCommands).ToArray();
+
+		public bool IsTool => ToolCommands.Contains(Command);
 
 		public string Command;
 		// As typed: relative to the current directory, or full.
@@ -250,10 +256,10 @@ namespace FusePreview.Cli
 				values.RemoveAt(0);
 			}
 
-			if (options.Command == Design)
+			if (options.Command == Design || options.IsTool)
 			{
 				if (values.Count == 0 || (values[0] != "on" && values[0] != "off"))
-					throw new UsageException("'design' expects on or off, e.g. 'fuse-preview design on'.");
+					throw new UsageException("'" + options.Command + "' expects on or off, e.g. 'fuse-preview " + options.Command + " on'.");
 				options.DesignOn = values[0] == "on";
 				values.RemoveAt(0);
 			}

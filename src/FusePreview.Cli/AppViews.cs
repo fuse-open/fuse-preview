@@ -19,6 +19,9 @@ namespace FusePreview.Cli
 			if (options.Command == ControlOptions.JavaScript)
 				return options.Code != null ? Evaluate(client, options.Code) : Prompt(client);
 
+			if (options.Command == ControlOptions.Stats)
+				return Stats(client);
+
 			var reply = options.Command == ControlOptions.Tree
 				? client.Ask(AppQuery.Tree, options.All ? "all" : "")
 				: client.Ask(AppQuery.Inspect, file != null ? file + ":" + options.Line : options.TreePath);
@@ -40,6 +43,27 @@ namespace FusePreview.Cli
 					else
 						PrintElement(json.RootElement, names);
 				}
+			}
+			return 0;
+		}
+
+		static int Stats(PreviewControlClient client)
+		{
+			var reply = client.Ask(AppQuery.Stats, "");
+			if (!reply.Succeeded)
+			{
+				Console.Error.WriteLine(reply.Message);
+				return 1;
+			}
+			using (var json = JsonDocument.Parse(reply.Message))
+			{
+				var s = json.RootElement;
+				Console.WriteLine("Over " + s.GetProperty("seconds").GetRawText() + " s: "
+					+ s.GetProperty("frames").GetRawText() + " frames, " + s.GetProperty("fps").GetRawText() + " fps");
+				Console.WriteLine("Frame time: average " + s.GetProperty("average").GetRawText() + " ms, longest "
+					+ s.GetProperty("longest").GetRawText() + " ms; " + s.GetProperty("slow").GetRawText()
+					+ " frames over 33 ms (a dropped frame or more at 30 fps)");
+				Console.WriteLine("Elements: " + s.GetProperty("elements").GetRawText() + ", " + s.GetProperty("visible").GetRawText() + " visible");
 			}
 			return 0;
 		}

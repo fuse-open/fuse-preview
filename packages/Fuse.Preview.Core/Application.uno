@@ -53,6 +53,7 @@ namespace Outracks.Simulator.Client
 			}
 
 			_developerMenu = new Outracks.Simulator.DeveloperMenu();
+			ListenForMenuGestures();
 			_errorOverlay = new Outracks.Simulator.ErrorOverlay();
 			_designOverlay = new Outracks.Simulator.DesignOverlay();
 			_designOverlay.Selected = OnElementSelected;
@@ -136,6 +137,88 @@ namespace Outracks.Simulator.Client
 				return;
 			_designMode = on;
 			UpdateDesignMode();
+			_developerMenu.Refresh();
+		}
+
+		public bool DesignMode
+		{
+			get { return _designMode; }
+		}
+
+		// Whether the app is connected to fuse-preview, which design mode needs.
+		public bool IsConnected
+		{
+			get { return _state is Connected; }
+		}
+
+		// A switch in the developer menu: the host turns it on or off for every app, as the
+		// terminal does, and tells this one too; it is set here at once as well, so the menu
+		// does not wait for the answer.
+		public void SwitchFromMenu(string name, bool on)
+		{
+			if (name == Protocol.PreviewCommand.Design)
+			{
+				SendToHost(new Protocol.PreviewCommand(on ? Protocol.PreviewCommand.DesignOn : Protocol.PreviewCommand.DesignOff));
+				SetDesignMode(on && IsConnected);
+				return;
+			}
+			SendToHost(new Protocol.PreviewCommand(name + (on ? Protocol.PreviewCommand.OnSuffix : Protocol.PreviewCommand.OffSuffix)));
+			SetTool(name, on);
+		}
+
+		// Debugging aids, each on or off (PreviewCommand.Bounds...). The overlays sit in front of
+		// the app and take no touches.
+		BoundsOverlay _boundsOverlay;
+		PerformanceOverlay _performanceOverlay;
+		TriggerLog _triggerLog;
+		bool _networkLog;
+
+		public bool IsToolOn(string tool)
+		{
+			if (tool == Protocol.PreviewCommand.Bounds)
+				return _boundsOverlay != null;
+			if (tool == Protocol.PreviewCommand.Performance)
+				return _performanceOverlay != null;
+			if (tool == Protocol.PreviewCommand.Triggers)
+				return _triggerLog != null;
+			if (tool == Protocol.PreviewCommand.Network)
+				return _networkLog;
+			return false;
+		}
+
+		public void SetTool(string tool, bool on)
+		{
+			if (tool == Protocol.PreviewCommand.Bounds)
+				_boundsOverlay = SetOverlay(_boundsOverlay, on ? new BoundsOverlay() : null);
+			else if (tool == Protocol.PreviewCommand.Performance)
+				_performanceOverlay = SetOverlay(_performanceOverlay, on ? new PerformanceOverlay() : null);
+			else if (tool == Protocol.PreviewCommand.Triggers)
+			{
+				if (_triggerLog != null)
+					_triggerLog.Stop();
+				_triggerLog = on ? new TriggerLog() : null;
+				if (_triggerLog != null)
+					_triggerLog.Start();
+			}
+			else if (tool == Protocol.PreviewCommand.Network)
+			{
+				_networkLog = on;
+				NetworkLog.Set(on);
+			}
+			_developerMenu.Refresh();
+		}
+
+		// Keeps an overlay that is on, as the command may come again, e.g. when reconnecting.
+		T SetOverlay<T>(T current, T wanted) where T : Visual
+		{
+			if (wanted != null && current != null)
+				return current;
+			if (current != null)
+				Children.Remove(current);
+			// Behind the developer menu, which may be the one turning it on.
+			if (wanted != null)
+				Children.Insert(Children.Contains(_developerMenu) ? 1 : 0, wanted);
+			return wanted;
 		}
 
 		// A tap in design mode: the host outlines the element in every app (sending this app a
@@ -268,6 +351,36 @@ namespace Outracks.Simulator.Client
 		{
 			if (!Children.Contains(_developerMenu))
 				Children.Insert(0, _developerMenu);
+		}
+
+		void ToggleDeveloperMenu()
+		{
+			if (Children.Contains(_developerMenu) && _developerMenu.Parent != null)
+				CloseDeveloperMenu();
+			else
+				OpenDeveloperMenu();
+		}
+
+		// Besides the three-finger hold, which simulators make hard: shaking the device (Device >
+		// Shake, Ctrl+Cmd+Z, in the iOS simulator) and the menu key (Cmd+M in the Android emulator,
+		// or 'adb shell input keyevent 82').
+		void ListenForMenuGestures()
+		{
+			Keyboard.KeyPressed.AddGlobalHandler(OnKeyPressed);
+			if defined(iOS)
+				ShakeListener.Listen(OnShake);
+		}
+
+		void OnKeyPressed(object sender, KeyPressedArgs args)
+		{
+			if (args.Key == Uno.Platform.Key.MenuButton)
+				ToggleDeveloperMenu();
+		}
+
+		// On iOS's main thread.
+		void OnShake()
+		{
+			UpdateManager.PostAction(ToggleDeveloperMenu);
 		}
 
 		public void CloseDeveloperMenu()

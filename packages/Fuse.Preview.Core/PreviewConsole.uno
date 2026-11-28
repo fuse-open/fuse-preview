@@ -43,6 +43,14 @@ namespace Outracks.Simulator.Client
 			Application.Instance.Children.Add(host);
 		}
 
+		// Runs code without answering anyone, e.g. to set up the network log.
+		public static void Run(string code)
+		{
+			Evaluate(NoAnswer, code);
+		}
+
+		const int NoAnswer = 0;
+
 		// Shows the result as JSON where it can, and waits for a promise.
 		static string Script(int id, string code)
 		{
@@ -71,7 +79,10 @@ namespace Outracks.Simulator.Client
 		object OnAnswer(Fuse.Scripting.Context context, object[] args)
 		{
 			var id = (int)Fuse.Marshal.ToDouble(args[0]);
-			AppQueries.Send(id, Fuse.Marshal.ToBool(args[1]), args[2] as string ?? "");
+			if (id != NoAnswer)
+				AppQueries.Send(id, Fuse.Marshal.ToBool(args[1]), args[2] as string ?? "");
+			else if (!Fuse.Marshal.ToBool(args[1]))
+				Uno.Diagnostics.Log.Error("fuse-preview could not run its JavaScript: " + (args[2] as string));
 			UpdateManager.PostAction(new Removal(id).Run);
 			return null;
 		}

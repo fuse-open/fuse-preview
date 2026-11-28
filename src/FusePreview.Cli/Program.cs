@@ -166,8 +166,16 @@ namespace FusePreview.Cli
 				using (var client = PreviewControlClient.Connect(project))
 				{
 					if (options.Command == ControlOptions.Tree || options.Command == ControlOptions.Inspect
-						|| options.Command == ControlOptions.JavaScript)
+						|| options.Command == ControlOptions.JavaScript || options.Command == ControlOptions.Stats)
 						return AppViews.Run(client, options, file, project);
+
+					if (options.IsTool)
+					{
+						var answer = client.Send(new Outracks.Simulator.Protocol.PreviewCommand(options.Command
+							+ (options.DesignOn ? Outracks.Simulator.Protocol.PreviewCommand.OnSuffix : Outracks.Simulator.Protocol.PreviewCommand.OffSuffix)));
+						(answer.Succeeded ? Console.Out : Console.Error).WriteLine(answer.Message);
+						return answer.Succeeded ? 0 : 1;
+					}
 
 					var reply = options.Command == ControlOptions.Design ? client.SetDesignMode(options.DesignOn)
 						: options.Clear ? client.ClearHighlight()
@@ -198,6 +206,8 @@ namespace FusePreview.Cli
 			Console.WriteLine("       fuse-preview tree [--all] [--json] [project]");
 			Console.WriteLine("       fuse-preview inspect <place>|<file>:<line> [--json] [project]");
 			Console.WriteLine("       fuse-preview js [code] [--project <project>]");
+			Console.WriteLine("       fuse-preview bounds|perf|triggers|network on|off [project]");
+			Console.WriteLine("       fuse-preview stats [project]");
 			Console.WriteLine("       fuse-preview lsp");
 			Console.WriteLine();
 			Console.WriteLine("Targets (give several to preview on all of them at once):");
@@ -254,6 +264,11 @@ namespace FusePreview.Cli
 			Console.WriteLine("                           first element made from <file>:<line>");
 			Console.WriteLine("  js [code]                run JavaScript in the app and print the result; without code,");
 			Console.WriteLine("                           a prompt for one line after another");
+			Console.WriteLine("  bounds on|off            outline every element in the apps (l in the preview terminal)");
+			Console.WriteLine("  perf on|off              a frame rate counter in the apps (p)");
+			Console.WriteLine("  triggers on|off          log the triggers that turn on and off, e.g. WhileTrue (t)");
+			Console.WriteLine("  network on|off           log the apps' network requests (n)");
+			Console.WriteLine("  stats                    frame rate, slow frames and element count, over two seconds");
 			Console.WriteLine("  lsp                      a language server for editors: the outline follows the");
 			Console.WriteLine("                           cursor in UX files (see the README)");
 			Console.WriteLine("Without project, the file's project is used, or the one in the current directory.");

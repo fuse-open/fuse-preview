@@ -16,6 +16,8 @@ namespace Fuse.Preview
 		bool DesignMode { get; }
 		int SetDesignMode(bool on);
 		int SetHighlight(Highlight highlight);
+		// A debugging aid (PreviewCommand.Bounds...) on or off for every app.
+		int SetTool(string tool, bool on);
 	}
 
 	// Carries out what a control tool on this machine sends, e.g. 'fuse-preview highlight' or
@@ -62,6 +64,11 @@ namespace Fuse.Preview
 				return OnDesignMode(true);
 			if (command.HasValue && command.Value.Name == PreviewCommand.DesignOff)
 				return OnDesignMode(false);
+			if (command.HasValue && Tools.Parse(command.Value.Name, out var tool, out var on))
+			{
+				var apps = _state.SetTool(tool, on);
+				return Done(Tools.Describe(tool) + (on ? " on" : " off") + (apps == 0 ? "; no app is connected yet" : " for " + Apps(apps)));
+			}
 
 			return Failed("This fuse-preview cannot do " + message.Type
 				+ (command.HasValue ? " '" + command.Value.Name + "'" : "") + "; it may be older than the tool asking.");
@@ -165,7 +172,7 @@ namespace Fuse.Preview
 				yield return Path.GetFullPath(path);
 		}
 
-		static string Apps(int count) => count + (count == 1 ? " app" : " apps");
+		internal static string Apps(int count) => count + (count == 1 ? " app" : " apps");
 
 		static IBinaryMessage Done(string text) => new DebugLog("host", "host", text);
 

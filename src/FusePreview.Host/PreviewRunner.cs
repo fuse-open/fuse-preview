@@ -112,7 +112,7 @@ namespace Fuse.Preview
 
 				if (!Console.IsInputRedirected)
 				{
-					PreviewLog.Info("Press r to restart the apps, b to rebuild them, m to open the developer menu, d for design mode, h for help.");
+					PreviewLog.Info("Press r to restart the apps, b to rebuild them, m to open the developer menu, d for design mode, h for more.");
 					new Thread(() => ReadKeys(server)) { IsBackground = true }.Start();
 				}
 				else
@@ -258,17 +258,39 @@ namespace Fuse.Preview
 								+ " Press d to leave."
 							: "Design mode off.");
 						break;
+					case 'l':
+						ToggleTool(server, PreviewCommand.Bounds);
+						break;
+					case 'p':
+						ToggleTool(server, PreviewCommand.Performance);
+						break;
+					case 't':
+						ToggleTool(server, PreviewCommand.Triggers);
+						break;
+					case 'n':
+						ToggleTool(server, PreviewCommand.Network);
+						break;
 					case 'h':
 					case '?':
 						PreviewLog.Info("r  restart the apps from a clean state, without rebuilding");
 						PreviewLog.Info("b  rebuild the app and install it again, as when its code changes");
-						PreviewLog.Info("m  open the developer menu in the apps");
+						PreviewLog.Info("m  open the developer menu in the apps: the debugging aids, the elements, a JavaScript console");
 						PreviewLog.Info("d  design mode on or off: the apps ignore touches and outline the UX an editor points at");
+						PreviewLog.Info("l  layout bounds on or off: every element outlined");
+						PreviewLog.Info("p  a frame rate counter on or off");
+						PreviewLog.Info("t  log the triggers that turn on and off");
+						PreviewLog.Info("n  log the network requests");
 						PreviewLog.Info("h  show this help");
 						PreviewLog.Info("Ctrl+C  stop fuse-preview");
 						break;
 				}
 			}
+		}
+
+		static void ToggleTool(SimulatorServer server, string tool)
+		{
+			var on = server.ToggleTool(tool, out var apps);
+			PreviewLog.Info(Tools.Describe(tool) + (on ? " on" : " off") + (apps == 0 && on ? "; apps that connect get it too." : "."));
 		}
 
 		static void Report(string action, int apps)

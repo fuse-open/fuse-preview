@@ -42,6 +42,8 @@
 		"./Reflection/*.uno",
 		"iOS/QrScanner.h:ObjCHeader:iOS",
 		"iOS/QrScanner.mm:ObjCSource:iOS",
+		"iOS/ShakeListener.h:ObjCHeader:iOS",
+		"iOS/ShakeListener.mm:ObjCSource:iOS",
 	],
 }
 

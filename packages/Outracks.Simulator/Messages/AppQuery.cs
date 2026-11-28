@@ -18,6 +18,8 @@ namespace Outracks.Simulator.Protocol
 		public const string Inspect = "inspect";
 		// Argument: the code.
 		public const string JavaScript = "js";
+		// How smoothly the app runs, measured over two seconds, and how many elements it has.
+		public const string Stats = "stats";
 
 		public string Type { get { return MessageType; } }
 

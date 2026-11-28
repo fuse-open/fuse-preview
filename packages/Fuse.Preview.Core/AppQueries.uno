@@ -31,6 +31,8 @@ namespace Outracks.Simulator.Client
 				}
 				else if (query.Kind == AppQuery.JavaScript)
 					PreviewConsole.Evaluate(query.Id, query.Argument);
+				else if (query.Kind == AppQuery.Stats)
+					new StatsSampler(query.Id).Start();
 				else
 					Send(query.Id, false, "This app cannot answer '" + query.Kind + "'; it was built by an older fuse-preview.");
 			}
@@ -40,12 +42,59 @@ namespace Outracks.Simulator.Client
 			}
 		}
 
-		internal static void Send(int id, bool succeeded, string text)
+		// Questions the developer menu asks, answered here rather than sent to the host. Their ids
+		// are negative, so they never meet the host's.
+		static readonly Dictionary<int, Action<bool, string>> _local = new Dictionary<int, Action<bool, string>>();
+		static int _lastLocalId;
+
+		// onAnswer is called on the UI thread.
+		internal static void AskHere(string kind, string argument, Action<bool, string> onAnswer)
 		{
-			Application.Instance.SendToHost(new AppAnswer(id, succeeded, text));
+			var id = 0;
+			lock (_local)
+			{
+				id = --_lastLocalId;
+				_local[id] = onAnswer;
+			}
+			Answer(new AppQuery(id, kind, argument));
 		}
 
-		static Node Root
+		// Any thread: JavaScript answers on its own.
+		internal static void Send(int id, bool succeeded, string text)
+		{
+			if (id < 0)
+				UpdateManager.PostAction(new LocalAnswer(id, succeeded, text).Deliver);
+			else
+				Application.Instance.SendToHost(new AppAnswer(id, succeeded, text));
+		}
+
+		sealed class LocalAnswer
+		{
+			readonly int _id;
+			readonly bool _succeeded;
+			readonly string _text;
+
+			public LocalAnswer(int id, bool succeeded, string text)
+			{
+				_id = id;
+				_succeeded = succeeded;
+				_text = text;
+			}
+
+			public void Deliver()
+			{
+				Action<bool, string> onAnswer = null;
+				lock (_local)
+				{
+					if (_local.TryGetValue(_id, out onAnswer))
+						_local.Remove(_id);
+				}
+				if (onAnswer != null)
+					onAnswer(_succeeded, _text);
+			}
+		}
+
+		internal static Node Root
 		{
 			get { return Context.App; }
 		}
@@ -201,7 +250,7 @@ namespace Outracks.Simulator.Client
 		}
 
 		// Name, value, name, value...: what decides where an element is and how it looks.
-		static List<string> Properties(Node node)
+		internal static List<string> Properties(Node node)
 		{
 			var p = new List<string>();
 			var visual = node as Visual;
@@ -302,6 +351,16 @@ namespace Outracks.Simulator.Client
 		static void WriteData(StringBuilder json, Node node)
 		{
 			json.Append(",\"data\":[");
+			var data = Data(node);
+			for (var i = 0; i < data.Count; i += 2)
+				json.Append((i > 0 ? "," : "") + "{\"from\":" + Quote(data[i]) + ",\"value\":" + Quote(data[i + 1]) + "}");
+			json.Append("]");
+		}
+
+		// Where each comes from, then the data as text: from, value, from, value...
+		internal static List<string> Data(Node node)
+		{
+			var found = new List<string>();
 			var seen = new List<object>();
 			for (var n = node; n != null; n = n.ContextParent)
 			{
@@ -314,8 +373,8 @@ namespace Outracks.Simulator.Client
 				var subtree = parent as Node.ISubtreeDataProvider;
 				if (subtree != null)
 				{
-					var primeStops = Collect(json, seen, parent, subtree, n, Node.DataType.Prime);
-					var keyStops = Collect(json, seen, parent, subtree, n, Node.DataType.Key);
+					var primeStops = Collect(found, seen, parent, subtree, n, Node.DataType.Prime);
+					var keyStops = Collect(found, seen, parent, subtree, n, Node.DataType.Key);
 					if (primeStops && keyStops)
 						break;
 				}
@@ -329,40 +388,38 @@ namespace Outracks.Simulator.Client
 					var provider = sibling as Node.ISiblingDataProvider;
 					if (provider != null)
 					{
-						var primeStops = Collect(json, seen, sibling, provider, Node.DataType.Prime);
-						var keyStops = Collect(json, seen, sibling, provider, Node.DataType.Key);
+						var primeStops = Collect(found, seen, sibling, provider, Node.DataType.Prime);
+						var keyStops = Collect(found, seen, sibling, provider, Node.DataType.Key);
 						stop = primeStops && keyStops;
 					}
 				}
 				if (stop)
 					break;
 			}
-			json.Append("]");
+			return found;
 		}
 
 		// True when the lookup stops here.
-		static bool Collect(StringBuilder json, List<object> seen, Node from, Node.ISubtreeDataProvider provider, Node child, Node.DataType type)
+		static bool Collect(List<string> found, List<object> seen, Node from, Node.ISubtreeDataProvider provider, Node child, Node.DataType type)
 		{
 			object data;
 			var result = provider.TryGetDataProvider(child, type, out data);
-			Found(json, seen, from, data);
+			Found(found, seen, from, data);
 			return result != Node.ContextDataResult.Continue;
 		}
 
-		static bool Collect(StringBuilder json, List<object> seen, Node from, Node.ISiblingDataProvider provider, Node.DataType type)
+		static bool Collect(List<string> found, List<object> seen, Node from, Node.ISiblingDataProvider provider, Node.DataType type)
 		{
 			object data;
 			var result = provider.TryGetDataProvider(type, out data);
-			Found(json, seen, from, data);
+			Found(found, seen, from, data);
 			return result != Node.ContextDataResult.Continue;
 		}
 
-		static void Found(StringBuilder json, List<object> seen, Node from, object data)
+		static void Found(List<string> found, List<object> seen, Node from, object data)
 		{
 			if (data == null || seen.Contains(data))
 				return;
-			if (seen.Count > 0)
-				json.Append(",");
 			seen.Add(data);
 
 			var source = TypeName(from);
@@ -370,7 +427,8 @@ namespace Outracks.Simulator.Client
 				source += " " + from.SourceFileName.Replace('\\', '/') + ":" + from.SourceLineNumber;
 			var text = new StringBuilder();
 			Describe(text, data, 3, "");
-			json.Append("{\"from\":" + Quote(source) + ",\"value\":" + Quote(text.ToString()) + "}");
+			found.Add(source);
+			found.Add(text.ToString());
 		}
 
 		// Data as text, a few levels deep: objects with their keys, arrays and Observables with
@@ -447,7 +505,19 @@ namespace Outracks.Simulator.Client
 			text.Append(value.ToString());
 		}
 
-		static string TypeName(Node node)
+		// "WhileTrue MainView.ux:20", "Panel #menu MainView.ux:12": for logs.
+		internal static string Describe(Node node)
+		{
+			var text = TypeName(node);
+			var name = NameOf(node);
+			if (name != null)
+				text += " #" + name;
+			if (node.SourceFileName != null)
+				text += " " + node.SourceFileName.Replace('\\', '/') + ":" + node.SourceLineNumber;
+			return text;
+		}
+
+		internal static string TypeName(Node node)
 		{
 			// The preview stands in for the app's App.
 			if (node == Root)
@@ -456,7 +526,7 @@ namespace Outracks.Simulator.Client
 			return name.Substring(name.LastIndexOf('.') + 1);
 		}
 
-		static string NameOf(Node node)
+		internal static string NameOf(Node node)
 		{
 			var name = (string)node.Name;
 			return string.IsNullOrEmpty(name) ? null : name;
@@ -473,7 +543,7 @@ namespace Outracks.Simulator.Client
 		}
 
 		// To one decimal, without float noise ("411.4", not "411.429993").
-		static string Number(float value)
+		internal static string Number(float value)
 		{
 			var tenths = (int)Math.Floor(value * 10 + 0.5f);
 			var sign = tenths < 0 ? "-" : "";

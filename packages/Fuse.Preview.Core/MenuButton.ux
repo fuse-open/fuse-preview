@@ -1,0 +1,9 @@
+<!-- A button of the developer menu. -->
+<ButtonBase ux:Class="Outracks.Simulator.MenuButton" Height="40" HitTestMode="LocalBoundsAndChildren" Fill="#363C45">
+	<float4 ux:Property="Fill" />
+	<Rectangle ux:Name="Background" Layer="Background" CornerRadius="10" Color="{Property this.Fill}" />
+	<Text Value="{Property this.Text}" FontSize="15" Color="#FFF" Alignment="Center" TextAlignment="Center" />
+	<WhilePressed>
+		<Change Background.Opacity="0.7" Duration="0.05" />
+	</WhilePressed>
+</ButtonBase>

@@ -243,6 +243,10 @@ namespace Outracks.Simulator.Client
 				app.SetDesignMode(true);
 			else if (command.Name == PreviewCommand.DesignOff)
 				app.SetDesignMode(false);
+			else if (command.Name.EndsWith(PreviewCommand.OnSuffix))
+				app.SetTool(command.Name.Substring(0, command.Name.Length - PreviewCommand.OnSuffix.Length), true);
+			else if (command.Name.EndsWith(PreviewCommand.OffSuffix))
+				app.SetTool(command.Name.Substring(0, command.Name.Length - PreviewCommand.OffSuffix.Length), false);
 
 			return this;
 		}

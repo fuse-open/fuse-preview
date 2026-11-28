@@ -1,48 +1,83 @@
 ﻿<!--
-	The preview's developer menu. It opens over the previewed app with a three-finger hold,
-	or with 'm' in the fuse-preview terminal. Tapping outside the card closes it.
+	The preview's developer menu, over the previewed app: restarting it, the debugging aids, and
+	a look inside it (its elements, a JavaScript console, how fast it draws). It opens by shaking
+	the device (Ctrl+Cmd+Z in the iOS simulator), the menu key (Cmd+M in the Android emulator), a
+	three-finger hold, or 'm' in the fuse-preview terminal. Tapping outside the card closes it.
+	The switches, the element list and the answers are filled in by DeveloperMenu.ux.uno.
 -->
 <Panel ux:Class="Outracks.Simulator.DeveloperMenu">
+	<Text ux:Class="Outracks.Simulator.MenuSection" FontSize="12" Color="#7D8590" Margin="2,10,2,0" />
+	<Text ux:Class="Outracks.Simulator.MenuNote" FontSize="12" Color="#9AA3AD" TextWrapping="Wrap" Margin="2,0" />
+
 	<ClientPanel>
-		<StackPanel Alignment="Center" Width="300" Margin="24" Padding="20" ItemSpacing="10">
+		<DockPanel Alignment="TopCenter" Width="92%" MaxWidth="420" MaxHeight="94%" Margin="0,12">
 			<Rectangle Layer="Background" CornerRadius="16" Color="#1F2329" />
 
-			<StackPanel ItemSpacing="2" Margin="0,0,0,6">
-				<Text Value="Fuse Preview" FontSize="20" Color="#FFF" TextAlignment="Center" />
-				<Text ux:Name="AppInfo" FontSize="13" Color="#9AA3AD" TextAlignment="Center" TextWrapping="Wrap" />
-			</StackPanel>
+			<DockPanel Dock="Top" Padding="16,14,12,6">
+				<Panel ux:Name="BackButtonOfPage" Dock="Left" Visibility="Collapsed" Clicked="ShowMain"
+					HitTestMode="LocalBounds" Padding="0,0,12,0">
+					<Text Value="‹ Back" FontSize="15" Color="#58A6FF" Alignment="CenterLeft" />
+				</Panel>
+				<Panel Dock="Right" Clicked="Close" HitTestMode="LocalBounds" Padding="12,0,4,0">
+					<Text Value="Close" FontSize="15" Color="#58A6FF" Alignment="CenterRight" />
+				</Panel>
+				<StackPanel ItemSpacing="2">
+					<Text ux:Name="Title" Value="Fuse Preview" FontSize="18" Color="#FFF" />
+					<Text ux:Name="AppInfo" FontSize="12" Color="#9AA3AD" TextWrapping="Wrap" />
+				</StackPanel>
+			</DockPanel>
 
-			<Panel ux:Name="RestartButton" Height="44" Clicked="Restart" HitTestMode="LocalBounds">
-				<Rectangle Layer="Background" CornerRadius="10" Color="#2F80ED" />
-				<Text Value="Restart app" Color="#FFF" Alignment="Center" />
-				<WhilePressed>
-					<Change RestartButton.Opacity="0.7" Duration="0.05" />
-				</WhilePressed>
-			</Panel>
-			<Text Value="Runs the current UX again from a clean state, without rebuilding."
-				FontSize="12" Color="#9AA3AD" TextWrapping="Wrap" Margin="2,0,2,4" />
+			<ScrollView ux:Name="Scroll">
+				<Panel Padding="16,4,16,16">
+					<StackPanel ux:Name="MainPage" ItemSpacing="8">
+						<Grid ColumnCount="2" CellSpacing="8">
+							<Outracks.Simulator.MenuButton Text="Restart app" Fill="#2F80ED" Clicked="Restart" />
+							<Outracks.Simulator.MenuButton Text="Back button" Clicked="GoBack" />
+						</Grid>
 
-			<Panel ux:Name="BackButton" Height="44" Clicked="GoBack" HitTestMode="LocalBounds">
-				<Rectangle Layer="Background" CornerRadius="10" Color="#363C45" />
-				<Text Value="Back button" Color="#FFF" Alignment="Center" />
-				<WhilePressed>
-					<Change BackButton.Opacity="0.7" Duration="0.05" />
-				</WhilePressed>
-			</Panel>
-			<Text Value="Sends the app a hardware back button press, which iPhones do not have."
-				FontSize="12" Color="#9AA3AD" TextWrapping="Wrap" Margin="2,0,2,4" />
+						<Outracks.Simulator.MenuSection Value="DEBUGGING AIDS · FOR EVERY CONNECTED APP" />
+						<StackPanel ux:Name="Switches" ItemSpacing="2" />
 
-			<Panel ux:Name="CloseButton" Height="44" Clicked="Close" HitTestMode="LocalBounds">
-				<Rectangle Layer="Background" CornerRadius="10" Color="#363C45" />
-				<Text Value="Close" Color="#FFF" Alignment="Center" />
-				<WhilePressed>
-					<Change CloseButton.Opacity="0.7" Duration="0.05" />
-				</WhilePressed>
-			</Panel>
+						<Outracks.Simulator.MenuSection Value="LOOK INSIDE" />
+						<Outracks.Simulator.MenuButton Text="Elements" Clicked="ShowElements" />
+						<Outracks.Simulator.MenuButton Text="JavaScript console" Clicked="ShowConsole" />
+						<Outracks.Simulator.MenuButton ux:Name="StatsButton" Text="Measure performance (2 s)" Clicked="MeasureStats" />
+						<Text ux:Name="StatsText" Visibility="Collapsed" FontSize="13" Color="#E6EDF3" TextWrapping="Wrap" Margin="2,2" />
 
-			<Text Value="Open this menu with a three-finger hold, or press m in the fuse-preview terminal."
-				FontSize="11" Color="#6E7781" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0" />
-		</StackPanel>
+						<Text Value="Open this menu by shaking the device (Ctrl+Cmd+Z in the iOS simulator), with the menu key (Cmd+M in the Android emulator), a three-finger hold, or m in the fuse-preview terminal."
+							FontSize="11" Color="#6E7781" TextWrapping="Wrap" Margin="2,10,2,0" />
+					</StackPanel>
+
+					<!-- One element: what it is, its properties, the data its bindings see, its children. -->
+					<StackPanel ux:Name="ElementsPage" ItemSpacing="6" Visibility="Collapsed">
+						<Text ux:Name="ElementPath" FontSize="12" Color="#7D8590" TextWrapping="Wrap" />
+						<Outracks.Simulator.MenuButton ux:Name="ParentButton" Text="‹ Parent" Clicked="ShowParent" />
+						<Outracks.Simulator.MenuSection Value="CHILDREN" ux:Name="ChildrenSection" />
+						<StackPanel ux:Name="ChildList" ItemSpacing="4" />
+						<Outracks.Simulator.MenuSection Value="PROPERTIES" />
+						<Text ux:Name="PropertiesText" FontSize="12" Color="#E6EDF3" TextWrapping="Wrap" />
+						<Outracks.Simulator.MenuSection Value="DATA ITS BINDINGS SEE" ux:Name="DataSection" />
+						<Text ux:Name="DataText" FontSize="12" Color="#E6EDF3" TextWrapping="Wrap" />
+						<Outracks.Simulator.MenuButton Text="Refresh" Clicked="RefreshElement" />
+					</StackPanel>
+
+					<StackPanel ux:Name="ConsolePage" ItemSpacing="8" Visibility="Collapsed">
+						<Outracks.Simulator.MenuNote Value="Runs in the app's global scope; require() works, e.g. require('FuseJS/Environment').android" />
+						<Panel>
+							<Rectangle Layer="Background" CornerRadius="8" Color="#0D1117" />
+							<TextInput ux:Name="Code" Margin="10,8" FontSize="14" TextColor="#E6EDF3" PlaceholderText="JavaScript"
+								PlaceholderColor="#6E7781" AutoCapitalizationHint="None" AutoCorrectHint="Disabled" ActionStyle="Go"
+								ActionTriggered="RunCode" />
+						</Panel>
+						<Grid ColumnCount="2" CellSpacing="8">
+							<Outracks.Simulator.MenuButton Text="Run" Fill="#2F80ED" Clicked="RunCode" />
+							<Outracks.Simulator.MenuButton Text="Clear" Clicked="ClearConsole" />
+						</Grid>
+						<Text ux:Name="ConsoleText" FontSize="12" Color="#E6EDF3" TextWrapping="Wrap" />
+					</StackPanel>
+				</Panel>
+			</ScrollView>
+		</DockPanel>
 	</ClientPanel>
 
 	<!-- Behind the card: tapping outside it closes the menu. -->

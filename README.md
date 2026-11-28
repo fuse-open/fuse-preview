@@ -163,15 +163,33 @@ Press a key in the terminal where fuse-preview runs:
 | `b` | rebuild the app and install it again, as when its code changes       |
 | `m` | open the developer menu in every app                                 |
 | `d` | turn [design mode](#design-mode-and-highlighting) on or off          |
+| `l`, `p`, `t`, `n` | layout bounds, frame rate counter, trigger log, network log ([debugging](#looking-inside-the-running-app)) |
 | `h` | show these keys                                                      |
 
-The **developer menu** in the app can also be opened by holding three fingers on
-the screen for a second. It shows which app and device you are on, and has:
+The **developer menu** puts every debugging feature in the app itself, so you
+need no second terminal. Besides `m`, it opens by:
+
+- shaking the device; in the iOS simulator, **Device > Shake** (Ctrl+Cmd+Z);
+- the menu key; in the Android emulator, Cmd+M (Ctrl+M on Windows and Linux),
+  or `adb shell input keyevent 82`;
+- holding three fingers on the screen for a second.
+
+It shows which app and device you are on, and has:
 
 - **Restart app**: run the current UX again from a clean state, for example to
   test what the app does at startup.
 - **Back button**: send the app a hardware back button press, to test back
   navigation on iPhones, which have no back button.
+- Switches for **design mode** and the [debugging aids](#looking-inside-the-running-app)
+  (layout bounds, frame rate counter, trigger log, network log). They work as
+  the keys in the terminal do: on or off for every connected app, and the
+  terminal says so. The logs still print in the terminal.
+- **Elements**: the app's elements, starting at the top. Tap one to see its
+  children, its properties and the data its bindings see, as
+  `fuse-preview inspect` shows them.
+- **JavaScript console**: run JavaScript in the app, as `fuse-preview js` does.
+- **Measure performance**: the frame rate and frame times over two seconds, as
+  `fuse-preview stats` measures them (with the menu drawn too).
 
 ### Design mode and highlighting
 
@@ -297,6 +315,7 @@ Zed and VS Code do. In others, ask for them on a key or a cursor-hold event.
 
 ### Looking inside the running app
 
+Everything here is also in the app's [developer menu](#while-it-runs).
 While a preview runs, these commands ask the app that connected first about
 itself, from another terminal (or an editor):
 
@@ -325,6 +344,20 @@ fuse-preview js                      # a prompt, one line after another
   modules keep their variables to themselves, so to reach the app's data,
   require the file it is in, or inspect an element.
 - `--json` (tree and inspect) prints the app's answer as JSON, for tools.
+
+Debugging aids the apps show while they are on, each turned on and off from
+the preview terminal with a key, or from another terminal:
+
+| Key | Command | What the apps do |
+| --- | --- | --- |
+| `l` | `fuse-preview bounds on\|off` | Outline every element on screen, in a color for its depth, so sizes, gaps and overlaps show. The app works as usual. |
+| `p` | `fuse-preview perf on\|off` | Show a frame rate counter: frames per second, average and longest frame of the last half second. |
+| `t` | `fuse-preview triggers on\|off` | Print the triggers that turn on and off, e.g. `Trigger WhileTrue MainView.ux:17 (in Panel #box MainView.ux:16): on`. One that is on for less than a frame, such as a `Clicked` without animations, is not seen. |
+| `n` | `fuse-preview network on\|off` | Print each request made with `fetch` or `XMLHttpRequest` when it ends: `Network: GET https://… -> 200 · 140 ms`. |
+
+They stay on for apps that connect later. `fuse-preview stats` measures for two
+seconds and prints the frame rate, the average and longest frame time, the
+frames slower than 33 ms, and how many elements the app has.
 
 The VS Code extension shows the tree as **Fuse Preview Elements** in the
 Explorer: refresh it, select an element to open its UX line and outline it in
