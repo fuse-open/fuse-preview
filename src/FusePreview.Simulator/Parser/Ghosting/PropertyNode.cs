@@ -10,9 +10,9 @@ namespace Outracks.Simulator.Parser
 		{
 			foreach (var child in elm.DescendantsInDocumentScope())
 			{
-				var globalAttr = child.TryGetUxAttribute("Property");
-				if (globalAttr.HasValue)
-					yield return new PropertyNode(globalAttr.Value, child.Name.LocalName);
+				var propertyAttr = child.TryGetUxAttribute("Property");
+				if (propertyAttr.HasValue)
+					yield return new PropertyNode(propertyAttr.Value, child.Name.LocalName);
 			}
 		}
 

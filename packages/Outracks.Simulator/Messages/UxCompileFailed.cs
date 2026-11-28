@@ -19,8 +19,6 @@ namespace Outracks.Simulator.Protocol
 			Issues = issues;
 		}
 
-		UxCompileFailed() {}
-
 		public void WriteDataTo(BinaryWriter writer)
 		{
 			writer.Write(Issues.Length);

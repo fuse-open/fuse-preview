@@ -40,8 +40,6 @@ namespace Outracks.Simulator.Protocol
 			Name = name;
 		}
 
-		PreviewCommand() {}
-
 		public void WriteDataTo(BinaryWriter writer)
 		{
 			writer.Write(Name);

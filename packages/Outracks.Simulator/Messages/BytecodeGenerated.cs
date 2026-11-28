@@ -19,8 +19,6 @@ namespace Outracks.Simulator.Protocol
 			Bytecode = bytecode;
 		}
 
-		BytecodeGenerated() { }
-
 		public void WriteDataTo(BinaryWriter writer)
 		{
 			Bytecode.WriteDataTo(writer);

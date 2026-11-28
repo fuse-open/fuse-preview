@@ -5,7 +5,7 @@ using Uno.Collections;
 
 namespace Outracks.Simulator.Bytecode
 {
-	public sealed partial class TypeName : IEquatable<TypeName>
+	public sealed class TypeName : IEquatable<TypeName>
 	{
 		public readonly Optional<TypeName> ContainingType;
 		public readonly string Surname;
@@ -27,7 +27,6 @@ namespace Outracks.Simulator.Bytecode
         }
 
 		public bool IsParameterizedGenericType
-
 		{
 			get { return GenericArguments.Count != 0 || (ContainingType.HasValue && ContainingType.Value.IsParameterizedGenericType); }
 		}

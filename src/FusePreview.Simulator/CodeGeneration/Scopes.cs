@@ -91,7 +91,6 @@ namespace Outracks.Simulator.CodeGeneration
 						.Concat(new [] { new CallLambda(new ReadVariable(appCtor.Variable), new ReadVariable(Variable.This)) }));
 		}
 
-
 		static IEnumerable<Statement> RegisterGlobalKeys(this IEnumerable<Node> nodes, Context ctx)
 		{
 			foreach (var node in nodes)
@@ -106,24 +105,14 @@ namespace Outracks.Simulator.CodeGeneration
 			}
 		}
 
-		static StaticMemberName SetGlobalKey = new StaticMemberName(
+		static readonly StaticMemberName SetGlobalKey = new StaticMemberName(
 			TypeName.Parse("Uno.UX.Resource"),
 			new TypeMemberName("SetGlobalKey"));
 
-	}
-
-	static class UseSimulatorApp
-	{
-		public static bool IsAppConstructor(this BindVariable bind)
+		static bool IsAppConstructor(this BindVariable bind)
 		{
 			var lambda = bind.Expression as Lambda;
 			return lambda != null && lambda.Signature.ReturnType == App;
 		}
-
-		static TypeName App { get { return TypeName.Parse("Fuse.App"); } }
 	}
-
 }
-
-
-

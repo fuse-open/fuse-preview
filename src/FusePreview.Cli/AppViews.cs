@@ -3,19 +3,18 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Fuse.Preview;
 using Outracks.Simulator.Protocol;
 
 namespace FusePreview.Cli
 {
-	// 'fuse-preview tree', 'inspect' and 'js': asks the running app (the one that connected
-	// first) and prints its answer for a person, or as the app's JSON with --json.
+	// 'fuse-preview tree', 'inspect', 'js' and 'stats': asks the running app (the one that
+	// connected first) and prints its answer for a person, or as the app's JSON with --json.
 	static class AppViews
 	{
 		public static int Run(PreviewControlClient client, ControlOptions options, string file, string project)
 		{
-			var projectDirectory = Path.GetDirectoryName(project);
-
 			if (options.Command == ControlOptions.JavaScript)
 				return options.Code != null ? Evaluate(client, options.Code) : Prompt(client);
 
@@ -31,13 +30,13 @@ namespace FusePreview.Cli
 				return 1;
 			}
 
+			var names = new UxNames(Path.GetDirectoryName(project));
 			if (options.Json)
-				Console.WriteLine(WithUxNames(reply.Message, new UxNames(projectDirectory)));
+				Console.WriteLine(WithUxNames(reply.Message, names));
 			else
 			{
 				using (var json = JsonDocument.Parse(reply.Message))
 				{
-					var names = new UxNames(projectDirectory);
 					if (options.Command == ControlOptions.Tree)
 						PrintTree(json.RootElement, 0, names);
 					else
@@ -143,21 +142,20 @@ namespace FusePreview.Cli
 		// not its type, e.g. "MyCard" for a Panel that is a MyCard.
 		static string WithUxNames(string json, UxNames names)
 		{
-			var root = System.Text.Json.Nodes.JsonNode.Parse(json);
+			var root = JsonNode.Parse(json);
 			AddUxNames(root, names);
 			return root.ToJsonString();
 		}
 
-		static void AddUxNames(System.Text.Json.Nodes.JsonNode node, UxNames names)
+		static void AddUxNames(JsonNode node, UxNames names)
 		{
 			if (node?["file"] != null)
 			{
-				var written = names.At((string)node["file"], (int)node["line"]);
-				var type = (string)node["type"];
-				if (written != null && written != type && !written.EndsWith("." + type))
+				var written = names.WrittenName((string)node["file"], (int)node["line"], (string)node["type"]);
+				if (written != null)
 					node["ux"] = written;
 			}
-			if (node?["children"] is System.Text.Json.Nodes.JsonArray children)
+			if (node?["children"] is JsonArray children)
 				foreach (var child in children)
 					AddUxNames(child, names);
 		}
@@ -170,8 +168,8 @@ namespace FusePreview.Cli
 			var label = type;
 			if (node.TryGetProperty("file", out var file))
 			{
-				var written = names.At(file.GetString(), node.GetProperty("line").GetInt32());
-				if (written != null && written != type && !written.EndsWith("." + type))
+				var written = names.WrittenName(file.GetString(), node.GetProperty("line").GetInt32(), type);
+				if (written != null)
 					label = written + " (" + type + ")";
 			}
 			if (node.TryGetProperty("name", out var name))
@@ -196,13 +194,20 @@ namespace FusePreview.Cli
 				_projectDirectory = projectDirectory;
 			}
 
-			public string At(string file, int line)
+			// The name written at the line when it is not the type's, e.g. a ux:Class of it.
+			public string WrittenName(string file, int line, string type)
+			{
+				var written = At(file, line);
+				return written != null && written != type && !written.EndsWith("." + type) ? written : null;
+			}
+
+			string At(string file, int line)
 			{
 				if (!_texts.TryGetValue(file, out var text))
 				{
 					try
 					{
-						text = File.ReadAllText(System.IO.Path.Combine(_projectDirectory, file));
+						text = File.ReadAllText(Path.Combine(_projectDirectory, file));
 					}
 					catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
 					{

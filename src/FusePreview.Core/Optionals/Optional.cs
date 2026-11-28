@@ -123,20 +123,6 @@ namespace Outracks
 				: Optional.None();
 		}
 
-		public void Do(Action<T> some)
-		{
-			if (_hasValue)
-				some(_value);
-		}
-
-		public void MatchWith(Action<T> some, Action none)
-		{
-			if (_hasValue)
-				some(_value);
-			else
-				none();
-		}
-
 		public TResult MatchWith<TResult>(
 			Func<T, TResult> some,
 			Func<TResult> none)

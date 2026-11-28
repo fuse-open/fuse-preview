@@ -9,13 +9,8 @@ namespace Outracks.Simulator.Bytecode
 
 		public TypeMemberName(string name)
 		{
-			if (name == null) throw new ArgumentNullException(name);
+			if (name == null) throw new ArgumentNullException("name");
 			Name = name;
-		}
-
-		public static StaticMemberName operator +(TypeName typeName, TypeMemberName memberName)
-		{
-			return new StaticMemberName(typeName, memberName);
 		}
 
 		public override bool Equals(object obj)
@@ -46,12 +41,7 @@ namespace Outracks.Simulator.Bytecode
 
 		public static void Write(TypeMemberName name, BinaryWriter writer)
 		{
-			name.Write(writer);
-		}
-
-		public void Write(BinaryWriter writer)
-		{
-			writer.Write(Name);
+			writer.Write(name.Name);
 		}
 	}
 }

@@ -72,13 +72,6 @@ namespace Outracks.Simulator
 			return new ImmutableList<T>(self.ToArray());
 		}
 
-		public static void Write<T>(this BinaryWriter writer, IEnumerable<T> array, Action<T, BinaryWriter> elementWriter)
-		{
-			writer.Write(array.Count());
-			foreach (var elm in array)
-				elementWriter(elm, writer);
-		}
-
 		public static void Write<T>(this BinaryWriter writer, ImmutableList<T> array, Action<T, BinaryWriter> elementWriter)
 		{
 			writer.Write(array.Count);
@@ -87,11 +80,6 @@ namespace Outracks.Simulator
 		}
 
 		public static ImmutableList<T> Read<T>(BinaryReader reader, Func<BinaryReader, T> elementReader)
-		{
-			return ReadImmutableList(reader, elementReader);
-		}
-
-		public static ImmutableList<T> ReadImmutableList<T>(this BinaryReader reader, Func<BinaryReader, T> elementReader)
 		{
 			var array = new T[reader.ReadInt32()];
 			for (int i = 0; i < array.Length; i++)

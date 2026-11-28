@@ -65,7 +65,6 @@ namespace Outracks.Simulator.CodeGeneration
 		static Expression CreateArray(TypeName elementType, UniqueNames names, IEnumerable<Expression> elements)
 		{
 			var list = names.GetUniqueName();
-			names = names.Reserve(list);
 
 			return new CallLambda(
 				new Lambda(

@@ -15,11 +15,11 @@ namespace Outracks.Simulator.CodeGeneration
 		readonly Context _ctx;
 		readonly Expression _selfExpression;
 
-		public SingleProperties(Node self, Context ctx, Expression selfExpression = null)
+		public SingleProperties(Node self, Context ctx)
 		{
 			_self = self;
 			_ctx = ctx;
-			_selfExpression = selfExpression ?? new ReadVariable(_ctx.Names[_self]);
+			_selfExpression = new ReadVariable(ctx.Names[self]);
 		}
 
 		public IEnumerable<Statement> InitializeValues()
@@ -62,8 +62,5 @@ namespace Outracks.Simulator.CodeGeneration
 			return new WriteProperty(_selfExpression, prop.GetMemberName(), value);
 		}
 	}
-
-
-
 }
 

@@ -14,8 +14,8 @@ namespace Outracks.Simulator.Protocol
 
 		static int _idEnumerator = 0;
 		/// <summary>
-		/// An int that uniquely this diagnostic in the context of this DeviceId.
-		/// Temporal diagnostics can be dismissed later by sending a DismissDiagnostic message with this ID.
+		/// An int that identifies this diagnostic in the context of this DeviceId.
+		/// Temporary diagnostics can be dismissed later by sending a DismissDiagnostic message with this ID.
 		/// </summary>
 		public int DiagnosticId { get; private set; }
 
@@ -30,37 +30,26 @@ namespace Outracks.Simulator.Protocol
 		public string Details { get; private set; }
 
 		/// <summary>
-		/// Project-releative path to the source file for this diagnostic
+		/// Project-relative path to the source file for this diagnostic
 		/// If SourceFile is null, LineNumber/ColumnNumber is not used
 		/// </summary>
 		public string SourceFile { get; private set; }
 
 		/// <summary>
-		/// The line number whithin the SourceFile of the diagnostic.
+		/// The line number within the SourceFile of the diagnostic.
 		///
 		/// If SourceFile is null, this property is not used
 		/// </summary>
 		public int LineNumber { get; private set; }
 
 		/// <summary>
-		/// The column number whithin the SourceFile and LineNumber of the diagnostic.
+		/// The column number within the SourceFile and LineNumber of the diagnostic.
 		///
 		/// If SourceFile is null, this property is not used
 		/// If -1, the whole line is the source.
 		/// </summary>
 		public int ColumnNumber { get; private set; }
 
-
-		/// <summary>
-		///
-		/// </summary>
-		/// <param name="deviceId"></param>
-		/// <param name="deviceName"></param>
-		/// <param name="message"></param>
-		/// <param name="details"></param>
-		/// <param name="sourceFile"></param>
-		/// <param name="lineNumber"></param>
-		/// <param name="columnNumber"></param>
 		/// <param name="diagnosticId">Pass -1 to get an auto-generated Id</param>
 		public Diagnostic(string deviceId, string deviceName, string message, string details, string sourceFile, int lineNumber, int columnNumber, int diagnosticId = -1)
 		{

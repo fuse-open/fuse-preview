@@ -732,7 +732,7 @@ testapp/                      a small app for trying changes
 
 The host writes bytecode and messages, and the app reads them, so both compile
 the same source files from `packages/Outracks.Simulator`: `Bytecode/`,
-`Messages/`, `ObjectIdentifier.cs`, and most of `Runtime/` and `Common/`. There
+`Messages/`, and most of `Runtime/` and `Common/`. There
 is one copy of each; edit it there.
 
 These files must compile as both C# and Uno:

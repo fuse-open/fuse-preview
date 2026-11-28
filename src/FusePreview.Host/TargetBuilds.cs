@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Threading;
 using System.Threading.Tasks;
@@ -184,8 +183,9 @@ namespace Fuse.Preview
 			_uxBuild.OnNext(uxBuild);
 			onAllBuilt();
 
-			foreach (var install in builds.Where(b => _nativeBuild).SelectMany(b => Install(b) ?? new List<Thread>()).ToList())
-				install.Join();
+			if (_nativeBuild)
+				foreach (var install in builds.SelectMany(b => Install(b) ?? new List<Thread>()).ToList())
+					install.Join();
 
 			return true;
 		}

@@ -16,8 +16,8 @@ namespace Fuse.Preview
 	{
 		public static readonly string[] Targets = { "android", "android-emu", "ios", "ios-sim" };
 
-		// Starts the proxy the preview apps connect to, registers this project with it, builds
-		// for each target, and waits for Ctrl+C. onBuilt gets each target and its app. With
+		// Starts the proxy the preview apps connect to and the host, builds for each target
+		// (which the caller has checked this machine supports), and waits for Ctrl+C. onBuilt gets each target and its app. With
 		// buildOnly it returns once every target is built instead. With lan, apps on other
 		// machines can connect too. With rebuild, the app is built and installed again when its
 		// code changes. Returns the exit code.
@@ -25,13 +25,6 @@ namespace Fuse.Preview
 			Action<string, string> onBuilt = null, bool buildOnly = false, IReadOnlyList<string> defines = null,
 			bool lan = false, bool rebuild = true, bool qr = false, bool qrInvert = false)
 		{
-			var unsupported = Unsupported(targets);
-			if (unsupported != null)
-			{
-				PreviewLog.Error(unsupported);
-				return 1;
-			}
-
 			defines = defines ?? new string[0];
 			var connection = new PreviewConnection(port, lan || NeedsLan(targets), PreviewConnection.TokenFor(projectPath));
 

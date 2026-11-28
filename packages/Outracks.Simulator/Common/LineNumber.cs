@@ -5,7 +5,7 @@ namespace Outracks.Simulator
 	/// <summary>
 	/// 1-indexed line number
 	/// </summary>
-	public struct LineNumber //: IComparable<LineNumber>, IEquatable<LineNumber>
+	public struct LineNumber
 	{
 		readonly int _lineMinusOne;
 
@@ -50,32 +50,5 @@ namespace Outracks.Simulator
 		{
 			return !left.Equals(right);
 		}
-
-		public static bool operator <(LineNumber left, LineNumber right)
-		{
-			return left._lineMinusOne < right._lineMinusOne;
-		}
-
-		public static bool operator >(LineNumber left, LineNumber right)
-		{
-			return left._lineMinusOne > right._lineMinusOne;
-		}
-
-		public static bool operator <=(LineNumber left, LineNumber right)
-		{
-			return left._lineMinusOne <= right._lineMinusOne;
-		}
-
-		public static bool operator >=(LineNumber left, LineNumber right)
-		{
-			return left._lineMinusOne >= right._lineMinusOne;
-		}
-
-		/*
-		public int CompareTo(LineNumber other)
-		{
-			return _lineMinusOne.CompareTo(other._lineMinusOne);
-		}
-		*/
 	}
 }

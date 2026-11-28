@@ -28,8 +28,6 @@ namespace Outracks.Simulator.Protocol
 			Lines = lines;
 		}
 
-		AppRebuild() {}
-
 		public void WriteDataTo(BinaryWriter writer)
 		{
 			writer.Write(State);

@@ -4,29 +4,11 @@ using System.Net;
 using System.Text;
 using Outracks.Simulator;
 using Outracks.Simulator.Bytecode;
-using Outracks.Simulator.Protocol;
 
 namespace Fuse.Preview
 {
 	public static class ApplicationClassGenerator
 	{
-		// The preview app's application class: it connects to this preview's proxy on every
-		// address the app may reach this machine on, and proves with the token that it was
-		// built for it.
-		public static string CreateApplicationClass(string projectPath, IEnumerable<string> defines, string projectName,
-			TypeName generatedClassName, PreviewConnection connection)
-		{
-			return CreateApplicationClass(
-				connection
-					.AppAddresses()
-					.Select(ip => new IPEndPoint(ip, connection.ProxyPort)),
-				connection.Token,
-				projectPath,
-				defines,
-				projectName,
-				generatedClassName);
-		}
-
 		public static IEnumerable<string> Dependencies
 		{
 			get
@@ -39,21 +21,20 @@ namespace Fuse.Preview
 			}
 		}
 
-		static string CreateApplicationClass(
-			IEnumerable<IPEndPoint> proxyEndpoints,
-			string token,
-			string projectPath,
-			IEnumerable<string> defines,
-			string projectName,
-			TypeName generatedClassName)
+		// The preview app's application class: it connects to this preview's proxy on every
+		// address the app may reach this machine on, and proves with the token that it was
+		// built for it.
+		public static string CreateApplicationClass(string projectPath, IEnumerable<string> defines, string projectName,
+			TypeName generatedClassName, PreviewConnection connection)
 		{
+			var proxyEndpoints = connection.AppAddresses().Select(ip => new IPEndPoint(ip, connection.ProxyPort));
 			return DefaultUsings.Select(n => "using " + n.FullName + ";").Join("\n") +
 @"
 namespace " + generatedClassName.ContainingType.Value.FullName + @"
 {
 	public class " + generatedClassName.Name + @" : Outracks.Simulator.Client.Application
 	{
-		public GeneratedApplication()
+		public " + generatedClassName.Name + @"()
 			: base(
 				new []
 				{" +
@@ -64,7 +45,7 @@ namespace " + generatedClassName.ContainingType.Value.FullName + @"
 				{ " +
 					defines.Select(Literal).Join(", ") +
 				@"}," +
-				Literal(token) + ")" + @"
+				Literal(connection.Token) + ")" + @"
 		{
 			"+"Runtime.Bundle.Initialize(" + Literal(projectName) + ");\n" + @"
 			if defined(CPLUSPLUS)
@@ -113,7 +94,5 @@ namespace " + generatedClassName.ContainingType.Value.FullName + @"
 				yield return new NamespaceName("Outracks.Simulator.Client");
 			}
 		}
-
 	}
-
 }

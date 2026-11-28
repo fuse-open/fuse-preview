@@ -42,7 +42,7 @@ namespace Outracks.Simulator.CodeGeneration
 		Statement HookEvent(Event e)
 		{
 			var handler = e.Handler.MatchWith(
-				(EventMethod m) => GetMethodGroupExpression(e, m),
+				(EventMethod m) => GetMethodGroupExpression(m),
 				(EventBinding b) => GetMethodGroupExpression(e, b));
 
 			return e.Facet.MatchWith(
@@ -50,7 +50,7 @@ namespace Outracks.Simulator.CodeGeneration
 				(IRegularEvent r) => HookRegularEvent(e, handler));
 		}
 
-		Expression GetMethodGroupExpression(Event e, EventMethod b)
+		Expression GetMethodGroupExpression(EventMethod b)
 		{
 			throw new NotSupportedException("Binding '" + b.Name + "' to Uno event handler method isn't supported.");
 		}

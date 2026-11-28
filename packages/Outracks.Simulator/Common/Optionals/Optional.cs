@@ -67,17 +67,6 @@ namespace Outracks
 			_value = value;
 		}
 
-		public Optional<TAs> As<TAs>()
-		{
-			if (!_hasValue)
-				return Optional.None<TAs>();
-
-			if (!(_value is TAs))
-				return Optional.None<TAs>();
-
-			return Optional.Some<TAs>((TAs)(object)_value);
-		}
-
 		public static implicit operator Optional<T>(T value)
 		{
 			return new Optional<T>(true, value);
@@ -131,29 +120,6 @@ namespace Outracks
 			return _hasValue && predicate(_value)
 				? Optional.Some(_value)
 				: Optional.None();
-		}
-
-		public void Do(Action<T> some)
-		{
-			if (_hasValue)
-				some(_value);
-		}
-
-
-		public void Do(Action<T> some, Action none)
-		{
-			if (_hasValue)
-				some(_value);
-			else
-				none();
-		}
-
-		public void MatchWith(Action<T> some, Action none)
-		{
-			if (_hasValue)
-				some(_value);
-			else
-				none();
 		}
 
 		public TResult MatchWith<TResult>(

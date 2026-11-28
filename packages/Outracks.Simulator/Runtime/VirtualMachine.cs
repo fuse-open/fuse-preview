@@ -19,7 +19,6 @@ namespace Outracks.Simulator.Runtime
 		/// <summary>
 		/// Execute a lambda defined in _scope
 		/// </summary>
-
 		public object Execute(Lambda lambda, params object[] arguments)
 		{
 			var bodyEnv = new Environment(_scope);
@@ -289,10 +288,7 @@ namespace Outracks.Simulator.Runtime
 		{
 			return _reflection.GetEnumValue(i.Value.TypeName.FullName, i.Value.MemberName.Name);
 		}
-
-
 	}
-
 
 	class LambdaClosure
 	{

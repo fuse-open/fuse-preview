@@ -4,8 +4,6 @@ using Uno;
 
 namespace Outracks.Simulator.Protocol
 {
-	using Bytecode;
-
 	public sealed class UnhandledException : IBinaryMessage
 	{
 		public static readonly string MessageType = "UnhandledException";
@@ -31,7 +29,6 @@ namespace Outracks.Simulator.Protocol
 			StackTrace = stackTrace;
 			ExceptionType = type;
 		}
-		UnhandledException() { }
 
 		public void WriteDataTo(BinaryWriter writer)
 		{

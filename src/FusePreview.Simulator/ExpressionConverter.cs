@@ -67,16 +67,23 @@ namespace Outracks.Simulator
 			var b = obj as byte[]; if (b != null) return new BlobLiteral(b);
 			var s = obj as string; if (s != null) return new StringLiteral(s);
 			if (obj is bool) return new BooleanLiteral((bool) obj);
-			if (obj is byte) return new NumberLiteral(NumberType.Byte, (byte) obj);
+			var number = ToNumberLiteral(obj); if (number != null) return number;
+
+			throw new Exception("Constant not supported: " + obj);
+		}
+
+		// Null when obj is not a number.
+		internal static NumberLiteral ToNumberLiteral(object obj)
+		{
 			if (obj is double) return new NumberLiteral(NumberType.Double, (double) obj);
 			if (obj is float) return new NumberLiteral(NumberType.Float, (float) obj);
 			if (obj is int) return new NumberLiteral(NumberType.Int, (int) obj);
-			if (obj is sbyte) return new NumberLiteral(NumberType.SByte, (sbyte) obj);
-			if (obj is short) return new NumberLiteral(NumberType.Short, (short) obj);
 			if (obj is uint) return new NumberLiteral(NumberType.UInt, (uint) obj);
+			if (obj is short) return new NumberLiteral(NumberType.Short, (short) obj);
 			if (obj is ushort) return new NumberLiteral(NumberType.UShort, (ushort) obj);
-
-			throw new Exception("Constant not supported: " + obj);
+			if (obj is sbyte) return new NumberLiteral(NumberType.SByte, (sbyte) obj);
+			if (obj is byte) return new NumberLiteral(NumberType.Byte, (byte) obj);
+			return null;
 		}
 	}
 }

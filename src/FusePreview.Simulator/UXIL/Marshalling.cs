@@ -106,10 +106,5 @@ namespace Outracks.Simulator.UXIL
 				node.MutableAtomicPropertiesWithValues,
 				node.MutableReferencePropertiesWithValues);
 		}
-
-		public static TypeName ToTypeName(this TypeNameHelper tnh)
-		{
-			return TypeName.Parse(tnh.FullName);
-		}
 	}
 }

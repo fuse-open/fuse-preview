@@ -12,18 +12,15 @@ namespace FusePreview.Cli
 	sealed class UxLanguages
 	{
 		readonly Func<string, string> _projectOf;
-		readonly Func<string, UxCatalog> _loadCatalog;
 		readonly Dictionary<string, (DateTime Time, List<UxClass> Classes)> _files = new Dictionary<string, (DateTime, List<UxClass>)>();
 		readonly Dictionary<string, (string Key, UxLanguage Language)> _languages = new Dictionary<string, (string, UxLanguage)>();
 		readonly HashSet<string> _toldNoCatalog = new HashSet<string>();
 		readonly Action<string> _log;
 
-		/// <param name="loadCatalog">The catalog at a path, or null; UxCatalog.Load by default.</param>
-		public UxLanguages(Func<string, string> projectOf, Action<string> log, Func<string, UxCatalog> loadCatalog = null)
+		public UxLanguages(Func<string, string> projectOf, Action<string> log)
 		{
 			_projectOf = projectOf;
 			_log = log;
-			_loadCatalog = loadCatalog ?? UxCatalog.Load;
 		}
 
 		// Null when the file is in no project.
@@ -44,7 +41,7 @@ namespace FusePreview.Cli
 				if (_languages.TryGetValue(project, out var cached) && cached.Key == key)
 					return cached.Language;
 
-				var catalog = catalogTime == DateTime.MinValue ? null : _loadCatalog(catalogPath);
+				var catalog = catalogTime == DateTime.MinValue ? null : UxCatalog.Load(catalogPath);
 				if (catalog == null && _toldNoCatalog.Add(project))
 					_log("No UX types for " + project + " yet: completion knows only its ux:Class definitions until a preview of it has built once.");
 				var language = new UxLanguage(catalog, classes);

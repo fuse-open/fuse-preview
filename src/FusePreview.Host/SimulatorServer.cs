@@ -277,13 +277,15 @@ namespace Fuse.Preview
 			}
 		}
 
+		string HostFileText => _connection.HostPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
 		// Tools find the running preview by this file; see PreviewConnection.HostFileFor.
 		void WriteHostFile()
 		{
 			try
 			{
 				Directory.CreateDirectory(Path.GetDirectoryName(_hostFile));
-				File.WriteAllText(_hostFile, _connection.HostPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
+				File.WriteAllText(_hostFile, HostFileText);
 			}
 			catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
 			{
@@ -296,7 +298,7 @@ namespace Fuse.Preview
 		{
 			try
 			{
-				if (File.ReadAllText(_hostFile).Trim() == _connection.HostPort.ToString(System.Globalization.CultureInfo.InvariantCulture))
+				if (File.ReadAllText(_hostFile).Trim() == HostFileText)
 					File.Delete(_hostFile);
 			}
 			catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }

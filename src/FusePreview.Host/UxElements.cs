@@ -48,8 +48,7 @@ namespace Fuse.Preview
 
 		static UxElement Find(TextReader text, int line)
 		{
-			// UX uses prefixes such as ux: without declaring them.
-			var reader = new XmlTextReader(text) { Namespaces = false, DtdProcessing = DtdProcessing.Ignore };
+			var reader = Reader(text);
 			var open = new Stack<UxElement>();
 			UxElement found = null;
 			var foundDepth = -1;
@@ -143,6 +142,7 @@ namespace Fuse.Preview
 			return new List<(int, int, int)>();
 		}
 
+		// UX uses prefixes such as ux: without declaring them.
 		static XmlTextReader Reader(TextReader text) =>
 			new XmlTextReader(text) { Namespaces = false, DtdProcessing = DtdProcessing.Ignore, WhitespaceHandling = WhitespaceHandling.None };
 

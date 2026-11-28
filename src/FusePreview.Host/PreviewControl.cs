@@ -89,17 +89,8 @@ namespace Fuse.Preview
 				return Failed("'" + highlight.File + "' is not a full path; the preview cannot tell which file it is.");
 
 			var wanted = Path.GetFullPath(highlight.File);
-			var loaded = false;
-			if (_compiled == null)
-			{
-				var error = LoadUxFiles();
-				if (error != null)
-					return error;
-				loaded = true;
-			}
-
-			var file = FindUxFile(wanted);
-			if (file == null && !loaded)
+			var file = _compiled != null ? FindUxFile(wanted) : null;
+			if (file == null)
 			{
 				var error = LoadUxFiles();
 				if (error != null)
@@ -145,7 +136,8 @@ namespace Fuse.Preview
 		{
 			try
 			{
-				_compiled = Full(_uxFiles()).ToList();
+				// As the UX compiler sees them, with '..' and the like resolved.
+				_compiled = _uxFiles().Select(path => Path.GetFullPath(path)).ToList();
 				_resolved = null;
 				return null;
 			}
@@ -165,14 +157,7 @@ namespace Fuse.Preview
 			return UxFiles.FindThroughLinks(wanted, _compiled, _resolved, UxFiles.IsWindows, UxFiles.IgnoreCase);
 		}
 
-		// Paths as the UX compiler sees them, with '..' and the like resolved.
-		static IEnumerable<string> Full(IEnumerable<string> paths)
-		{
-			foreach (var path in paths)
-				yield return Path.GetFullPath(path);
-		}
-
-		internal static string Apps(int count) => count + (count == 1 ? " app" : " apps");
+		static string Apps(int count) => count + (count == 1 ? " app" : " apps");
 
 		static IBinaryMessage Done(string text) => new DebugLog("host", "host", text);
 

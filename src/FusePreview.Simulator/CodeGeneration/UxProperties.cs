@@ -34,82 +34,53 @@ namespace Outracks.Simulator.CodeGeneration
 			vars = vars.Reserve(value);
 
 			var origin = vars.GetUniqueName();
-			vars = vars.Reserve(origin);
 
+			Statement setValue;
+			Expression getValue;
 			if (ctx.IsDeclaredInUx(property))
 			{
-				var setter = new Lambda(
-					signature: Signature.Action(propObj, value, origin),
-					localVariables: new BindVariable[0],
-					statements: new Statement[]
-					{
-						new CallStaticMethod(
-							StaticMemberName.Parse("Uno.UX.SimulatedProperties.Set"),
-							new ReadVariable(propObj),
-							new StringLiteral(propertyName.Name),
-							new ReadVariable(value),
-							new ReadVariable(origin))
-					});
-
-				var getter = new Lambda(
-					signature: new Signature(List.Create(new Parameter(TypeName.Parse("object"), propObj)), propertyType),
-					localVariables: new BindVariable[0],
-					statements: new Statement[]
-					{
-						new Return(
-							new CallStaticMethod(
-								StaticMemberName.Parse("Uno.UX.SimulatedProperties.Get"),
-								new ReadVariable(propObj),
-								new StringLiteral(propertyName.Name))),
-					});
-
-				var mp = (IMutableProperty)property.Facet;
-
-				return new Instantiate(
-					UxPropertyType.Parameterize(propertyType),
-					setter,
-					getter,
-					maybeObj.Or((Expression)new StringLiteral(null)),
-					// the only null we've got is string
+				setValue = new CallStaticMethod(
+					StaticMemberName.Parse("Uno.UX.SimulatedProperties.Set"),
+					new ReadVariable(propObj),
 					new StringLiteral(propertyName.Name),
-					new BooleanLiteral(mp.OriginSetterName != null)
-					);
+					new ReadVariable(value),
+					new ReadVariable(origin));
+				getValue = new CallStaticMethod(
+					StaticMemberName.Parse("Uno.UX.SimulatedProperties.Get"),
+					new ReadVariable(propObj),
+					new StringLiteral(propertyName.Name));
 			}
 			else
 			{
 				var obj = maybeObj.Or((Expression)new ReadVariable(propObj));
-
-				var setter = new Lambda(
-					signature: Signature.Action(propObj, value, origin),
-					localVariables: new BindVariable[0],
-					statements: new[]
-					{
-						property.SetValueStatement(ctx, obj, new ReadVariable(value), new ReadVariable(origin))
-					});
-
-				var getter = new Lambda(
-					signature: new Signature(List.Create(new Parameter(TypeName.Parse("object"), propObj)), propertyType),
-					localVariables: new BindVariable[0],
-					statements: new[]
-					{
-						new Return(property.GetValueStatement(ctx, obj))
-					});
-
-				var mp = (IMutableProperty)property.Facet;
-
-				return new Instantiate(
-					UxPropertyType.Parameterize(propertyType),
-					setter,
-					getter,
-					maybeObj.Or((Expression)new StringLiteral(null)),
-					// the only null we've got is string
-					new StringLiteral(propertyName.Name),
-					new BooleanLiteral(mp.OriginSetterName != null)
-					);
+				setValue = property.SetValueStatement(obj, new ReadVariable(value), new ReadVariable(origin));
+				getValue = property.ReadValueExpression(obj);
 			}
+
+			var setter = new Lambda(
+				signature: Signature.Action(propObj, value, origin),
+				localVariables: new BindVariable[0],
+				statements: new[] { setValue });
+
+			var getter = new Lambda(
+				signature: new Signature(List.Create(new Parameter(TypeName.Parse("object"), propObj)), propertyType),
+				localVariables: new BindVariable[0],
+				statements: new Statement[] { new Return(getValue) });
+
+			var mp = (IMutableProperty)property.Facet;
+
+			return new Instantiate(
+				UxPropertyType.Parameterize(propertyType),
+				setter,
+				getter,
+				// the only null we've got is string
+				maybeObj.Or((Expression)new StringLiteral(null)),
+				new StringLiteral(propertyName.Name),
+				new BooleanLiteral(mp.OriginSetterName != null)
+				);
 		}
 
-		public static Statement SetValueStatement(this Property property, Context ctx, Expression obj, Expression value, Expression origin)
+		static Statement SetValueStatement(this Property property, Expression obj, Expression value, Expression origin)
 		{
 			var mp = (IMutableProperty)property.Facet;
 			return mp.OriginSetterName != null
@@ -119,12 +90,13 @@ namespace Outracks.Simulator.CodeGeneration
 					: (Statement)new WriteProperty(obj, property.GetMemberName(), value);
 		}
 
-		public static Expression GetValueStatement(this Property property, Context ctx, Expression obj)
+		static Expression ReadValueExpression(this Property property, Expression obj)
 		{
 			return property.IsAttachedProperty()
 				? (Expression)new CallStaticMethod(property.GetGetMethodName(), obj)
 				: (Expression)new ReadProperty(obj, property.GetMemberName());
 		}
+
 		static TypeName UxPropertyType
 		{
 			get { return TypeName.Parse("Outracks.Simulator.Runtime.UxProperty<T>"); }

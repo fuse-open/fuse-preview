@@ -9,18 +9,20 @@ namespace Outracks.Simulator.Bytecode
 	{
 		public static Signature Action(params Variable[] variables)
 		{
-			var parameters = new Parameter[variables.Length];
-			for (int i = 0; i < variables.Length; i++)
-				parameters[i] = new Parameter(TypeName.Parse("object"), variables[i]);
-			return new Signature(new ImmutableList<Parameter>(parameters), Optional.None<TypeName>());
+			return new Signature(ObjectParameters(variables), Optional.None<TypeName>());
 		}
 
 		public static Signature Func(TypeName returnType, params Variable[] variables)
 		{
+			return new Signature(ObjectParameters(variables), Optional.Some(returnType));
+		}
+
+		static ImmutableList<Parameter> ObjectParameters(Variable[] variables)
+		{
 			var parameters = new Parameter[variables.Length];
 			for (int i = 0; i < variables.Length; i++)
 				parameters[i] = new Parameter(TypeName.Parse("object"), variables[i]);
-			return new Signature(new ImmutableList<Parameter>(parameters), Optional.Some(returnType));
+			return new ImmutableList<Parameter>(parameters);
 		}
 
 		public readonly ImmutableList<Parameter> Parameters;

@@ -11,6 +11,9 @@ namespace Outracks.Simulator
 {
 	public partial class DeveloperMenu
 	{
+		// Text that is less important: notes, hidden elements.
+		static readonly float4 DimColor = float4(0.6f, 0.64f, 0.68f, 1);
+
 		readonly List<SwitchRow> _switches = new List<SwitchRow>();
 
 		protected override void OnRooted()
@@ -85,15 +88,20 @@ namespace Outracks.Simulator
 		// Shows whether each is on; called whenever one changes, from here or from fuse-preview.
 		public void Refresh()
 		{
-			var app = Client.Application.Instance;
 			foreach (var row in _switches)
-				row.Show(row.Command == PreviewCommand.Design ? app.DesignMode : app.IsToolOn(row.Command));
+				row.Show(IsOn(row.Command));
+		}
+
+		static bool IsOn(string command)
+		{
+			var app = Client.Application.Instance;
+			return command == PreviewCommand.Design ? app.DesignMode : app.IsToolOn(command);
 		}
 
 		internal void Toggle(SwitchRow row)
 		{
 			var app = Client.Application.Instance;
-			var on = !(row.Command == PreviewCommand.Design ? app.DesignMode : app.IsToolOn(row.Command));
+			var on = !IsOn(row.Command);
 			if (row.Command == PreviewCommand.Design && on && !app.IsConnected)
 			{
 				row.Note.Value = "Design mode needs the app to be connected to fuse-preview.";
@@ -140,7 +148,7 @@ namespace Outracks.Simulator
 				title.FontSize = 15;
 				title.Color = float4(1);
 				Note.FontSize = 12;
-				Note.Color = float4(0.6f, 0.64f, 0.68f, 1);
+				Note.Color = DimColor;
 				Note.TextWrapping = TextWrapping.Wrap;
 				texts.Children.Add(title);
 				texts.Children.Add(Note);
@@ -255,7 +263,7 @@ namespace Outracks.Simulator
 						var more = new Text();
 						more.Value = "…and more";
 						more.FontSize = 12;
-						more.Color = float4(0.6f, 0.64f, 0.68f, 1);
+						more.Color = DimColor;
 						ChildList.Children.Add(more);
 						break;
 					}
@@ -326,7 +334,7 @@ namespace Outracks.Simulator
 					+ (visual != null && !visual.IsVisible ? "   hidden" : "")
 					+ (visual != null && visual.FirstChild<Node>() != null ? "  ›" : "");
 				text.FontSize = 13;
-				text.Color = visual != null && visual.IsVisible ? float4(1) : float4(0.6f, 0.64f, 0.68f, 1);
+				text.Color = visual != null && visual.IsVisible ? float4(1) : DimColor;
 				text.TextWrapping = TextWrapping.Wrap;
 				Children.Add(text);
 

@@ -17,8 +17,6 @@ namespace Outracks.Simulator.Protocol
 			Function = function;
 		}
 
-		BytecodeUpdated() { }
-
 		public void WriteDataTo(BinaryWriter writer)
 		{
 			Lambda.Write(Function, writer);

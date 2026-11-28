@@ -159,7 +159,7 @@ namespace Fuse.Preview.Launch
 			if (emulator && tablet && string.IsNullOrEmpty(avd))
 			{
 				var home = AndroidAvds.Home();
-				var tablets = AndroidAvds.List(home).Where(a => a.IsTablet).Select(a => a.Name).ToList();
+				var tablets = AndroidAvds.TabletNames(home);
 				var running = emulators.Where(e => tablets.Contains(RunningAvd(adb, e))).ToArray();
 				if (running.Length == 1)
 					return running[0];
@@ -295,7 +295,7 @@ namespace Fuse.Preview.Launch
 				}
 
 				// A phone, unless there is none: --tablet asks for a tablet.
-				var tablets = AndroidAvds.List(AndroidAvds.Home()).Where(a => a.IsTablet).Select(a => a.Name).ToList();
+				var tablets = AndroidAvds.TabletNames(AndroidAvds.Home());
 				avd = avds.FirstOrDefault(a => !tablets.Contains(a)) ?? avds[0];
 			}
 

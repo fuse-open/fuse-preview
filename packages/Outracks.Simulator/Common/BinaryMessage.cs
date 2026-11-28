@@ -30,7 +30,8 @@ namespace Outracks
 				return action(bufferReader);
 			}
 
-			throw new Exception("It has happened.");
+			// Never reached, but Uno does not see that a 'using' block that returns always returns.
+			throw new Exception("Unreachable");
 		}
 
 		public static T[] SubArray<T>(this T[] data, int index, int length)

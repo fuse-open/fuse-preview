@@ -38,15 +38,5 @@ namespace Outracks.Simulator.Bytecode
 					ImmutableList<BindVariable>.Empty,
 					List.Create<Statement>(left, right)));
 		}
-
-		public static IEnumerable<Statement> operator +(Statement statement, IEnumerable<Statement> statements)
-		{
-			return ((IEnumerable<Statement>)new[] { statement }).Union(statements);
-		}
-
-		public static IEnumerable<Statement> operator +(IEnumerable<Statement> statements, Statement statement)
-		{
-			return statements.Union(new[] { statement });
-		}
 	}
 }

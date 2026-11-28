@@ -1,7 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <DefineConstants>$(DefineConstants);HOST</DefineConstants>
-  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="QRCoder" Version="1.6.0" />
     <PackageReference Include="System.Reactive" Version="4.4.1" />
@@ -10,7 +7,7 @@
     <ProjectReference Include="../FusePreview.Simulator/FusePreview.Simulator.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The preview app's icons, read by SimulatorBuild.AddIcons. -->
+    <!-- The preview app's icons, read by PreviewProject.FallbackIcon. -->
     <EmbeddedResource Include="Icons/*.png" LogicalName="Fuse.Preview.Icons.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

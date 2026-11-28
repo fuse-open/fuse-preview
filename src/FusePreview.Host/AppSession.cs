@@ -151,16 +151,16 @@ namespace Fuse.Preview
 			if (hello == null)
 				return;
 
+			// Control tools wait for this before they send a command, so a refusal is never lost
+			// to commands the host did not read.
+			Send(new DebugLog("host", "host", "connected"));
+
 			if (hello.Role == Hello.ControlRole)
 			{
-				// Control tools wait for this before they send a command, so a refusal is never
-				// lost to commands the host did not read.
-				Send(new DebugLog("host", "host", "connected"));
 				ServeControl(reader, running);
 				return;
 			}
 
-			Send(new DebugLog("host", "host", "connected"));
 			onReady();
 
 			var rebuild = _rebuilds.Status;
@@ -291,47 +291,42 @@ namespace Fuse.Preview
 			IDisposable subscription = null;
 			try
 			{
-				ServeControl(reader, running, control, ref subscription);
+				while (running())
+				{
+					IBinaryMessage message;
+					try
+					{
+						message = BinaryMessage.ReadFrom(reader, maxLength: 64 * 1024);
+					}
+					catch (Exception e) when (e is EndOfStreamException || e is IOException || e is ObjectDisposedException || e is InvalidDataException)
+					{
+						return;
+					}
+
+					PreviewLog.Debug("control message: " + message.Type);
+
+					// Answered first: the tool waits for the answer before it reads events.
+					var command = message.TryParse(PreviewCommand.MessageType, PreviewCommand.ReadDataFrom);
+					if (command.HasValue && command.Value.Name == PreviewCommand.Subscribe && subscription == null)
+					{
+						Send(new DebugLog("host", "host", "subscribed"));
+						subscription = _events.Subscribe(Send);
+						continue;
+					}
+
+					var query = message.TryParse(AppQuery.MessageType, AppQuery.ReadDataFrom);
+					if (query.HasValue)
+					{
+						Send(_ask(query.Value));
+						continue;
+					}
+
+					Send(control.Handle(message));
+				}
 			}
 			finally
 			{
 				subscription?.Dispose();
-			}
-		}
-
-		void ServeControl(BinaryReader reader, Func<bool> running, PreviewControl control, ref IDisposable subscription)
-		{
-			while (running())
-			{
-				IBinaryMessage message;
-				try
-				{
-					message = BinaryMessage.ReadFrom(reader, maxLength: 64 * 1024);
-				}
-				catch (Exception e) when (e is EndOfStreamException || e is IOException || e is ObjectDisposedException || e is InvalidDataException)
-				{
-					return;
-				}
-
-				PreviewLog.Debug("control message: " + message.Type);
-
-				// Answered first: the tool waits for the answer before it reads events.
-				var command = message.TryParse(PreviewCommand.MessageType, PreviewCommand.ReadDataFrom);
-				if (command.HasValue && command.Value.Name == PreviewCommand.Subscribe && subscription == null)
-				{
-					Send(new DebugLog("host", "host", "subscribed"));
-					subscription = _events.Subscribe(Send);
-					continue;
-				}
-
-				var query = message.TryParse(AppQuery.MessageType, AppQuery.ReadDataFrom);
-				if (query.HasValue)
-				{
-					Send(_ask(query.Value));
-					continue;
-				}
-
-				Send(control.Handle(message));
 			}
 		}
 

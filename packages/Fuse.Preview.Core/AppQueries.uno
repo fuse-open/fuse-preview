@@ -145,9 +145,10 @@ namespace Outracks.Simulator.Client
 			var name = NameOf(node);
 			if (name != null)
 				Field(json, "name", name, true);
-			if (node.SourceFileName != null)
+			var file = SourceFile(node);
+			if (file != null)
 			{
-				Field(json, "file", node.SourceFileName.Replace('\\', '/'), true);
+				Field(json, "file", file, true);
 				json.Append(",\"line\":" + node.SourceLineNumber);
 			}
 			var element = node as Element;
@@ -231,7 +232,7 @@ namespace Outracks.Simulator.Client
 		static Node FindSource(Node node, string path, string file, int line, out string found)
 		{
 			found = null;
-			if (node.SourceLineNumber == line && node.SourceFileName != null && node.SourceFileName.Replace('\\', '/') == file)
+			if (node.SourceLineNumber == line && SourceFile(node) == file)
 			{
 				found = path;
 				return node;
@@ -422,9 +423,7 @@ namespace Outracks.Simulator.Client
 				return;
 			seen.Add(data);
 
-			var source = TypeName(from);
-			if (from.SourceFileName != null)
-				source += " " + from.SourceFileName.Replace('\\', '/') + ":" + from.SourceLineNumber;
+			var source = TypeName(from) + Location(from);
 			var text = new StringBuilder();
 			Describe(text, data, 3, "");
 			found.Add(source);
@@ -512,9 +511,20 @@ namespace Outracks.Simulator.Client
 			var name = NameOf(node);
 			if (name != null)
 				text += " #" + name;
-			if (node.SourceFileName != null)
-				text += " " + node.SourceFileName.Replace('\\', '/') + ":" + node.SourceLineNumber;
-			return text;
+			return text + Location(node);
+		}
+
+		// " Pages/Home.ux:12", or "" when the node was not made from UX.
+		static string Location(Node node)
+		{
+			var file = SourceFile(node);
+			return file == null ? "" : " " + file + ":" + node.SourceLineNumber;
+		}
+
+		// With '/' separators, as the host names files.
+		static string SourceFile(Node node)
+		{
+			return node.SourceFileName == null ? null : node.SourceFileName.Replace('\\', '/');
 		}
 
 		internal static string TypeName(Node node)

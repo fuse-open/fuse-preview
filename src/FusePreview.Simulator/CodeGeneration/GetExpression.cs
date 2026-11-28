@@ -106,18 +106,10 @@ namespace Outracks.Simulator.CodeGeneration
 
 		static Expression GetExpression(this Scalar v)
 		{
-			var obj = v.ObjectValue;
-
-			if (obj is double) return new NumberLiteral(NumberType.Double, (double) obj);
-			if (obj is float) return new NumberLiteral(NumberType.Float, (float)obj);
-			if (obj is int) return new NumberLiteral(NumberType.Int, (int)obj);
-			if (obj is uint) return new NumberLiteral(NumberType.UInt, (uint)obj);
-			if (obj is short) return new NumberLiteral(NumberType.Short , (short)obj);
-			if (obj is ushort) return new NumberLiteral(NumberType.UShort, (ushort)obj);
-			if (obj is sbyte) return new NumberLiteral(NumberType.SByte, (sbyte)obj);
-			if (obj is byte) return new NumberLiteral(NumberType.Byte, (byte)obj);
-
-			throw new Exception("Unknown scalar: " + v);
+			var number = ExpressionConverter.ToNumberLiteral(v.ObjectValue);
+			if (number == null)
+				throw new Exception("Unknown scalar: " + v);
+			return number;
 		}
 	}
 }

@@ -20,11 +20,6 @@ namespace Outracks.Simulator.Bytecode
 			return Variable.Name;
 		}
 
-		public static void Write(ReadVariable o, BinaryWriter writer)
-		{
-			o.WriteExpression(writer);
-		}
-
 		protected override void WriteExpression(BinaryWriter writer)
 		{
 			Variable.Write(Variable, writer);
@@ -60,11 +55,6 @@ namespace Outracks.Simulator.Bytecode
 			return "new " + Type.FullName + "(" + Arguments.JoinToString(", ") + ")";
 		}
 
-		public static void Write(Instantiate o, BinaryWriter writer)
-		{
-			o.WriteExpression(writer);
-		}
-
 		protected override void WriteExpression(BinaryWriter writer)
 		{
 			TypeName.Write(Type, writer);
@@ -92,9 +82,9 @@ namespace Outracks.Simulator.Bytecode
 			: this(lambda, ((IEnumerable<Expression>)arguments).ToImmutableList())
 		{ }
 
-		public CallLambda(Expression lanbda, ImmutableList<Expression> arguments)
+		public CallLambda(Expression lambda, ImmutableList<Expression> arguments)
 		{
-			Lambda = lanbda;
+			Lambda = lambda;
 			Arguments = arguments;
 		}
 
@@ -103,15 +93,10 @@ namespace Outracks.Simulator.Bytecode
 			return Lambda + "(" + Arguments.JoinToString(", ") + ")";
 		}
 
-		public static void Write(CallLambda o, BinaryWriter writer)
-		{
-			Expression.Write(o.Lambda, writer);
-			List.Write(writer, o.Arguments, Expression.Write);
-		}
-
 		protected override void WriteExpression(BinaryWriter writer)
 		{
-			CallLambda.Write(this, writer);
+			Expression.Write(Lambda, writer);
+			List.Write(writer, Arguments, Expression.Write);
 		}
 
 		new public static CallLambda Read(BinaryReader reader)
@@ -144,11 +129,6 @@ namespace Outracks.Simulator.Bytecode
 		public override string ToString()
 		{
 			return StaticMethod + "(" + Arguments.JoinToString(", ") + ")";
-		}
-
-		public static void Write(CallStaticMethod o, BinaryWriter writer)
-		{
-			o.WriteExpression(writer);
 		}
 
 		protected override void WriteExpression(BinaryWriter writer)
@@ -191,11 +171,6 @@ namespace Outracks.Simulator.Bytecode
 			return Object + "." + Method.Name + "(" + Arguments.JoinToString(", ") + ")";
 		}
 
-		public static void Write(CallDynamicMethod o, BinaryWriter writer)
-		{
-			o.WriteExpression(writer);
-		}
-
 		protected override void WriteExpression(BinaryWriter writer)
 		{
 			Expression.Write(Object, writer);
@@ -231,11 +206,6 @@ namespace Outracks.Simulator.Bytecode
 			return Field.TypeName.FullName + "." + Field.MemberName.Name;
 		}
 
-		public static void Write(ReadStaticField o, BinaryWriter writer)
-		{
-			o.WriteExpression(writer);
-		}
-
 		protected override void WriteExpression(BinaryWriter writer)
 		{
 			StaticMemberName.Write(Field, writer);
@@ -265,11 +235,6 @@ namespace Outracks.Simulator.Bytecode
 		public override string ToString()
 		{
 			return Object + "." + Property.Name;
-		}
-
-		public static void Write(ReadProperty o, BinaryWriter writer)
-		{
-			o.WriteExpression(writer);
 		}
 
 		protected override void WriteExpression(BinaryWriter writer)
@@ -309,11 +274,6 @@ namespace Outracks.Simulator.Bytecode
 			return Object + "." + Property.Name + " = " + Value;
 		}
 
-		public static void Write(WriteProperty o, BinaryWriter writer)
-		{
-			o.WriteExpression(writer);
-		}
-
 		protected override void WriteExpression(BinaryWriter writer)
 		{
 			Expression.Write(Object, writer);
@@ -351,11 +311,6 @@ namespace Outracks.Simulator.Bytecode
 		public override string ToString()
 		{
 			return Object + "." + Event.Name + " += " + Handler;
-		}
-
-		public static void Write(AddEventHandler o, BinaryWriter writer)
-		{
-			o.WriteExpression(writer);
 		}
 
 		protected override void WriteExpression(BinaryWriter writer)

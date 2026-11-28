@@ -1,8 +1,6 @@
 ﻿using System;
 using Uno;
 using Uno.IO;
-using Uno.Collections;
-using Uno.Diagnostics;
 
 namespace Outracks.Simulator.Runtime
 {
@@ -121,11 +119,6 @@ namespace Outracks.Simulator.Runtime
 			Array.Copy(_buffer, newBuffer, _buffer.Length);
 			_buffer = newBuffer;
 			_nextIncrease = Capacity;
-		}
-
-		public virtual byte[] GetBuffer()
-		{
-			return _buffer;
 		}
 
 		public override void SetLength(long value)

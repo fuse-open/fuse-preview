@@ -21,13 +21,13 @@ namespace Fuse.Preview
 		// The icon properties uno reads, in the form it looks them up: Project stores keys in
 		// lowerCamelCase per dot-separated part, which leaves "iPhone_60_3x" as it is while
 		// uno looks for "iphone_60_3x".
-		public static readonly string[] AndroidIcons =
+		static readonly string[] AndroidIcons =
 		{
 			"android.icons.ldpi", "android.icons.mdpi", "android.icons.hdpi",
 			"android.icons.xhdpi", "android.icons.xxhdpi", "android.icons.xxxhdpi",
 		};
 
-		public static readonly string[] IosIcons =
+		static readonly string[] IosIcons =
 		{
 			"ios.icons.iphone_20_2x", "ios.icons.iphone_20_3x",
 			"ios.icons.iphone_29_2x", "ios.icons.iphone_29_3x",
@@ -134,7 +134,7 @@ namespace Fuse.Preview
 
 		// Draws a white disc with a play triangle in the bottom right corner, like Fuse's
 		// preview icon, over the app icon scaled to Size.
-		public static byte[] WithBadge(string source)
+		static byte[] WithBadge(string source)
 		{
 			using (var image = Image.Load<Rgba32>(source))
 			using (var png = new MemoryStream())

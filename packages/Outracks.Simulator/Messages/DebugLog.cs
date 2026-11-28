@@ -4,8 +4,6 @@ using Uno;
 
 namespace Outracks.Simulator.Protocol
 {
-	using Bytecode;
-
 	public sealed class DebugLog : IBinaryMessage
 	{
 		public static readonly string MessageType = "DebugLog";
@@ -22,7 +20,6 @@ namespace Outracks.Simulator.Protocol
 			DeviceName = deviceName;
 			Message = message;
 		}
-		DebugLog() { }
 
 		public void WriteDataTo(BinaryWriter writer)
 		{

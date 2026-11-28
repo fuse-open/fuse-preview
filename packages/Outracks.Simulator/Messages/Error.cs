@@ -1,6 +1,5 @@
 using System.IO;
 using Uno;
-using Outracks.Simulator.Bytecode;
 
 namespace Outracks.Simulator.Protocol
 {
@@ -16,7 +15,6 @@ namespace Outracks.Simulator.Protocol
 		{
 			Exception = exception;
 		}
-		Error() { }
 
 		public void WriteDataTo(BinaryWriter writer)
 		{
@@ -31,7 +29,7 @@ namespace Outracks.Simulator.Protocol
 
 		public override string ToString()
 		{
-			return "Error: " + Exception.Message.ToString();
+			return "Error: " + Exception.Message;
 		}
 	}
 }

@@ -40,7 +40,10 @@ namespace Fuse.Preview
 	// build/preview/.host again) and resend.
 	public sealed class PreviewControlClient : IDisposable
 	{
-		public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
+		static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
+
+		// Answers from the app, e.g. a large element tree, can be several megabytes.
+		const int MaxMessageLength = 16 * 1024 * 1024;
 
 		readonly TcpClient _client;
 		readonly BinaryReader _reader;
@@ -50,12 +53,10 @@ namespace Fuse.Preview
 		volatile bool _disposed;
 
 		public string ProjectPath { get; }
-		public int Port { get; }
 
-		PreviewControlClient(string projectPath, int port, TcpClient client)
+		PreviewControlClient(string projectPath, TcpClient client)
 		{
 			ProjectPath = projectPath;
-			Port = port;
 			_client = client;
 			var stream = client.GetStream();
 			_reader = new BinaryReader(stream);
@@ -96,7 +97,7 @@ namespace Fuse.Preview
 				client.ReceiveTimeout = (int)wait.TotalMilliseconds;
 				client.SendTimeout = (int)wait.TotalMilliseconds;
 
-				var control = new PreviewControlClient(projectPath, port.Value, client);
+				var control = new PreviewControlClient(projectPath, client);
 				control.Write(new Hello(Hello.CurrentProtocol, token, Hello.ControlRole));
 
 				// Nothing more is sent before the host has answered, so a refusal always arrives.
@@ -187,7 +188,7 @@ namespace Fuse.Preview
 		{
 			try
 			{
-				return BinaryMessage.ReadFrom(_reader, maxLength: 16 * 1024 * 1024);
+				return BinaryMessage.ReadFrom(_reader, maxLength: MaxMessageLength);
 			}
 			catch (Exception e) when (e is IOException || e is InvalidDataException || e is ObjectDisposedException)
 			{
@@ -235,8 +236,7 @@ namespace Fuse.Preview
 			refused = false;
 			while (true)
 			{
-				// Answers from the app, e.g. a large element tree, can be several megabytes.
-				var reply = BinaryMessage.ReadFrom(_reader, maxLength: 16 * 1024 * 1024);
+				var reply = BinaryMessage.ReadFrom(_reader, maxLength: MaxMessageLength);
 
 				var log = reply.TryParse(DebugLog.MessageType, DebugLog.ReadDataFrom);
 				if (log.HasValue)

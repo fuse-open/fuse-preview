@@ -378,7 +378,6 @@ namespace Outracks.Simulator.Client
 			if (!_fresh && Context.App.RootViewport != null)
 				previousState = Context.App.RootViewport.SavePreviewState();
 
-			//prepare for new nodes
 			UserAppState.Default.ApplyTo(Context.App);
 			if (previousState != null && Context.App.RootViewport != null)
 				Context.App.RootViewport.RestorePreviewState(previousState);
@@ -405,12 +404,8 @@ namespace Outracks.Simulator.Client
 	{
 		public static object Execute(Lambda lambda, params object[] arguments)
 		{
-			return Execute(Application.Instance.Reflection, lambda, arguments);
-		}
-
-		public static object Execute(IReflection reflection, Lambda lambda, params object[] arguments)
-		{
-			return new ScopeClosure(new Outracks.Simulator.Runtime.Environment(Optional.None<Outracks.Simulator.Runtime.Environment>()), reflection).Execute(lambda, arguments);
+			var scope = new Outracks.Simulator.Runtime.Environment(Optional.None<Outracks.Simulator.Runtime.Environment>());
+			return new ScopeClosure(scope, Application.Instance.Reflection).Execute(lambda, arguments);
 		}
 	}
 
@@ -548,6 +543,20 @@ namespace Outracks.Simulator.Client
 
 	// Error states
 
+	static class WaysToConnect
+	{
+		// What the dialogs of an app that is not connected offer; retry names the last button.
+		public static DialogButton[] Buttons(string retry)
+		{
+			return new DialogButton[]
+			{
+				new DialogButton("Scan QR code", new ScanningQrCode()),
+				new DialogButton("Change IP", new ChangeIp()),
+				new DialogButton(retry, new ConnectingToProxy()),
+			};
+		}
+	}
+
 	sealed class Faulted : ShowingModalDialog
 	{
 		// Before the app is connected, so the terminal knows nothing of it.
@@ -571,9 +580,7 @@ namespace Outracks.Simulator.Client
 				"Connection lost",
 				exception.Message,
 				"",
-				new DialogButton("Scan QR code", new ScanningQrCode()),
-				new DialogButton("Change IP", new ChangeIp()),
-				new DialogButton("Reconnect", new ConnectingToProxy()))
+				WaysToConnect.Buttons("Reconnect"))
 		{ }
 	}
 
@@ -596,9 +603,7 @@ namespace Outracks.Simulator.Client
 				"Failed to connect",
 				"Check that fuse-preview is running on your computer, and that this device is on the same network as it.",
 				exception.Message,
-				new DialogButton("Scan QR code", new ScanningQrCode()),
-				new DialogButton("Change IP", new ChangeIp()),
-				new DialogButton("Try again", new ConnectingToProxy()))
+				WaysToConnect.Buttons("Try again"))
 		{ }
 	}
 
@@ -609,9 +614,7 @@ namespace Outracks.Simulator.Client
 				"fuse-preview is not running",
 				"Start it on your computer from the project folder, e.g. 'fuse-preview android' or 'fuse-preview ios-sim', then try again.",
 				"",
-				new DialogButton("Scan QR code", new ScanningQrCode()),
-				new DialogButton("Change IP", new ChangeIp()),
-				new DialogButton("Try again", new ConnectingToProxy()))
+				WaysToConnect.Buttons("Try again"))
 		{ }
 	}
 
@@ -708,9 +711,7 @@ namespace Outracks.Simulator.Client
 				"Not connected",
 				reason.Length > 0 ? reason : "Scan the QR code 'fuse-preview --qr' shows, type the computer's IP, or try again.",
 				"",
-				new DialogButton("Scan QR code", new ScanningQrCode()),
-				new DialogButton("Change IP", new ChangeIp()),
-				new DialogButton("Try again", new ConnectingToProxy()))
+				WaysToConnect.Buttons("Try again"))
 		{ }
 	}
 

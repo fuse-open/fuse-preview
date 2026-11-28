@@ -85,17 +85,13 @@ namespace Outracks.Simulator.Parser
 					null,
 					markupErrorLog);
 
-				if (result == null)
-					throw new UserCodeContainsErrors();
-
-				if (markupErrorLog.HasErrors)
+				if (result == null || markupErrorLog.HasErrors)
 					throw new UserCodeContainsErrors();
 
 				if (_transpiler != null && !TranspileScripts(result, log))
 					throw new UserCodeContainsErrors();
 
 				return result;
-
 			}
 			catch (UserCodeContainsErrors)
 			{

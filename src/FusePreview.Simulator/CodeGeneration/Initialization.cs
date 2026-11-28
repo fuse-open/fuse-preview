@@ -17,7 +17,7 @@ namespace Outracks.Simulator.CodeGeneration
 			return new[]
 			{
 				new SingleProperties(node, ctx).InitializeValues(),
-				new ListProprties(node, ctx).SetListProperties(),
+				new ListProperties(node, ctx).SetListProperties(),
 				new EventBindings(node, ctx).SetEventBindings()
 			}.SelectMany(s => s);
 		}

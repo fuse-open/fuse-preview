@@ -5,7 +5,6 @@ using System.IO;
 using Uno.Net;
 using Uno.Net.Sockets;
 using Uno.Threading;
-using Uno.Collections;
 using Uno.Diagnostics;
 
 namespace Outracks.Simulator
@@ -132,7 +131,7 @@ namespace Outracks.Simulator
 			_writeWorker.Start();
 		}
 
-		// no volative in UNO, boo :(
+		// Uno has no volatile; the loops read this between messages, so they stop soon after.
 		bool _running = true;
 
 		void ReadLoop()

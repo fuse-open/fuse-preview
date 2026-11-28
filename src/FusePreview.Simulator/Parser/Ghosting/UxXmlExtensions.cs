@@ -7,19 +7,17 @@ namespace Outracks.Simulator.Parser
 {
 	static class UxXmlExtensions
 	{
-		public static IEnumerable<XElement> DescendantsInDocumentScope(this XElement element, XElement parentScope = null)
+		// The element's descendants, but not the contents of a ux:Class among them.
+		public static IEnumerable<XElement> DescendantsInDocumentScope(this XElement element)
 		{
-			parentScope = parentScope ?? element;
-
 			foreach (var child in element.Elements())
 			{
 				yield return child;
 				if (!child.TryGetUxAttribute("Class").HasValue)
-					foreach (var nonDirectChild in DescendantsInDocumentScope(child, parentScope))
+					foreach (var nonDirectChild in DescendantsInDocumentScope(child))
 						yield return nonDirectChild;
 			}
 		}
-
 
 		public static Optional<string> TryGetUxAttribute(this XElement elm, string name)
 		{

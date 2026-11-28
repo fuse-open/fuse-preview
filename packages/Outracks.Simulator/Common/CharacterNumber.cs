@@ -8,7 +8,7 @@ namespace Outracks.Simulator
 	/// One multi-byte character advances one Character.
 	/// The first character of a line will always have Character == 1, indifferent of CR.
 	/// </summary>
-	public struct CharacterNumber //: IComparable<CharacterNumber>, IEquatable<CharacterNumber>
+	public struct CharacterNumber
 	{
 		readonly int _characterMinusOne;
 
@@ -53,32 +53,5 @@ namespace Outracks.Simulator
 		{
 			return !left.Equals(right);
 		}
-
-		public static bool operator <(CharacterNumber left, CharacterNumber right)
-		{
-			return left._characterMinusOne < right._characterMinusOne;
-		}
-
-		public static bool operator >(CharacterNumber left, CharacterNumber right)
-		{
-			return left._characterMinusOne > right._characterMinusOne;
-		}
-
-		public static bool operator <=(CharacterNumber left, CharacterNumber right)
-		{
-			return left._characterMinusOne <= right._characterMinusOne;
-		}
-
-		public static bool operator >=(CharacterNumber left, CharacterNumber right)
-		{
-			return left._characterMinusOne >= right._characterMinusOne;
-		}
-
-		/*
-		public int CompareTo(CharacterNumber other)
-		{
-			return _characterMinusOne.CompareTo(other._characterMinusOne);
-		}
-		*/
 	}
 }

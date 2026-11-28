@@ -6,12 +6,12 @@ using Uno.UX.Markup.UXIL;
 
 namespace Outracks.Simulator.CodeGeneration
 {
-	class ListProprties
+	class ListProperties
 	{
 		readonly Node _self;
 		readonly Context _ctx;
 
-		public ListProprties(Node self, Context ctx)
+		public ListProperties(Node self, Context ctx)
 		{
 			_self = self;
 			_ctx = ctx;
@@ -40,12 +40,10 @@ namespace Outracks.Simulator.CodeGeneration
 			get { return new TypeMemberName("Add"); }
 		}
 
-
 		Expression This
 		{
 			get { return new ReadVariable(_ctx.Names[_self]); }
 		}
-
 	}
 }
 

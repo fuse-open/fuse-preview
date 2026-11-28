@@ -79,6 +79,9 @@ namespace Fuse.Preview.Launch
 			return avds;
 		}
 
+		public static List<string> TabletNames(string home) =>
+			List(home).Where(a => a.IsTablet).Select(a => a.Name).ToList();
+
 		public static double SmallestWidthDp(IReadOnlyDictionary<string, string> config)
 		{
 			if (!TryGetInt(config, "hw.lcd.width", out var width)

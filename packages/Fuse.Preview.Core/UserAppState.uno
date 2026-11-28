@@ -46,12 +46,8 @@ namespace Outracks.Simulator.Client
 
 		static void SetIfNotEqual<T>(IList<T> list, T[] elements)
 		{
-			if (!SequenceEquals(list, elements))
-				SetSequence(list, elements);
-		}
-
-		static void SetSequence<T>(IList<T> list, T[] elements)
-		{
+			if (SequenceEquals(list, elements))
+				return;
 			list.Clear();
 			list.AddRange(elements);
 		}

@@ -38,8 +38,6 @@ namespace Outracks.Simulator.Protocol
 			Role = role;
 		}
 
-		Hello() {}
-
 		public void WriteDataTo(BinaryWriter writer)
 		{
 			writer.Write(Protocol);

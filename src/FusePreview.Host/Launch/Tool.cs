@@ -10,16 +10,16 @@ namespace Fuse.Preview.Launch
 	{
 		// Long enough for adb to start its server, short enough that a tool that hangs (adb
 		// asking a device stuck offline) does not block the launch for good.
-		public const int QuickTimeout = 60000;
+		const int QuickTimeout = 60000;
 
 		// Returns stdout and stderr together; a tool that cannot start or does not finish in
 		// time answers with the reason, so callers that parse the output must accept text that
-		// is not what they asked for. Pass Timeout.Infinite for long operations.
-		public static string Capture(string exe, string args, int timeoutMs = QuickTimeout)
+		// is not what they asked for.
+		public static string Capture(string exe, string args)
 		{
 			try
 			{
-				return Execute(exe, args, timeoutMs);
+				return Execute(exe, args, QuickTimeout);
 			}
 			catch (Exception e)
 			{
@@ -27,15 +27,15 @@ namespace Fuse.Preview.Launch
 			}
 		}
 
-		// Prints the tool's output when echo is set, or with -v. No timeout by default, since
-		// installing an app or booting a simulator takes as long as it takes.
-		public static void Run(string exe, string args, bool echo = false, int timeoutMs = Timeout.Infinite)
+		// Prints the tool's output when echo is set, or with -v. No timeout, since installing an
+		// app or booting a simulator takes as long as it takes.
+		public static void Run(string exe, string args, bool echo = false)
 		{
 			PreviewLog.Debug("$ " + exe + " " + args);
 
 			try
 			{
-				var output = Execute(exe, args, timeoutMs).Trim();
+				var output = Execute(exe, args, Timeout.Infinite).Trim();
 
 				if (echo)
 					PreviewLog.Info(output);

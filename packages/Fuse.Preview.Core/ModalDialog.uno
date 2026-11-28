@@ -70,7 +70,7 @@ namespace Outracks.Simulator.Client
 			var root = new ClientPanel();
 			root.Children.Add(stackPanel);
 
-			UserAppState.Default.ApplyTo(Context.App);
+			UserAppState.Default.ApplyTo(app);
 			app.Children.Add(root);
 		}
 
@@ -99,7 +99,7 @@ namespace Outracks.Simulator.Client
 				dialog.ButtonGrid.Children.Add(btn);
 			}
 
-			UserAppState.Default.ApplyTo(Context.App);
+			UserAppState.Default.ApplyTo(app);
 			app.Children.Clear();
 			app.Children.Add(dialog);
 		}
@@ -138,10 +138,7 @@ namespace Outracks.Simulator.Client
 			};
 			Fuse.Gestures.Clicked.AddHandler(cancel, OnCancelClicked);
 
-			_input = new TextBox()
-			{
-				
-			};
+			_input = new TextBox();
 
 			debug_log "# " + _header;
 			debug_log _body;

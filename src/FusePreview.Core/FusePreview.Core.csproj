@@ -1,15 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <DefineConstants>$(DefineConstants);HOST</DefineConstants>
-  </PropertyGroup>
-
   <!--
     Common types the device package has too (Optional, ImmutableList, text positions, ...). Both
     sides compile the same files, see "Code shared between host and app" in the README.
-    Tasks.cs, BinaryMessage.cs and Optionals/Optional.cs have a host version in this project:
-    the device versions use Uno threading and Uno.IO streams that have no C# spelling both
-    compilers accept, and Optional<T> is a struct, which Uno cannot make partial. MissingStuff.cs and
-    Closure.cs fill in .NET APIs Uno lacks.
+    BinaryMessage.cs and Optionals/Optional.cs have a host version in this project: the device
+    BinaryMessage uses Uno.IO streams that have no C# spelling both compilers accept, and
+    Optional<T> is a struct, which Uno cannot make partial. Tasks.cs, MissingStuff.cs and
+    Closure.cs are device only: they fill in .NET APIs Uno lacks.
   -->
   <ItemGroup>
     <Compile Include="$(DeviceSimulator)/Common/**/*.cs" Link="Shared/Common/%(RecursiveDir)%(Filename)%(Extension)"

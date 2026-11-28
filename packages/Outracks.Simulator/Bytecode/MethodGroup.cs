@@ -26,17 +26,12 @@ namespace Outracks.Simulator.Bytecode
 			return "((" + DelegateType + ")(" + Object + ")." + MethodName + ")";
 		}
 
-		public static void Write(MethodGroup l, BinaryWriter writer)
-		{
-			Expression.Write(l.Object, writer);
-			TypeMemberName.Write(l.MethodName, writer);
-			Optional.Write(writer, l.MethodSignature, Signature.Write);
-			TypeName.Write(l.DelegateType, writer);
-		}
-
 		protected override void WriteExpression(BinaryWriter writer)
 		{
-			MethodGroup.Write(this, writer);
+			Expression.Write(Object, writer);
+			TypeMemberName.Write(MethodName, writer);
+			Optional.Write(writer, MethodSignature, Signature.Write);
+			TypeName.Write(DelegateType, writer);
 		}
 
 		new public static MethodGroup Read(BinaryReader reader)

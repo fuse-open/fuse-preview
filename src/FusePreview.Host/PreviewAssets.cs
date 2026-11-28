@@ -8,9 +8,6 @@ using Outracks.Simulator;
 using Outracks.Simulator.Bytecode;
 using Outracks.Simulator.CodeGeneration;
 using Outracks.Simulator.Protocol;
-using Uno.Build.FuseJS;
-using Uno.Configuration;
-using Uno.Logging;
 using Uno.ProjectFormat;
 
 namespace Fuse.Preview
@@ -56,13 +53,10 @@ namespace Fuse.Preview
 		public IEnumerable<BytecodeUpdated> ForBytecode(ProjectBytecode bytecode)
 		{
 			_dependencies = bytecode.Dependencies;
-			return Dependencies().Concat(Bundle());
+			return Changed();
 		}
 
-		public IEnumerable<BytecodeUpdated> Changed()
-		{
-			return Dependencies().Concat(Bundle());
-		}
+		public IEnumerable<BytecodeUpdated> Changed() => Dependencies().Concat(Bundle());
 
 		// The UX's files, e.g. <JavaScript File="Main.ts" />. Those the build transpiles (FuseJS)
 		// are transpiled here too, or the app would get them as written.

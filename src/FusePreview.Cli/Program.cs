@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using Fuse.Preview;
+using Outracks.Simulator.Protocol;
 
 namespace FusePreview.Cli
 {
@@ -171,8 +172,8 @@ namespace FusePreview.Cli
 
 					if (options.IsTool)
 					{
-						var answer = client.Send(new Outracks.Simulator.Protocol.PreviewCommand(options.Command
-							+ (options.DesignOn ? Outracks.Simulator.Protocol.PreviewCommand.OnSuffix : Outracks.Simulator.Protocol.PreviewCommand.OffSuffix)));
+						var answer = client.Send(new PreviewCommand(options.Command
+							+ (options.DesignOn ? PreviewCommand.OnSuffix : PreviewCommand.OffSuffix)));
 						(answer.Succeeded ? Console.Out : Console.Error).WriteLine(answer.Message);
 						return answer.Succeeded ? 0 : 1;
 					}

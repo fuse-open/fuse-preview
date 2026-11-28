@@ -175,8 +175,8 @@ namespace FusePreview.Cli
 		}
 	}
 
-	// 'fuse-preview highlight', 'design', 'tree', 'inspect' and 'js', which control or ask
-	// a preview that is already running (see PreviewControlClient). Parse throws UsageException.
+	// 'fuse-preview highlight', 'design', 'tree', 'inspect', 'js', 'stats' and the debugging
+	// aids, which control or ask a preview that is already running (see PreviewControlClient). Parse throws UsageException.
 	class ControlOptions
 	{
 		public const string Highlight = "highlight";

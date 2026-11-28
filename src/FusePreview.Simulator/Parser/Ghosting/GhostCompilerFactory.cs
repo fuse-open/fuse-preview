@@ -41,13 +41,12 @@ namespace Outracks.Simulator.Parser
 			var orderedNodes = OrderByDependencies(nodes);
 
 			var generatedDataTypes = new Dictionary<string, GhostDataType>();
-			foreach (var node in orderedNodes)
+			foreach (var n in orderedNodes)
 			{
-				var n = node;
-				var baseType = TryGetDataType(node.BaseTypeName, generatedDataTypes)
-					.OrThrow(new UnknownBaseClass(node.BaseTypeName, n.GeneratedTypeName, n.DeclaringFile));
+				var baseType = TryGetDataType(n.BaseTypeName, generatedDataTypes)
+					.OrThrow(new UnknownBaseClass(n.BaseTypeName, n.GeneratedTypeName, n.DeclaringFile));
 
-				generatedDataTypes[node.GeneratedTypeName] = new GhostDataType(
+				generatedDataTypes[n.GeneratedTypeName] = new GhostDataType(
 					n.GeneratedTypeName,
 					baseType,
 

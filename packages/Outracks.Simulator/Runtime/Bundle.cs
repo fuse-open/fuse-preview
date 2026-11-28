@@ -17,17 +17,15 @@ namespace Outracks.Simulator.Runtime
 			if (projectRelativeFilePath.EndsWith(".ts"))
 				projectRelativeFilePath = projectRelativeFilePath.Substring(0, projectRelativeFilePath.Length - 3) + ".js";
 
-			foreach (var exisitingFile in _bundle.Files)
+			foreach (var existingFile in _bundle.Files)
 			{
-				if (exisitingFile.SourcePath == projectRelativeFilePath)
+				if (existingFile.SourcePath == projectRelativeFilePath)
 				{
-					//debug_log "Update " + projectRelativeFilePath + " with " + data.Length + " bytes";
-					exisitingFile.Update(data);
+					existingFile.Update(data);
 					return;
 				}
 			}
 
-			//debug_log "Create " + projectRelativeFilePath + " with " + data.Length + " bytes";
 			_bundle.CreateFile(projectRelativeFilePath, data);
 		}
 	}

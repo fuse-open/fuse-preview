@@ -19,15 +19,10 @@ namespace Outracks.Simulator.Bytecode
 			return "new byte[" + Bytes.Length + "]";
 		}
 
-		public static void Write(BlobLiteral blob, BinaryWriter writer)
-		{
-			writer.Write(blob.Bytes.Length);
-			writer.Write(blob.Bytes);
-		}
-
 		protected override void WriteLiteral(BinaryWriter writer)
 		{
-			BlobLiteral.Write(this, writer);
+			writer.Write(Bytes.Length);
+			writer.Write(Bytes);
 		}
 
 		new public static BlobLiteral Read(BinaryReader reader)
@@ -54,14 +49,9 @@ namespace Outracks.Simulator.Bytecode
 			return BooleanValue.ToString();
 		}
 
-		public static void Write(BooleanLiteral l, BinaryWriter writer)
-		{
-			writer.Write(l.BooleanValue);
-		}
-
 		protected override void WriteLiteral(BinaryWriter writer)
 		{
-			BooleanLiteral.Write(this, writer);
+			writer.Write(BooleanValue);
 		}
 
 		new public static BooleanLiteral Read(BinaryReader reader)
@@ -87,14 +77,10 @@ namespace Outracks.Simulator.Bytecode
 			return "\"" + StringValue + "\"";
 		}
 
-		public static void Write(StringLiteral l, BinaryWriter writer)
-		{
-			Optional.Write(writer, l.StringValue.ToOptional(), WriteString);
-		}
-
+		// Written as an Optional, so a null string survives the trip.
 		protected override void WriteLiteral(BinaryWriter writer)
 		{
-			StringLiteral.Write(this, writer);
+			Optional.Write(writer, StringValue.ToOptional(), WriteString);
 		}
 
 		static void WriteString(string str, BinaryWriter writer)
@@ -104,16 +90,11 @@ namespace Outracks.Simulator.Bytecode
 
 		new public static StringLiteral Read(BinaryReader reader)
 		{
-			var maybeString = Optional.Read(reader, (Func<BinaryReader, string>)ReadString);
+			var maybeString = Optional.Read(reader, Serialization.ReadString);
 			return new StringLiteral(
 				maybeString.HasValue
 					? maybeString.Value
 					: null);
-		}
-
-		static string ReadString(BinaryReader reader)
-		{
-			return reader.ReadString();
 		}
 	}
 
@@ -147,23 +128,18 @@ namespace Outracks.Simulator.Bytecode
 			return DoubleValue.ToString();
 		}
 
-		public static void Write(NumberLiteral l, BinaryWriter writer)
-		{
-			writer.Write((int) l.NumberType);
-			writer.Write(l.DoubleValue);
-		}
-
 		protected override void WriteLiteral(BinaryWriter writer)
 		{
-			NumberLiteral.Write(this, writer);
+			writer.Write((int) NumberType);
+			writer.Write(DoubleValue);
 		}
 
 		new public static NumberLiteral Read(BinaryReader reader)
 		{
-			var nubmerType =(NumberType)reader.ReadInt32();
-			var doubleValue =reader.ReadDouble();
+			var numberType = (NumberType)reader.ReadInt32();
+			var doubleValue = reader.ReadDouble();
 			return new NumberLiteral(
-				nubmerType,
+				numberType,
 				doubleValue);
 		}
 	}
@@ -184,14 +160,9 @@ namespace Outracks.Simulator.Bytecode
 			return Value.ToString();
 		}
 
-		public static void Write(EnumLiteral l, BinaryWriter writer)
-		{
-			StaticMemberName.Write(l.Value, writer);
-		}
-
 		protected override void WriteLiteral(BinaryWriter writer)
 		{
-			EnumLiteral.Write(this, writer);
+			StaticMemberName.Write(Value, writer);
 		}
 
 		new public static EnumLiteral Read(BinaryReader reader)

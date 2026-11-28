@@ -146,19 +146,8 @@ namespace FusePreview.Cli
 			switch (method)
 			{
 				case "initialize":
-					_canShowDocument = parameters.ValueKind == JsonValueKind.Object
-						&& parameters.TryGetProperty("capabilities", out var capabilities)
-						&& capabilities.TryGetProperty("window", out var window)
-						&& window.TryGetProperty("showDocument", out var showDocument)
-						&& showDocument.TryGetProperty("support", out var support)
-						&& support.ValueKind == JsonValueKind.True;
-					_snippets = parameters.ValueKind == JsonValueKind.Object
-						&& parameters.TryGetProperty("capabilities", out var c)
-						&& c.TryGetProperty("textDocument", out var td)
-						&& td.TryGetProperty("completion", out var completion)
-						&& completion.TryGetProperty("completionItem", out var item)
-						&& item.TryGetProperty("snippetSupport", out var snippets)
-						&& snippets.ValueKind == JsonValueKind.True;
+					_canShowDocument = IsTrue(parameters, "capabilities", "window", "showDocument", "support");
+					_snippets = IsTrue(parameters, "capabilities", "textDocument", "completion", "completionItem", "snippetSupport");
 					Reply(id, new
 					{
 						capabilities = new
@@ -213,9 +202,7 @@ namespace FusePreview.Cli
 						var uri = parameters.GetProperty("textDocument").GetProperty("uri").GetString();
 						var position = parameters.GetProperty("position");
 						var line = position.GetProperty("line").GetInt32() + 1;
-						string text;
-						lock (_documents)
-							_documents.TryGetValue(uri, out text);
+						var text = TextOf(uri);
 						if (text == null)
 						{
 							Reply(id, Array.Empty<object>());
@@ -262,13 +249,11 @@ namespace FusePreview.Cli
 		(string Text, int Offset, UxLanguage Language) Document(JsonElement parameters)
 		{
 			var uri = parameters.GetProperty("textDocument").GetProperty("uri").GetString();
-			var file = FileOf(uri);
-			if (_languages == null || file == null || !file.EndsWith(".ux", StringComparison.OrdinalIgnoreCase))
+			var file = UxFileOf(uri);
+			if (_languages == null || file == null)
 				return default;
 
-			string text;
-			lock (_documents)
-				_documents.TryGetValue(uri, out text);
+			var text = TextOf(uri);
 			if (text == null)
 				return default;
 
@@ -387,8 +372,8 @@ namespace FusePreview.Cli
 		// Starts listening to the preview of the project of a UX file, once per project.
 		void ListenToProjectOf(string uri)
 		{
-			var file = FileOf(uri);
-			if (_listen == null || _projectOf == null || file == null || !file.EndsWith(".ux", StringComparison.OrdinalIgnoreCase))
+			var file = UxFileOf(uri);
+			if (_listen == null || _projectOf == null || file == null)
 				return;
 
 			var project = _projectOf(file);
@@ -530,8 +515,8 @@ namespace FusePreview.Cli
 
 				try
 				{
-					var file = FileOf(cursor.Uri);
-					if (file != null && file.EndsWith(".ux", StringComparison.OrdinalIgnoreCase))
+					var file = UxFileOf(cursor.Uri);
+					if (file != null)
 						_highlighter.Highlight(file, cursor.Line, cursor.Text);
 				}
 				catch (Exception e)
@@ -541,8 +526,27 @@ namespace FusePreview.Cli
 			}
 		}
 
-		static string FileOf(string uri) =>
-			Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && parsed.IsFile ? parsed.LocalPath : null;
+		// The path of a UX file's URI, or null for any other URI.
+		static string UxFileOf(string uri) =>
+			Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && parsed.IsFile
+				&& parsed.LocalPath.EndsWith(".ux", StringComparison.OrdinalIgnoreCase)
+				? parsed.LocalPath
+				: null;
+
+		string TextOf(string uri)
+		{
+			lock (_documents)
+				return _documents.TryGetValue(uri, out var text) ? text : null;
+		}
+
+		// Whether the property at the path is true, e.g. a client capability.
+		static bool IsTrue(JsonElement element, params string[] path)
+		{
+			foreach (var name in path)
+				if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out element))
+					return false;
+			return element.ValueKind == JsonValueKind.True;
+		}
 
 		void Notify(string method, object parameters) =>
 			Write(new Dictionary<string, object> { ["jsonrpc"] = "2.0", ["method"] = method, ["params"] = parameters });
@@ -570,7 +574,7 @@ namespace FusePreview.Cli
 			DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
 		};
 
-				void Write(object message)
+		void Write(object message)
 		{
 			var body = JsonSerializer.SerializeToUtf8Bytes(message, JsonOptions);
 			var header = Encoding.ASCII.GetBytes("Content-Length: " + body.Length.ToString(CultureInfo.InvariantCulture) + "\r\n\r\n");

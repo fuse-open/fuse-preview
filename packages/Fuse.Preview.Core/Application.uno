@@ -116,7 +116,7 @@ namespace Outracks.Simulator.Client
 		{
 			var shown = Children.Contains(_errorOverlay);
 			if (_errorOverlay.HasSomethingToShow && !shown)
-				Children.Insert(Children.Contains(_developerMenu) ? 1 : 0, _errorOverlay);
+				Children.Insert(BehindMenu(), _errorOverlay);
 			else if (!_errorOverlay.HasSomethingToShow && shown)
 				Children.Remove(_errorOverlay);
 		}
@@ -217,8 +217,15 @@ namespace Outracks.Simulator.Client
 				Children.Remove(current);
 			// Behind the developer menu, which may be the one turning it on.
 			if (wanted != null)
-				Children.Insert(Children.Contains(_developerMenu) ? 1 : 0, wanted);
+				Children.Insert(BehindMenu(), wanted);
 			return wanted;
+		}
+
+		// Where an overlay goes to be in front of the app: behind the developer menu, which is the
+		// first child while it is open.
+		int BehindMenu()
+		{
+			return Children.Contains(_developerMenu) ? 1 : 0;
 		}
 
 		// A tap in design mode: the host outlines the element in every app (sending this app a
@@ -272,9 +279,7 @@ namespace Outracks.Simulator.Client
 			var shown = Children.Contains(_designOverlay);
 			if (_designMode && !shown)
 			{
-				var index = 0;
-				if (Children.Contains(_developerMenu))
-					index++;
+				var index = BehindMenu();
 				if (Children.Contains(_errorOverlay))
 					index++;
 				Children.Insert(index, _designOverlay);

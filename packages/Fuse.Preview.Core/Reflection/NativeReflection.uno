@@ -106,7 +106,7 @@ namespace Outracks.Simulator.Client
 			if (getter == null)
 				throw new InvalidOperationException("Property '" + prop.DeclaringType + "." + propertyName + "' has no getter");
 
-			return prop.GetMethod.TryInvoke(obj, new object[0]);
+			return getter.Invoke(obj, new object[0]);
 		}
 
 		public void SetPropertyValue(object obj, string propertyName, object value)
@@ -116,7 +116,7 @@ namespace Outracks.Simulator.Client
 			if (setter == null)
 				throw new InvalidOperationException("Property '" + prop.DeclaringType + "." + propertyName + "' has no setter");
 
-			setter.TryInvoke(obj, new[] { value });
+			setter.Invoke(obj, new[] { value });
 		}
 
 		IProperty ResolveProperty(object obj, string propertyName, Type propertyType)
@@ -124,17 +124,7 @@ namespace Outracks.Simulator.Client
 			if (obj == null)
 				throw new ArgumentNullException("obj");
 
-			var objType = obj.GetType();
-
-			try
-			{
-				return objType.GetProperty(propertyName, propertyType);
-			}
-			catch (Exception e)
-			{
-				throw new MemberNotFound(objType.FullName, propertyName);
-			}
-
+			return obj.GetType().GetProperty(propertyName, propertyType);
 		}
 
 		public object CreateDelegate(object instance, string methodName, string[] methodArgumentTypes, string delegateTypeName)
@@ -164,14 +154,14 @@ namespace Outracks.Simulator.Client
 			if (adder == null)
 				throw new InvalidOperationException("Event '" + theEvent.DeclaringType + "." + member + "' has no add method");
 
-			adder.TryInvoke(instance, new []{ handlerDelegate });
+			adder.Invoke(instance, new []{ handlerDelegate });
 		}
 
 		public object CallDynamic(object obj, string methodName, params object[] arguments)
 		{
 			var type = obj.GetType();
 
-			return type.FindUnambiguousMethod(methodName, arguments).TryInvoke(obj, arguments);
+			return type.FindUnambiguousMethod(methodName, arguments).Invoke(obj, arguments);
 		}
 
 
@@ -181,7 +171,7 @@ namespace Outracks.Simulator.Client
 			if (type == null)
 				throw new TypeNotFound(typeName);
 
-			return type.FindFactory(args).TryInvoke(null, args);
+			return type.FindFactory(args).Invoke(null, args);
 		}
 
 		public object CallStatic(string typeName, string methodName, params object[] arguments)
@@ -193,7 +183,7 @@ namespace Outracks.Simulator.Client
 			if (type == null)
 				throw new TypeNotFound(typeName);
 
-			return type.FindUnambiguousMethod(methodName, arguments).TryInvoke(null, arguments);
+			return type.FindUnambiguousMethod(methodName, arguments).Invoke(null, arguments);
 		}
 
 		public object GetStaticPropertyOrFieldValue(string typeName, string memberName)
@@ -222,7 +212,7 @@ namespace Outracks.Simulator.Client
 	}
 
 	extern(CPLUSPLUS && REFLECTION)
-	static class TryInvokeExtension
+	static class ReflectionExtensions
 	{
 		// The C++ backend flattens a constructor into an instance initializer and a static
 		// factory, and reflects both as ".ctor". Only the factory allocates, and only the
@@ -357,11 +347,6 @@ namespace Outracks.Simulator.Client
 		public static bool IsInstanceOfType(this Type type, object obj)
 		{
 			return obj.GetType().IsSubclassOf(type);
-		}
-
-		public static object TryInvoke(this IFunction mi, object obj, params object[] value)
-		{
-			return mi.Invoke(obj, value);
 		}
 
 	}

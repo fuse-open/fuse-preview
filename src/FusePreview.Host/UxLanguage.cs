@@ -285,8 +285,6 @@ namespace Fuse.Preview
 			_tags = TagCompletions().ToList();
 		}
 
-		public bool HasTypes => _catalog.Types.Count > 0;
-
 		public IEnumerable<UxCompletion> Complete(UxContext context)
 		{
 			switch (context.Place)
