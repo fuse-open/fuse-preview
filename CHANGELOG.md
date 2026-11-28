@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 1.0.0 (2026-11-28)
 
 First release of fuse-preview as a standalone tool, ported from the preview in
 fuse X Studio.
@@ -45,6 +45,23 @@ fuse X Studio.
   fuse-preview version is told to reinstall instead of failing in odd ways.
 - `--tablet` previews on an iPad simulator or a tablet emulator, creating a
   tablet AVD from an existing system image when there is none.
+- Code changes (`.uno`, native code, the `.unoproj`) rebuild and reinstall the
+  app in the background while it keeps running; `--no-rebuild` and `b` leave
+  that to you.
+- Design mode (`d`, or `fuse-preview design on|off`): tap an element to find
+  its UX line, and `fuse-preview highlight file.ux:line` outlines what a line
+  made, in every app.
+- `fuse-preview lsp`, a language server with extensions for VS Code and Zed:
+  highlights follow the cursor, tapped elements open in the editor, and UX gets
+  completion, hover, go to definition and problems.
+- Look inside the running app: `tree`, `inspect`, `js` (a JavaScript console)
+  and `stats`, plus debugging aids for layout bounds, a frame rate counter, a
+  trigger log and a network log. All of it is also in the developer menu,
+  which opens by shaking the device or the emulator's menu key.
+- TypeScript (`.ts` files, `<TypeScript>`) is transpiled with source maps, and
+  on iOS Safari's Web Inspector sets breakpoints in the app's JavaScript.
+- `--qr` connects an installed preview app again over the network by scanning
+  a QR code, without a cable or a new install.
 - Published as the npm package `@fuse-open/fuse-preview`; uno and fuselibs come
   from the app's `node_modules`.
 

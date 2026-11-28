@@ -1,6 +1,6 @@
 {
   "name": "@fuse-open/fuse-preview",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Preview and hot reload for Fuse apps on Android and iOS devices, emulators and simulators.",
   "main": "index.js",
   "bin": {

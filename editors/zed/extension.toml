@@ -1,6 +1,6 @@
 id = "fuse-preview"
 name = "Fuse Preview"
-version = "0.1.0"
+version = "1.0.0"
 schema_version = 1
 authors = ["Fuse Open"]
 description = "Connects Zed to a running fuse-preview: the outline follows the cursor, tapped elements open here, and problems show as diagnostics."

@@ -2,7 +2,7 @@
   "name": "fuse-preview",
   "displayName": "Fuse Preview",
   "description": "Connects VS Code to a running fuse-preview: the outline follows the cursor, tapped elements open here, problems show in the Problems panel, and the app's elements can be browsed, inspected and scripted.",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "publisher": "fuse-open",
   "license": "MIT",
   "repository": {
