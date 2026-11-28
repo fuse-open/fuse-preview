@@ -24,7 +24,7 @@ npx fuse-preview android-emu     # or: android; on a Mac also ios-sim, ios
 |--------------------|-----------------------------------------|-----------------------|-----------------------|
 | Targets            | `android`, `android-emu`, `ios`, `ios-sim` | `android`, `android-emu` | `android`, `android-emu` |
 | Node.js 18+ with npm | yes                                   | yes                   | yes                   |
-| .NET runtime 6+ (8 recommended) | `brew install dotnet` or the [installer](https://dotnet.microsoft.com/download) | `winget install Microsoft.DotNet.Runtime.8` | `sudo apt-get install -y dotnet-runtime-8.0`, `sudo dnf install dotnet-runtime-8.0`, or [without root](#installing-net-without-root) |
+| .NET runtime 10+   | `brew install dotnet` or the [installer](https://dotnet.microsoft.com/download) | `winget install Microsoft.DotNet.Runtime.10` | `sudo apt-get install -y dotnet-runtime-10.0`, `sudo dnf install dotnet-runtime-10.0`, or [without root](#installing-net-without-root) |
 | Android emulator   | nothing more                            | Windows Hypervisor Platform, or the Android Emulator hypervisor driver | a usable `/dev/kvm`: `sudo usermod -aG kvm $USER`, then log in again |
 | Android device (USB) | nothing more                          | the phone maker's USB driver, if `adb devices` does not list it | udev rules (`sudo apt-get install android-sdk-platform-tools-common`) and the `plugdev` group |
 | iOS                | Xcode                                   | not supported         | not supported         |
@@ -47,7 +47,7 @@ fuse-preview does not install .NET; if `dotnet` is missing, it says how to get i
 #### Installing .NET without root
 
 ```
-curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 8.0 --runtime dotnet
+curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 10.0 --runtime dotnet
 export DOTNET_ROOT=$HOME/.dotnet PATH=$PATH:$HOME/.dotnet   # add to your shell profile
 ```
 
@@ -309,7 +309,7 @@ java.jdk.directory: "C:/Program Files/Android/Android Studio/jbr"
 | "Android Gradle plugin requires Java 17" | Install a JDK 17+ (or Android Studio), or set `java.jdk.directory`. |
 | Windows: Android build fails with é or ü in a path | The project, SDK and JDK must have ASCII-only paths (e.g. `C:\dev\MyApp`, `C:\Android\Sdk`); point `ANDROID_HOME`/`JAVA_HOME` there. |
 | Windows: "running scripts is disabled" from `npx` | Use `npx.cmd fuse-preview`, or `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. |
-| "You must install or update .NET" | Install .NET 6 or later. |
+| "You must install or update .NET" | Install .NET 10 or later. |
 | iOS simulator: "has x86_64 code, but this Mac's simulators run arm64" | Use a fuselibs release with Apple Silicon simulator libraries, or run `scripts/build-ios-simulator.sh` in a fuselibs checkout. |
 
 ---
@@ -321,9 +321,9 @@ java.jdk.directory: "C:/Program Files/Android/Android Studio/jbr"
 Put uno, fuselibs and fuse-preview checkouts side by side (`Fuse/uno`,
 `Fuse/fuselibs`, `Fuse/fuse-preview`), then:
 
-1. **Tools.** The .NET 6 SDK (see `global.json`), the Android tools, and Xcode on
-   macOS. Where only .NET 8+ is packaged, use
-   `curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 6.0` and
+1. **Tools.** The .NET 10 SDK (see `global.json`), the Android tools, and Xcode on
+   macOS. Without root, use
+   `curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 10.0` and
    put `~/.dotnet` first on `PATH`. On Windows, run the scripts from Git Bash.
 2. **uno.** `make` in `uno/` (or `bash scripts/build.sh`).
 3. **fuselibs.** `npm install && npm run build` in `fuselibs/`, once.
@@ -331,7 +331,7 @@ Put uno, fuselibs and fuse-preview checkouts side by side (`Fuse/uno`,
    `external/uno/` with the Uno libraries compiled for .NET, which fuse-preview
    compiles against.
 5. **fuse-preview.** `dotnet build src/FusePreview.Cli`. The program is
-   `src/FusePreview.Cli/bin/Debug/net6.0/fuse-preview`. If uno is not at `../uno`,
+   `src/FusePreview.Cli/bin/Debug/net10.0/fuse-preview`. If uno is not at `../uno`,
    add `-p:UnoRoot=/path/to/uno`.
 6. **Apple Silicon iOS simulator.** Run `fuselibs/scripts/build-ios-simulator.sh`
    once.

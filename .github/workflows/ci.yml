@@ -45,7 +45,7 @@ jobs:
           path: fuselibs
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 6.0.x
+          dotnet-version: 10.0.x
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -79,12 +79,12 @@ jobs:
           dotnet test fuse-preview.sln --no-build
 
       # uno runs inside fuse-preview, so fuse-preview must ship the Windows builds of the
-      # packages uno uses (their portable builds throw on Windows), and must run on .NET 8+.
+      # packages uno uses (their portable builds throw on Windows), and must run on any .NET from 10 on.
       - name: Check the build output
-        working-directory: fuse-preview/src/FusePreview.Cli/bin/Debug/net6.0
+        working-directory: fuse-preview/src/FusePreview.Cli/bin/Debug/net10.0
         run: |
-          for dll in System.Diagnostics.PerformanceCounter System.Drawing.Common; do
-              test -f "runtimes/win/lib/net6.0/$dll.dll" || { echo "runtimes/win/lib/net6.0/$dll.dll is missing"; exit 1; }
+          for dll in System.Diagnostics.PerformanceCounter System.Diagnostics.EventLog; do
+              test -f "runtimes/win/lib/net10.0/$dll.dll" || { echo "runtimes/win/lib/net10.0/$dll.dll is missing"; exit 1; }
           done
           grep -q '"rollForward": "Major"' fuse-preview.runtimeconfig.json
 
@@ -132,7 +132,7 @@ jobs:
           path: fuselibs
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 6.0.x
+          dotnet-version: 10.0.x
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -154,4 +154,4 @@ jobs:
           (cd fuse-preview && bash scripts/update-uno-runtime.sh && dotnet build src/FusePreview.Cli)
       - name: Build the test app for ${{ matrix.target }}
         working-directory: fuse-preview
-        run: dotnet src/FusePreview.Cli/bin/Debug/net6.0/fuse-preview.dll ${{ matrix.target }} testapp --build-only
+        run: dotnet src/FusePreview.Cli/bin/Debug/net10.0/fuse-preview.dll ${{ matrix.target }} testapp --build-only

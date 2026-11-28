@@ -4,8 +4,7 @@
     <AssemblyName>fuse-preview</AssemblyName>
     <RootNamespace>FusePreview.Cli</RootNamespace>
     <!--
-      Run on whichever .NET is installed, 6 or later: .NET 6 is out of support and current
-      Linux distributions and installers only offer 8 and later.
+      Run on whichever .NET is installed, 10 or later, so a newer runtime alone is enough.
     -->
     <RollForward>Major</RollForward>
   </PropertyGroup>

@@ -18,7 +18,7 @@ fuse X Studio.
   system, and the iOS targets say clearly that they need a Mac. The package
   ships the Windows builds of the .NET libraries uno uses, which the build needs
   there.
-- Runs on any .NET runtime from 6 on (8 and 10 included), not only .NET 6.
+- Runs on .NET 10 or later (built for .NET 10, the current LTS; .NET 6 and 8 are out of support).
 - A new npm launcher: it finds `dotnet` (on `PATH`, in `$DOTNET_ROOT` or the
   usual install folders) and says how to install .NET when it is missing,
   passes on fuse-preview's exit code (also when it is killed by a signal), and
