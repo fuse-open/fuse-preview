@@ -24,7 +24,7 @@ namespace Fuse.Preview
 		readonly Action<string> _log;
 		readonly Dictionary<string, string> _sent = new Dictionary<string, string>();
 		ImmutableList<ProjectDependency> _dependencies = ImmutableList<ProjectDependency>.Empty;
-		LazyTranspiler _transpiler;
+		readonly ScriptTranspiler _transpiler = new ScriptTranspiler();
 
 		// bundleBaseline is the bundle the app was built with; only later edits are sent.
 		// Resending an unchanged file is not harmless: an updated BundleFile loses its
@@ -64,13 +64,30 @@ namespace Fuse.Preview
 			return Dependencies().Concat(Bundle());
 		}
 
+		// The UX's files, e.g. <JavaScript File="Main.ts" />. Those the build transpiles (FuseJS)
+		// are transpiled here too, or the app would get them as written.
 		IEnumerable<BytecodeUpdated> Dependencies()
 		{
+			HashSet<string> fuseJS = null;
 			foreach (var dependency in _dependencies)
 			{
 				var data = TryRead(dependency.Path);
-				if (data != null && MarkSent("dependency:" + dependency.Descriptor, data))
-					yield return Execute(ImportExpression.UpdateFile(dependency.Descriptor, data));
+				if (data == null || !MarkSent("dependency:" + dependency.Descriptor, data))
+					continue;
+
+				fuseJS ??= new HashSet<string>(ProjectBundleFiles().Where(f => f.IsFuseJS).Select(f => System.IO.Path.GetFullPath(f.Path)));
+				if (fuseJS.Contains(System.IO.Path.GetFullPath(dependency.Path)))
+				{
+					data = Transpile(dependency.Path, data);
+					if (data == null)
+					{
+						// Retry on the next save.
+						_sent.Remove("dependency:" + dependency.Descriptor);
+						continue;
+					}
+				}
+
+				yield return Execute(ImportExpression.UpdateFile(dependency.Descriptor, data));
 			}
 		}
 
@@ -132,21 +149,11 @@ namespace Fuse.Preview
 
 		byte[] Transpile(string path, byte[] data)
 		{
-			try
-			{
-				if (_transpiler == null)
-					_transpiler = new LazyTranspiler(new Log(), UnoConfig.Current);
+			string output, error;
+			if (_transpiler.TryTranspile(path, Encoding.UTF8.GetString(data), out output, out error))
+				return Encoding.UTF8.GetBytes(output);
 
-				string output;
-				if (_transpiler.TryTranspile(path, Encoding.UTF8.GetString(data), out output))
-					return Encoding.UTF8.GetBytes(output);
-
-				_log("Failed to transpile " + path);
-			}
-			catch (Exception e)
-			{
-				_log("Failed to transpile " + path + ": " + (e.InnerException ?? e).Message);
-			}
+			_log("Failed to transpile " + path + ": " + error);
 			return null;
 		}
 
@@ -191,8 +198,7 @@ namespace Fuse.Preview
 			{
 				try
 				{
-					if (_transpiler != null)
-						_transpiler.Dispose();
+					_transpiler.Dispose();
 				}
 				catch (Exception e)
 				{

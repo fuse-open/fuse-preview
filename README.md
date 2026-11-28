@@ -365,6 +365,28 @@ the app (in design mode), and use **Inspect** on it. **Fuse Preview: Run
 JavaScript in the App** runs code; the results go to the *Fuse Preview App*
 output.
 
+### Breakpoints in JavaScript and TypeScript (iOS)
+
+On iOS, Safari's Web Inspector debugs the app's JavaScript: breakpoints,
+stepping, the call stack, and a console inside the app. It needs fuselibs with
+JavaScript inspection, which preview and debug builds turn on (release builds
+do not).
+
+1. In Safari, turn on **Settings > Advanced > Show features for web
+   developers**. On an iPhone, also turn on **Settings > Apps > Safari >
+   Advanced > Web Inspector**.
+2. With the app running, choose **Develop > (the simulator or iPhone) > Fuse**.
+3. In **Sources**, the project's files are under its name, e.g.
+   `MyApp/Main.ts`; inline scripts are under their UX file. Click a line number
+   to set a breakpoint, or write `debugger;` in the code.
+
+TypeScript (`.ts` files, `<TypeScript>`, and `<JavaScript Transpile="true">`)
+is transpiled with a source map, so Safari shows and stops on the lines as you
+wrote them. Only the JavaScript thread pauses; the app keeps drawing.
+
+Android is not covered yet: the V8 that fuselibs ships for Android is built
+without its debugger.
+
 ### When something goes wrong
 
 Errors show in the app, over what you are previewing, and in the terminal:

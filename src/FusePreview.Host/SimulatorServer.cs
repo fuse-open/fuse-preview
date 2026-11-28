@@ -310,6 +310,7 @@ namespace Fuse.Preview
 			_watching.Dispose();
 			_rebuilds.Dispose();
 			_builds.Dispose();
+			_compiler.Dispose();
 		}
 	}
 }

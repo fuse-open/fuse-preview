@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="FusePreview.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../FusePreview.Core/FusePreview.Core.csproj" />
   </ItemGroup>
 

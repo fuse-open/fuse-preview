@@ -18,9 +18,10 @@ namespace Fuse.Preview
 	// Compiles the project's UX into the bytecode the preview apps run, against the types of a
 	// build of the app. One compile at a time: the parser and code generator keep caches that
 	// assume single-threaded use, and every connected app compiles the same UX.
-	sealed class UxCompiler
+	sealed class UxCompiler : IDisposable
 	{
 		readonly object _lock = new object();
+		readonly ScriptTranspiler _transpiler = new ScriptTranspiler();
 		ProjectBuild _build;
 		UxParser _parser;
 
@@ -32,7 +33,7 @@ namespace Fuse.Preview
 				if (_build != build)
 				{
 					_build = build;
-					_parser = new UxParser(build.Project, new GhostCompilerFactory(build.TypeInfo));
+					_parser = new UxParser(build.Project, new GhostCompilerFactory(build.TypeInfo), _transpiler);
 				}
 
 				Project markup;
@@ -102,6 +103,12 @@ namespace Fuse.Preview
 			// The ported parser drops the exception, so its stack is the only way back to the throw site.
 			static string WithStack(string message) =>
 				PreviewLog.Trace ? message + Environment.NewLine + Environment.StackTrace : message;
+		}
+
+		// Stops the transpiler, if it was started.
+		public void Dispose()
+		{
+			_transpiler.Dispose();
 		}
 	}
 }
