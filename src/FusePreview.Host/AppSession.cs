@@ -167,7 +167,7 @@ namespace Fuse.Preview
 			if (rebuild != null)
 				Send(rebuild);
 
-			using (var assets = new PreviewAssets(_projectPath, _builds.BundleBaseline, PreviewLog.Info))
+			var assets = new PreviewAssets(_projectPath, _builds.BundleBaseline, _compiler.Transpiler, PreviewLog.Info);
 			using (_builds.UxBuild.Subscribe(build => OnUxBuild(build, assets)))
 			using (_changes.Subscribe(paths => OnChanged(paths, assets)))
 			using (_rebuilds.Ended.Subscribe(installed => OnRebuilt(installed, assets)))

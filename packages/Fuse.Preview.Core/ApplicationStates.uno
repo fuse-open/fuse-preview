@@ -102,10 +102,9 @@ namespace Outracks.Simulator.Client
 		{
 			if (_connecting.IsCompleted)
 			{
-				var client = new SimulatorClient(_connecting.Result);
+				var client = SimulatorClient.Open(_connecting.Result);
 				// The host only answers apps that say hello first.
 				client.Send(new Hello(Hello.CurrentProtocol, Context.Token, Hello.AppRole));
-				Uno.Platform.CoreApp.Terminating += Closure.ToAppStateChangeHandler(client.Dispose);
 				return new Idle(client);
 			}
 			
@@ -264,6 +263,8 @@ namespace Outracks.Simulator.Client
 
 		protected virtual State OnConnectionError(Error error)
 		{
+			// Its write loop would otherwise run until a write fails.
+			Client.Dispose();
 			if (error.Exception.Type.FullName == Hello.RefusedType)
 				return new PreviewRefused(error.Exception.Message);
 			return new ConnectionLost(error.Exception);

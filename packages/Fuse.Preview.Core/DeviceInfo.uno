@@ -11,7 +11,7 @@ using Fuse.Elements;
 
 namespace Outracks.Simulator.Client
 {
-	[ForeignInclude(Language.Java, "android.os.Build")]
+	[ForeignInclude(Language.Java, "android.os.Build", "android.provider.Settings")]
 	[ForeignInclude(Language.ObjC, "UIKit/UIKit.h")]
 	public extern(Android || iOS) static class DeviceInfo
 	{
@@ -37,10 +37,13 @@ namespace Outracks.Simulator.Client
 			return Build.MODEL;
 		@}
 		
+		// Build.SERIAL is "unknown" from Android 8, so every device would look the same. ANDROID_ID
+		// is unique per device (and per app signing key from Android 8).
 		[Foreign(Language.Java)]
 		public static extern(Android) string GetGUID()
 		@{
-			return Build.SERIAL;
+			String id = Settings.Secure.getString(com.fuse.Activity.getRootActivity().getContentResolver(), Settings.Secure.ANDROID_ID);
+			return id != null ? id : Build.MODEL;
 		@}
 	}
 

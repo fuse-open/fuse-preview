@@ -7,6 +7,7 @@ using System.Text;
 using Outracks.Simulator;
 using Outracks.Simulator.Bytecode;
 using Outracks.Simulator.CodeGeneration;
+using Outracks.Simulator.Parser;
 using Outracks.Simulator.Protocol;
 using Uno.ProjectFormat;
 
@@ -15,20 +16,22 @@ namespace Fuse.Preview
 	// The files a preview reads at run time, sent to one client: files UX refers to
 	// (Image File="..." and the like) go to its FileCache, bundle and FuseJS files to its
 	// bundle. Each file is only sent again once its contents change.
-	public class PreviewAssets : IDisposable
+	public class PreviewAssets
 	{
 		readonly string _projectPath;
 		readonly Action<string> _log;
 		readonly Dictionary<string, string> _sent = new Dictionary<string, string>();
 		ImmutableList<ProjectDependency> _dependencies = ImmutableList<ProjectDependency>.Empty;
-		readonly ScriptTranspiler _transpiler = new ScriptTranspiler();
+		readonly IScriptTranspiler _transpiler;
 
 		// bundleBaseline is the bundle the app was built with; only later edits are sent.
 		// Resending an unchanged file is not harmless: an updated BundleFile loses its
 		// BundlePath, which native image views on Android load from.
-		public PreviewAssets(string projectPath, IReadOnlyDictionary<string, string> bundleBaseline, Action<string> log)
+		// The transpiler is shared by every app, so a FuseJS file is transpiled once for them all.
+		public PreviewAssets(string projectPath, IReadOnlyDictionary<string, string> bundleBaseline, IScriptTranspiler transpiler, Action<string> log)
 		{
 			_projectPath = projectPath;
+			_transpiler = transpiler;
 			_log = log;
 
 			foreach (var entry in bundleBaseline)
@@ -38,7 +41,7 @@ namespace Fuse.Preview
 		// Taken when a build starts, as the build copies the bundle into the app.
 		public static IReadOnlyDictionary<string, string> SnapshotBundle(string projectPath, Action<string> log)
 		{
-			var assets = new PreviewAssets(projectPath, new Dictionary<string, string>(), log);
+			var assets = new PreviewAssets(projectPath, new Dictionary<string, string>(), null, log);
 			foreach (var file in assets.ProjectBundleFiles())
 			{
 				var data = assets.TryRead(file.Path);
@@ -184,21 +187,6 @@ namespace Fuse.Preview
 		static BytecodeUpdated Execute(Statement statement)
 		{
 			return new BytecodeUpdated(new Lambda(Signature.Action(), Enumerable.Empty<BindVariable>(), new[] { statement }));
-		}
-
-		public void Dispose()
-		{
-			lock (this)
-			{
-				try
-				{
-					_transpiler.Dispose();
-				}
-				catch (Exception e)
-				{
-					_log("Failed to stop the transpiler: " + e.Message);
-				}
-			}
 		}
 	}
 }

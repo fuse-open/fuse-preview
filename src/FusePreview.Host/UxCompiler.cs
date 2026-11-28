@@ -22,6 +22,9 @@ namespace Fuse.Preview
 	{
 		readonly object _lock = new object();
 		readonly ScriptTranspiler _transpiler = new ScriptTranspiler();
+
+		// Also transpiles the FuseJS files sent to apps, so one node process serves them all.
+		public IScriptTranspiler Transpiler => _transpiler;
 		ProjectBuild _build;
 		UxParser _parser;
 

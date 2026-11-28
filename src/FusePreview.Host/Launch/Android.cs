@@ -129,9 +129,7 @@ namespace Fuse.Preview.Launch
 			}
 
 			var project = Uno.ProjectFormat.Project.Load(projectPath);
-			var package = project.GetString("Android.PreviewPackage")
-				?? project.GetString("Android.Package")
-				?? ("com.apps." + project.Name.ToLowerInvariant());
+			var package = PreviewProject.AndroidPackage(project);
 			var activity = package + "/." + project.Name;
 
 			PreviewLog.Info("Reversing port " + port + " and launching " + package + " on " + device);

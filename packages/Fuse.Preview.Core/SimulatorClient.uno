@@ -117,7 +117,7 @@ namespace Outracks.Simulator
 			_messagesFromClient.Enqueue(message);
 		}
 
-		public SimulatorClient(Socket socket)
+		SimulatorClient(Socket socket)
 		{
 			_socket = socket;
 			_stream = new NetworkStream(_socket);
@@ -172,14 +172,15 @@ namespace Outracks.Simulator
 			}
 		}
 
+		// Stops both loops and closes the connection; safe to call more than once. The socket is
+		// closed before waiting for the loops, so neither stays blocked in a read or a write.
 		public void Dispose()
 		{
+			if (_disposed)
+				return;
+			_disposed = true;
 			_running = false;
 
-			_readWorker.Join();
-			_writeWorker.Join();
-
-			_stream.Dispose();
 			try
 			{
 				_socket.Shutdown(SocketShutdown.Both);
@@ -189,6 +190,37 @@ namespace Outracks.Simulator
 			{
 				debug_log(e.Message);
 			}
+
+			_readWorker.Join();
+			_writeWorker.Join();
+			_stream.Dispose();
+		}
+
+		bool _disposed;
+
+		// The app is connected to one host at a time: a new connection closes the one before
+		// (which may have been lost with its threads still running), and the last is closed when
+		// the app exits.
+		static SimulatorClient _current;
+		static bool _closesOnExit;
+
+		public static SimulatorClient Open(Socket socket)
+		{
+			CloseCurrent();
+			if (!_closesOnExit)
+			{
+				Uno.Platform.CoreApp.Terminating += Closure.ToAppStateChangeHandler(CloseCurrent);
+				_closesOnExit = true;
+			}
+			_current = new SimulatorClient(socket);
+			return _current;
+		}
+
+		static void CloseCurrent()
+		{
+			if (_current != null)
+				_current.Dispose();
+			_current = null;
 		}
 	}
 

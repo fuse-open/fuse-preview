@@ -90,6 +90,17 @@ namespace Fuse.Preview
 				Set(project, "iOS.BundleIdentifier", bundleId);
 		}
 
+		// The package the preview app is installed as: Android.PreviewPackage, then
+		// Android.Package, then uno's default. An empty value counts as unset, as above.
+		public static string AndroidPackage(Project project)
+		{
+			var preview = project.GetString("Android.PreviewPackage");
+			if (!string.IsNullOrEmpty(preview))
+				return preview;
+			var package = project.GetString("Android.Package");
+			return !string.IsNullOrEmpty(package) ? package : "com.apps." + project.Name.ToLowerInvariant();
+		}
+
 		static void AddApplicationClass(Project project, string projectDir, string preambleDir, string code)
 		{
 			foreach (var dependency in ApplicationClassGenerator.Dependencies)
