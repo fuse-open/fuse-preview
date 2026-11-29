@@ -330,7 +330,25 @@ namespace Outracks.Simulator.Client
 				_lastDiagnosticText = null;
 				return;
 			}
-			Client.Send(new DebugLog(DeviceInfo.GUID, DeviceInfo.Name, text));
+			Client.Send(new DebugLog(DeviceInfo.GUID, DeviceInfo.Name, WithLevel(level, text)));
+		}
+
+		// DebugLog carries no level, so warnings and errors (console.warn, console.error) say
+		// what they are in the text, as Fuse's own diagnostics already do; the host prints
+		// "Error: " lines as errors.
+		static string WithLevel(Uno.Diagnostics.LogLevel level, string text)
+		{
+			string label;
+			if (level == Uno.Diagnostics.LogLevel.Warning)
+				label = "Warning";
+			else if (level == Uno.Diagnostics.LogLevel.Error || level == Uno.Diagnostics.LogLevel.Fatal)
+				label = "Error";
+			else
+				return text;
+
+			if (text == null || text.ToLower().StartsWith(label.ToLower()))
+				return text;
+			return label + ": " + text;
 		}
 	}
 

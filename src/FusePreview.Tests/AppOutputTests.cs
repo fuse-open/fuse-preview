@@ -27,6 +27,27 @@ namespace FusePreview.Tests
 			}
 		}
 
+		// What one app's messages print, to stdout and to stderr.
+		static (string Out, string Error) PrintedBoth(Action<AppOutput.FromApp> report)
+		{
+			var previousOut = Console.Out;
+			var previousError = Console.Error;
+			var output = new StringWriter();
+			var error = new StringWriter();
+			Console.SetOut(output);
+			Console.SetError(error);
+			try
+			{
+				report(new AppOutput.FromApp());
+				return (output.ToString(), error.ToString());
+			}
+			finally
+			{
+				Console.SetOut(previousOut);
+				Console.SetError(previousError);
+			}
+		}
+
 		static IBinaryMessage Wire(IBinaryMessage message)
 		{
 			// As the host gets it: read off the wire, still raw.
@@ -59,6 +80,32 @@ namespace FusePreview.Tests
 		{
 			var printed = Printed(app => app.Report(Warning(8)));
 			Assert.Contains("App: Warning: {events} not found in data context", printed);
+		}
+
+		[Fact]
+		public void LoggedErrorsGoToStderr()
+		{
+			var printed = PrintedBoth(app =>
+			{
+				app.Report(Wire(new DebugLog("d", "phone", "hello")));
+				app.Report(Wire(new DebugLog("d", "phone", "Warning: careful")));
+				app.Report(Wire(new DebugLog("d", "phone", "Error: broken")));
+			});
+			Assert.Contains("App: hello", printed.Out);
+			Assert.Contains("App: Warning: careful", printed.Out);
+			Assert.Contains("App: Error: broken", printed.Error);
+			Assert.DoesNotContain("broken", printed.Out);
+		}
+
+		[Fact]
+		public void AnExceptionLoggedAsAnErrorIsNotPrintedTwice()
+		{
+			var printed = PrintedBoth(app =>
+			{
+				app.Report(Wire(new DebugLog("d", "phone", "Error: Fuse.Scripting.ScriptException: x is not defined\n  at MainView.ux:3")));
+				app.Report(Wire(new UnhandledException("d", "phone", "x is not defined", "", "Fuse.Scripting.ScriptException")));
+			});
+			Assert.Equal(2, printed.Error.Split("x is not defined").Length);
 		}
 	}
 }

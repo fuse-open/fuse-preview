@@ -148,13 +148,27 @@ namespace Fuse.Preview
 				var log = message.TryParse(DebugLog.MessageType, DebugLog.ReadDataFrom);
 				if (log.HasValue)
 				{
-					_lastLog = Describe(log.Value);
-					PreviewLog.Info("App: " + _lastLog);
+					var text = Describe(log.Value);
+					_lastLog = WithoutLevel(text);
+					if (text.StartsWith("Error: "))
+						PreviewLog.Error("App: " + text);
+					else
+						PreviewLog.Info("App: " + text);
 					return;
 				}
 
 				PreviewLog.Debug("client message: " + message.Type);
 			}
+		}
+
+		// Apps label warnings and errors they log ("Error: ..."); the unhandled exception
+		// they report afterwards repeats the text without the label.
+		static string WithoutLevel(string text)
+		{
+			foreach (var label in new[] { "Error: ", "Warning: " })
+				if (text.StartsWith(label))
+					return text.Substring(label.Length);
+			return text;
 		}
 
 		// A message in a line or a few, for the terminal and -v.
