@@ -123,7 +123,7 @@ namespace Fuse.Preview.Launch
 
 			PreviewLog.Error(app + " has " + architectures + " code, but this Mac's simulators run " + host + ".");
 			PreviewLog.Error("Every prebuilt library the app links needs an " + host + " simulator slice;");
-			PreviewLog.Error("fuselibs builds them with scripts/build-ios-simulator.sh.");
+			PreviewLog.Error("use uno 3.0.0-beta.13 and fuselibs 3.0.0-beta.12 or later, which build for the arm64 simulator.");
 			return false;
 		}
 

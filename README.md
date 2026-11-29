@@ -10,7 +10,7 @@ and Linux (Android).
 
 ```
 cd my-app                        # the folder with your .unoproj
-npm install --save-dev @fuse-open/uno @fuse-open/fuselibs @fuse-open/fuse-preview
+npm install --save-dev @fuse-open/uno@beta @fuse-open/fuselibs@beta @fuse-open/fuse-preview
 npx fuse-preview android-emu     # or: android; on a Mac also ios-sim, ios
 ```
 
@@ -57,6 +57,8 @@ When `dotnet` is not on `PATH`, fuse-preview also looks in `$DOTNET_ROOT`,
 ### Install
 
 Install it in your app with uno and fuselibs, as above, and run `npx fuse-preview`.
+fuse-preview needs uno 3.0.0-beta.13 and fuselibs 3.0.0-beta.12 or later, which
+npm has under the `beta` tag; without `@beta`, npm installs Fuse 2.
 A global install (`npm install -g @fuse-open/fuse-preview`) works too; uno and
 fuselibs still come from the app's `node_modules`. No other setup is needed.
 
@@ -310,7 +312,7 @@ java.jdk.directory: "C:/Program Files/Android/Android Studio/jbr"
 | Windows: Android build fails with é or ü in a path | The project, SDK and JDK must have ASCII-only paths (e.g. `C:\dev\MyApp`, `C:\Android\Sdk`); point `ANDROID_HOME`/`JAVA_HOME` there. |
 | Windows: "running scripts is disabled" from `npx` | Use `npx.cmd fuse-preview`, or `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. |
 | "You must install or update .NET" | Install .NET 10 or later. |
-| iOS simulator: "has x86_64 code, but this Mac's simulators run arm64" | Use a fuselibs release with Apple Silicon simulator libraries, or run `scripts/build-ios-simulator.sh` in a fuselibs checkout. |
+| iOS simulator: "has x86_64 code, but this Mac's simulators run arm64" | Use uno 3.0.0-beta.13 and fuselibs 3.0.0-beta.12 or later, which build for the arm64 simulator. |
 
 ---
 
@@ -320,6 +322,10 @@ java.jdk.directory: "C:/Program Files/Android/Android Studio/jbr"
 
 Put uno, fuselibs and fuse-preview checkouts side by side (`Fuse/uno`,
 `Fuse/fuselibs`, `Fuse/fuse-preview`), then:
+
+Until the uno and fuselibs changes fuse-preview needs are merged, their `master`
+branches are not enough; [#1](https://github.com/fuse-open/fuse-preview/issues/1)
+lists the pull requests.
 
 1. **Tools.** The .NET 10 SDK (see `global.json`), the Android tools, and Xcode on
    macOS. Without root, use
@@ -333,11 +339,17 @@ Put uno, fuselibs and fuse-preview checkouts side by side (`Fuse/uno`,
 5. **fuse-preview.** `dotnet build src/FusePreview.Cli`. The program is
    `src/FusePreview.Cli/bin/Debug/net10.0/fuse-preview`. If uno is not at `../uno`,
    add `-p:UnoRoot=/path/to/uno`.
-6. **Apple Silicon iOS simulator.** Run `fuselibs/scripts/build-ios-simulator.sh`
-   once.
+6. **Apple Silicon iOS simulator.** Until uno uses an `uno-base-iOS-static`
+   package with arm64 simulator libraries
+   ([fuse-open/legacy-cpp-framework#8](https://github.com/fuse-open/legacy-cpp-framework/pull/8)),
+   run `make ios` in a [legacy-cpp-framework](https://github.com/fuse-open/legacy-cpp-framework)
+   (uno-base) checkout, and copy its `lib/Debug-iphonesimulator` and
+   `lib/Release-iphonesimulator` folders over those in
+   `uno/lib/build/UnoCore/prebuilt/iOS/lib` (after the first iOS build has made it).
 
 **After updating uno**, rebuild uno, rerun `update-uno-runtime.sh`, and rebuild
-fuse-preview; otherwise every library rebuilds on each run.
+fuse-preview. fuse-preview carries its own copy of uno's compiler, and a stale
+copy builds with a different uno than the libraries.
 
 Try changes with `fuse-preview ios-sim testapp` (or `android`).
 
@@ -439,7 +451,8 @@ format; the device uses Uno streams) and `Optionals/Optional.cs`. `Tasks.cs`,
 - `--no-launch` lets you start the app yourself or attach a debugger. On Android,
   also run `adb reverse tcp:12124 tcp:12124` and the same for 12125.
 - The generated preview project is in `<app>/build/preview/previewhost`.
-- **Every library rebuilds on each run**: rebuild fuse-preview after updating uno.
+- **Build errors after updating uno**, or libraries rebuilding on every run:
+  rebuild fuse-preview, so its copy of uno's compiler matches.
 - **macOS `Killed: 9` on start**: in the output folder, run
   `cp fuse-preview fuse-preview.tmp && mv fuse-preview.tmp fuse-preview`.
 
