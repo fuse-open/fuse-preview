@@ -144,10 +144,10 @@ namespace Outracks.Simulator.Client
 				scrollView.Goto(scrollView.ScrollPosition + way * amount);
 				what = "Scrolled " + AppQueries.Describe(scrollView) + " " + options.Get("direction");
 			}
-			Fuse.Timer.Wait(0.6, new ScrollAnswer(id, scrollView, what).Send);
+			new AppScreen.Settle(new ScrollAnswer(id, scrollView, what), 0.1, 3).Start();
 		}
 
-		sealed class ScrollAnswer
+		sealed class ScrollAnswer : AppScreen.ISettled
 		{
 			readonly int _id;
 			readonly ScrollViewBase _scrollView;
@@ -160,13 +160,13 @@ namespace Outracks.Simulator.Client
 				_what = what;
 			}
 
-			public void Send()
+			public void Settled(string note)
 			{
 				var at = _scrollView.ScrollPosition;
 				var min = _scrollView.MinScroll;
 				var max = _scrollView.MaxScroll;
 				AppQueries.Send(_id, true, _what + "; it is at " + Point(at) + ", and scrolls from "
-					+ Point(min) + " to " + Point(max) + ".");
+					+ Point(min) + " to " + Point(max) + note + ".");
 			}
 		}
 
@@ -324,31 +324,11 @@ namespace Outracks.Simulator.Client
 		}
 
 		// What a tap or typing sets off usually goes through JavaScript and back before it shows,
-		// so the answer waits for that; a screenshot asked for next then shows the result.
-		const double SettleSeconds = 0.3;
-
+		// and may animate, so the answer waits until the app settles (at least 0.1 s, at most
+		// 3 s); a screenshot asked for next then shows the result.
 		static void AnswerWhenSettled(int id, string text)
 		{
-			Fuse.Timer.Wait(SettleSeconds, new Answer(id, true, text).Send);
-		}
-
-		sealed class Answer
-		{
-			readonly int _id;
-			readonly bool _succeeded;
-			readonly string _text;
-
-			public Answer(int id, bool succeeded, string text)
-			{
-				_id = id;
-				_succeeded = succeeded;
-				_text = text;
-			}
-
-			public void Send()
-			{
-				AppQueries.Send(_id, _succeeded, _text);
-			}
+			new AppScreen.Settle(new AppScreen.TextAnswer(id, text), 0.1, 3).Start();
 		}
 
 		// The first line of an argument, then name=value lines.
@@ -488,7 +468,7 @@ namespace Outracks.Simulator.Client
 			return point;
 		}
 
-		static float2 AppSize
+		internal static float2 AppSize
 		{
 			get { return Application.Instance.RootViewport.Size; }
 		}
@@ -523,7 +503,7 @@ namespace Outracks.Simulator.Client
 			AnswerWhenSettled(id, "Set " + AppQueries.Describe(input) + " to \"" + text + "\"");
 		}
 
-		static Visual RootVisual
+		internal static Visual RootVisual
 		{
 			get { return Application.Instance.RootViewport; }
 		}
@@ -533,10 +513,10 @@ namespace Outracks.Simulator.Client
 			return AppQueries.Number(point.X) + "," + AppQueries.Number(point.Y);
 		}
 
-		// After a short wait, so what has changed but not been drawn yet shows.
+		// Once the app has settled (at most 1 s), so what has changed but not been drawn yet shows.
 		public static void Screenshot(int id)
 		{
-			Fuse.Timer.Wait(0.1, new ScreenshotAnswer(id).Take);
+			new AppScreen.Settle(new ScreenshotAnswer(id), 0.05, 1).Start();
 		}
 
 		static void TakeScreenshot(int id)
@@ -549,7 +529,7 @@ namespace Outracks.Simulator.Client
 				AppQueries.Send(id, false, "Screenshots are taken on Android and iOS only.");
 		}
 
-		sealed class ScreenshotAnswer
+		sealed class ScreenshotAnswer : AppScreen.ISettled
 		{
 			readonly int _id;
 
@@ -558,7 +538,7 @@ namespace Outracks.Simulator.Client
 				_id = id;
 			}
 
-			public void Take()
+			public void Settled(string note)
 			{
 				TakeScreenshot(_id);
 			}
@@ -592,6 +572,8 @@ namespace Outracks.Simulator.Client
 
 			UIGraphicsImageRendererFormat* format = [UIGraphicsImageRendererFormat defaultFormat];
 			format.scale = 1;
+			// 8-bit sRGB: on wide-colour screens the default is 16 bits a channel, twice the size.
+			format.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
 			UIGraphicsImageRenderer* renderer = [[UIGraphicsImageRenderer alloc] initWithBounds:view.bounds format:format];
 			UIImage* image = [renderer imageWithActions:^(UIGraphicsImageRendererContext* context) {
 				[view drawViewHierarchyInRect:view.bounds afterScreenUpdates:YES];

@@ -96,6 +96,10 @@ namespace FusePreview.Tests
 							Reply(writer, PreviewControl.Failed("There is no element at 9/9"));
 						else if (q.Kind == AppQuery.Inspect)
 							Reply(writer, new DebugLog("host", "host", new JsonObject { ["path"] = "0", ["type"] = "Text", ["asked"] = q.Argument }.ToJsonString()));
+						else if (q.Kind == AppQuery.Tree && q.Argument == "actionable")
+							Reply(writer, new DebugLog("host", "host", ScreenJson));
+						else if (q.Kind == AppQuery.Screenshot)
+							Reply(writer, new DebugLog("host", "host", Convert.ToBase64String(ScreenshotMarks.Encode(40, 30, new byte[40 * 30 * 4]))));
 						else if (q.Kind == AppQuery.Tree)
 							Reply(writer, new DebugLog("host", "host", "{\"path\":\"\",\"type\":\"App\",\"children\":[]}"));
 						else
@@ -106,6 +110,13 @@ namespace FusePreview.Tests
 				catch (IOException) { }
 			}
 		}
+
+		// A button, a text and a list, as the app lists what is on screen.
+		const string ScreenJson = "{\"w\":40,\"h\":30,\"items\":["
+			+ "{\"path\":\"1/0/0\",\"does\":\"text\",\"type\":\"Text\",\"label\":\"Count: 0\",\"file\":\"MainView.ux\",\"line\":4,\"x\":0,\"y\":0,\"w\":40,\"h\":5},"
+			+ "{\"path\":\"1/0/1\",\"does\":\"tap\",\"type\":\"Panel\",\"name\":\"addOne\",\"label\":\"Add one\",\"file\":\"MainView.ux\",\"line\":5,\"x\":2,\"y\":6,\"w\":20,\"h\":10},"
+			+ "{\"path\":\"1/0/2\",\"does\":\"scroll\",\"type\":\"ScrollView\",\"x\":0,\"y\":18,\"w\":40,\"h\":12}"
+			+ "],\"hidden\":7}";
 
 		// Five lines, numbered 1 to 5, as the host's log answers.
 		static string SimulatorServerLog(string first)
@@ -203,7 +214,8 @@ namespace FusePreview.Tests
 			Assert.False((bool)result["isError"]);
 			Assert.Equal("image", (string)result["content"][0]["type"]);
 			Assert.Equal("image/png", (string)result["content"][0]["mimeType"]);
-			Assert.Equal("screenshot()", (string)result["content"][0]["data"]);
+			Assert.NotNull(ScreenshotMarks.Decode(Convert.FromBase64String((string)result["content"][0]["data"]), out var w, out var h));
+			Assert.Equal((40, 30), (w, h));
 		}
 
 		[Fact]
@@ -294,6 +306,81 @@ namespace FusePreview.Tests
 			Assert.False(McpServer.IsBuildNoise("App: clicked 1"));
 			Assert.False(McpServer.IsBuildNoise("MainView.ux:20: error: Data type not found: Bogus"));
 			Assert.False(McpServer.IsBuildNoise("Building ios-sim app (preview)"));
+		}
+
+		[Fact]
+		public void TheTreeListsWhatCanBeActedOnNumbered()
+		{
+			var text = TextOf(Call("get_element_tree"));
+			Assert.Contains("Screen 40×30 points.", text);
+			Assert.Contains("     text    Text \"Count: 0\"  at 0,0 40×5  MainView.ux:4  (1/0/0)", text);
+			Assert.Contains("[1]  tap     Panel #addOne \"Add one\"  at 2,6 20×10  MainView.ux:5  (1/0/1)", text);
+			Assert.Contains("[2]  scroll  ScrollView  at 0,18 40×12  (1/0/2)", text);
+			Assert.Contains("7 more scrolled out of view", text);
+			Assert.Equal(AppQuery.Tree, LastQuery().Kind);
+			Assert.Equal("actionable", LastQuery().Argument);
+
+			// The full tree is still there.
+			Call("get_element_tree", new JsonObject { ["full"] = true });
+			Assert.Equal("", LastQuery().Argument);
+		}
+
+		[Fact]
+		public void MarksNameWhatTheTreeNumbered()
+		{
+			var before = Call("tap", new JsonObject { ["mark"] = 1 });
+			Assert.True((bool)before["isError"]);
+			Assert.Contains("get_element_tree or screenshot with marks", TextOf(before));
+
+			Call("get_element_tree");
+			Assert.Equal("tap(1/0/1)", TextOf(Call("tap", new JsonObject { ["mark"] = 1 })));
+			Assert.Equal("scroll(1/0/2\ndirection=down)", TextOf(Call("scroll", new JsonObject { ["mark"] = 2, ["direction"] = "down" })));
+			Assert.Contains("from 1 to 2", TextOf(Call("tap", new JsonObject { ["mark"] = 9 })));
+		}
+
+		[Fact]
+		public void AMarkedScreenshotHasBoxesAndTheirList()
+		{
+			var result = Call("screenshot", new JsonObject { ["marks"] = true });
+			Assert.False((bool)result["isError"]);
+			var png = Convert.FromBase64String((string)result["content"][0]["data"]);
+			var pixels = ScreenshotMarks.Decode(png, out var width, out _);
+
+			// Mark 1's box starts at 2,6 in its colour; the screen around it is still black.
+			var at = (6 * width + 2) * 4;
+			Assert.Equal(new byte[] { 233, 30, 99, 255 }, pixels.Skip(at).Take(4));
+			Assert.Equal(new byte[] { 0, 0, 0, 0 }, pixels.Skip((1 * width + 30) * 4).Take(4));
+			Assert.Contains("[1]  tap", (string)result["content"][1]["text"]);
+		}
+
+		[Fact]
+		public void ScreenshotsSurviveBeingReadAndWritten()
+		{
+			var rgba = new byte[3 * 2 * 4];
+			for (var i = 0; i < rgba.Length; i++)
+				rgba[i] = (byte)(i * 11);
+			var back = ScreenshotMarks.Decode(ScreenshotMarks.Encode(3, 2, rgba), out var w, out var h);
+			Assert.Equal((3, 2), (w, h));
+			Assert.Equal(rgba, back);
+		}
+
+		[Fact]
+		public void SixteenBitScreenshotsKeepTheHighByte()
+		{
+			// iOS renders wide-colour screens 16 bits a channel: 2×1, red then a half grey.
+			var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAYAAACksqPJAAAAGUlEQVR4nGP4L8RgwhD2/38DYwNTA3M9AwA0agWfRS7/JwAAAABJRU5ErkJggg==");
+			var pixels = ScreenshotMarks.Decode(png, out var w, out var h);
+			Assert.Equal((2, 1), (w, h));
+			Assert.Equal(new byte[] { 0xff, 0x00, 0x00, 0xff, 0x80, 0x80, 0x80, 0x7f }, pixels);
+		}
+
+		[Fact]
+		public void WaitingIsForAnElementOrForTheAppToSettle()
+		{
+			Assert.Equal("wait(\"Done\"\nseconds=5)", TextOf(Call("wait", new JsonObject { ["label"] = "Done" })));
+			Assert.Equal("wait(#spinner\ngone=true\nseconds=12)",
+				TextOf(Call("wait", new JsonObject { ["target"] = "#spinner", ["gone"] = true, ["seconds"] = 60 })));
+			Assert.Equal("wait(\nseconds=2)", TextOf(Call("wait", new JsonObject { ["seconds"] = 2 })));
 		}
 
 		[Fact]

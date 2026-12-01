@@ -33,6 +33,10 @@ namespace FusePreview.Cli
 		PreviewControlClient _client;
 		long? _nextLogLine;
 
+		// The elements numbered by the last get_element_tree or marked screenshot, by number,
+		// as paths: what a tool's mark names.
+		readonly Dictionary<int, string> _marks = new Dictionary<int, string>();
+
 		public McpServer(TextReader input, TextWriter output, string project, string version,
 			Func<string, PreviewControlClient> connect = null)
 		{
@@ -136,9 +140,11 @@ namespace FusePreview.Cli
 					"Sees and drives the Fuse app that 'fuse-preview' is previewing for " + _project + ". "
 					+ "The preview must be running (fuse-preview <target>); saved .ux, JavaScript and TypeScript "
 					+ "changes show in the app within a second, and .uno or native code changes rebuild the app. "
-					+ "Look with screenshot and get_element_tree, act with tap, swipe, scroll and type_text, check get_log and "
-					+ "get_problems after a change. Name elements by label (the text they show), target (a #name, tree path "
-					+ "or UX file:line), or x and y; points are the screenshot's pixels.",
+					+ "Look with get_element_tree (a compact list of what you can act on, numbered) and screenshot (marks: true "
+					+ "draws the numbers), act with tap, swipe, scroll and type_text, then check get_log and get_problems after "
+					+ "a change. Name elements by mark (the number), label (the text they show), target (a #name, tree path or "
+					+ "UX file:line), or x and y; points are the screenshot's pixels. Actions answer once the app has settled; "
+					+ "use wait for what takes longer, such as a page that loads.",
 			};
 		}
 
@@ -166,25 +172,38 @@ namespace FusePreview.Cli
 
 		const string XHelp = "Or a point, in points from the left, as in the screenshot";
 
+		const string MarkHelp = "Or the element's number from the last get_element_tree or marked screenshot";
+
+		// The host gives up on an answer after 15 seconds.
+		const int MaxWaitSeconds = 12;
+
 		static readonly Tool[] Tools =
 		{
 			new Tool
 			{
 				Name = "screenshot",
-				Description = "A PNG of the app as it is now, one pixel a point, so a pixel's x and y can be passed to tap.",
+				Description = "A PNG of the app as it is now, one pixel a point, so a pixel's x and y can be passed to tap. "
+					+ "Taken once the app has settled. With marks, every element you can act on gets a numbered box, listed "
+					+ "after the image; pass the number as mark to tap, type_text, scroll or swipe.",
+				Properties = { ["marks"] = new JsonObject { ["type"] = "boolean", ["description"] = "Number the elements you can act on" } },
 			},
 			new Tool
 			{
 				Name = "get_element_tree",
-				Description = "The app's elements as JSON: each node's path, type, ux:Name, UX file and line, place (x, y) and size (w, h) in points, "
-					+ "whether it is visible, and its text. Nodes are named by path, the index of each among its parent's children.",
-				Properties = { ["all"] = new JsonObject { ["type"] = "boolean", ["description"] = "Include nodes that are not drawn: triggers, behaviors, JavaScript" } },
+				Description = "What is on screen, compactly: each element you can act on (tap, type, scroll, swipe, toggle, slide, drag) "
+					+ "with a mark number, and the texts you can read, with label, ux:Name, place and size in points, UX file and line, "
+					+ "and tree path. Elements scrolled out of view are counted, not listed. With full, every node as JSON instead.",
+				Properties =
+				{
+					["full"] = new JsonObject { ["type"] = "boolean", ["description"] = "Every visual node as JSON, with paths, types and positions" },
+					["all"] = new JsonObject { ["type"] = "boolean", ["description"] = "With full, also the nodes that are not drawn: triggers, behaviors, JavaScript" },
+				},
 			},
 			new Tool
 			{
 				Name = "inspect_element",
 				Description = "One element as JSON: its layout and look (size, margins, alignment, colors, text...) and the data its bindings see.",
-				Properties = { ["target"] = Text(TargetHelp), ["label"] = Text(LabelHelp) },
+				Properties = { ["target"] = Text(TargetHelp), ["label"] = Text(LabelHelp), ["mark"] = new JsonObject { ["type"] = "integer", ["description"] = MarkHelp } },
 			},
 			new Tool
 			{
@@ -197,6 +216,7 @@ namespace FusePreview.Cli
 				{
 					["label"] = Text(LabelHelp),
 					["target"] = Text(TargetHelp),
+					["mark"] = new JsonObject { ["type"] = "integer", ["description"] = MarkHelp },
 					["x"] = Number(XHelp),
 					["y"] = Number("And from the top"),
 					["hold_seconds"] = Number("How long to hold the finger down; 0.6 or more is a long press. Default 0.05"),
@@ -213,6 +233,7 @@ namespace FusePreview.Cli
 					["direction"] = Direction("The way the finger moves: up scrolls a list down, left goes to the next page"),
 					["label"] = Text("Where to start: " + LabelHelp),
 					["target"] = Text("Where to start: " + TargetHelp),
+					["mark"] = new JsonObject { ["type"] = "integer", ["description"] = MarkHelp },
 					["x"] = Number(XHelp),
 					["y"] = Number("And from the top"),
 					["distance"] = Number("How far the finger moves, in points. Default half the app's width or height"),
@@ -231,6 +252,7 @@ namespace FusePreview.Cli
 				{
 					["label"] = Text(LabelHelp),
 					["target"] = Text(TargetHelp),
+					["mark"] = new JsonObject { ["type"] = "integer", ["description"] = MarkHelp },
 					["direction"] = Direction("The way the content scrolls: down shows what is below"),
 					["amount"] = Number("How far, in points. Default most of the ScrollView's height or width"),
 				},
@@ -238,10 +260,24 @@ namespace FusePreview.Cli
 			},
 			new Tool
 			{
+				Name = "wait",
+				Description = "Waits until an element shows where a finger can reach it (or, with gone, until it does not): after "
+					+ "navigating, or while something loads. Without an element, waits until nothing on screen moves or changes.",
+				Properties =
+				{
+					["label"] = Text(LabelHelp),
+					["target"] = Text(TargetHelp),
+					["mark"] = new JsonObject { ["type"] = "integer", ["description"] = MarkHelp },
+					["gone"] = new JsonObject { ["type"] = "boolean", ["description"] = "Wait for it to go instead" },
+					["seconds"] = Number("How long to wait at most. Default 5, at most " + MaxWaitSeconds),
+				},
+			},
+			new Tool
+			{
 				Name = "type_text",
 				Description = "Sets a TextInput's value, as if the user had typed it; two-way bindings and ValueChanged see it. "
 					+ "Name the input by label (its placeholder or current text) or target.",
-				Properties = { ["label"] = Text(LabelHelp), ["target"] = Text(TargetHelp), ["text"] = Text("The text the input gets") },
+				Properties = { ["label"] = Text(LabelHelp), ["target"] = Text(TargetHelp), ["mark"] = new JsonObject { ["type"] = "integer", ["description"] = MarkHelp }, ["text"] = Text("The text the input gets") },
 				Required = new[] { "text" },
 				ReadOnly = false,
 			},
@@ -324,9 +360,16 @@ namespace FusePreview.Cli
 				switch (name)
 				{
 					case "screenshot":
-						return Image(Ask(AppQuery.Screenshot, ""));
+						return args["marks"]?.GetValue<bool>() == true ? MarkedScreenshot() : Image(Ask(AppQuery.Screenshot, ""));
 					case "get_element_tree":
-						return Json(Ask(AppQuery.Tree, args["all"]?.GetValue<bool>() == true ? "all" : ""));
+						if (args["full"]?.GetValue<bool>() == true || args["all"]?.GetValue<bool>() == true)
+							return Json(Ask(AppQuery.Tree, args["all"]?.GetValue<bool>() == true ? "all" : ""));
+						return Screen();
+					case "wait":
+						var seconds = Math.Min(MaxWaitSeconds, args["seconds"]?.GetValue<double>() ?? 5);
+						return Plain(Ask(AppQuery.Wait, Where(args, "wait", point: false, optional: true)
+							+ (args["gone"]?.GetValue<bool>() == true ? "\ngone=true" : "")
+							+ "\nseconds=" + Invariant(seconds)));
 					case "inspect_element":
 						return Json(Ask(AppQuery.Inspect, Where(args, "inspect_element", point: false, optional: false)));
 					case "tap":
@@ -406,6 +449,16 @@ namespace FusePreview.Cli
 		// or "x,y"; "" if it is optional and none was given.
 		string Where(JsonObject args, string tool, bool point, bool optional)
 		{
+			if (args["mark"] != null)
+			{
+				var number = args["mark"].GetValue<int>();
+				if (!_marks.TryGetValue(number, out var path))
+					throw new ArgumentException("There is no mark " + number + (_marks.Count == 0
+						? "; get_element_tree or screenshot with marks numbers the elements."
+						: "; the marks go from 1 to " + _marks.Count + ". Ask again if the screen has changed."));
+				return path;
+			}
+
 			var label = ((string)args["label"])?.Trim();
 			if (!string.IsNullOrEmpty(label))
 				return "\"" + label.Replace("\n", " ") + "\"";
@@ -527,6 +580,86 @@ namespace FusePreview.Cli
 				}
 			}
 		}
+
+		// The compact list of what is on screen, numbering the elements to act on as marks.
+		JsonObject Screen()
+		{
+			var reply = Ask(AppQuery.Tree, "actionable");
+			if (!reply.Succeeded)
+				return Result(reply.Message, true);
+			return Result(ScreenText(reply.Message, out _), false);
+		}
+
+		// The screenshot with the marks drawn, then the list they number.
+		JsonObject MarkedScreenshot()
+		{
+			var shot = Ask(AppQuery.Screenshot, "");
+			if (!shot.Succeeded)
+				return Result(shot.Message, true);
+			var screen = Ask(AppQuery.Tree, "actionable");
+			if (!screen.Succeeded)
+				return Image(shot);
+
+			var text = ScreenText(screen.Message, out var marks);
+			var marked = ScreenshotMarks.Draw(Convert.FromBase64String(shot.Message), marks);
+			return new JsonObject
+			{
+				["content"] = new JsonArray(
+					new JsonObject
+					{
+						["type"] = "image",
+						["data"] = marked != null ? Convert.ToBase64String(marked) : shot.Message,
+						["mimeType"] = "image/png",
+					},
+					new JsonObject { ["type"] = "text", ["text"] = (marked == null ? "(The marks could not be drawn on this image.)\n" : "") + text }),
+				["isError"] = false,
+			};
+		}
+
+		// The app's {"w","h","items","hidden"} as lines, the things to act on numbered:
+		//   [3] tap     Panel #addOne "Add one"  at 20,122 362×44  MainView.ux:19  (1/0/0/1)
+		//       text    Text "Count: 0"  at 20,82 362×28.7  MainView.ux:18  (1/0/0/0)
+		internal string ScreenText(string json, out List<ScreenshotMarks.Mark> marks)
+		{
+			var screen = JsonNode.Parse(json);
+			marks = new List<ScreenshotMarks.Mark>();
+			_marks.Clear();
+
+			var text = new StringBuilder();
+			text.Append("Screen " + Num(screen["w"]) + "×" + Num(screen["h"]) + " points. [n] is a mark: pass it as mark to tap, "
+				+ "type_text, scroll or swipe.\n");
+			foreach (var item in screen["items"].AsArray())
+			{
+				var does = (string)item["does"];
+				var number = 0;
+				if (does != "text")
+				{
+					number = _marks.Count + 1;
+					_marks[number] = (string)item["path"];
+					marks.Add(new ScreenshotMarks.Mark(number, (double)item["x"], (double)item["y"], (double)item["w"], (double)item["h"],
+						right: does == "scroll" || does == "swipe"));
+				}
+
+				text.Append((number > 0 ? ("[" + number + "]").PadRight(5) : "     ") + does.PadRight(7) + " " + (string)item["type"]);
+				if (item["name"] != null)
+					text.Append(" #" + (string)item["name"]);
+				if (item["label"] != null)
+					text.Append(" " + JsonSerializer.Serialize((string)item["label"], new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+				text.Append("  at " + Num(item["x"]) + "," + Num(item["y"]) + " " + Num(item["w"]) + "×" + Num(item["h"]));
+				if (item["file"] != null)
+					text.Append("  " + (string)item["file"] + ":" + (int)item["line"]);
+				text.Append("  (" + (string)item["path"] + ")\n");
+			}
+
+			var hidden = (int)screen["hidden"];
+			if (hidden > 0)
+				text.Append(hidden + " more scrolled out of view; scroll to reach them.\n");
+			if (screen["items"].AsArray().Count == 0)
+				text.Append("Nothing to act on or read is on screen.\n");
+			return text.ToString().TrimEnd('\n');
+		}
+
+		static string Num(JsonNode value) => Invariant((double)value);
 
 		JsonObject Json(PreviewControlReply reply) =>
 			reply.Succeeded

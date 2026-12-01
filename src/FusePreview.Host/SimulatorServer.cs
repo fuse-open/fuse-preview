@@ -207,7 +207,7 @@ namespace Fuse.Preview
 
 		static bool NamesAnElement(string kind) =>
 			kind == AppQuery.Inspect || kind == AppQuery.Tap || kind == AppQuery.TypeText
-			|| kind == AppQuery.Swipe || kind == AppQuery.Scroll;
+			|| kind == AppQuery.Swipe || kind == AppQuery.Scroll || kind == AppQuery.Wait;
 
 		// AppQuery.Log: {"next":n,"lines":[...]}, the lines printed from the one numbered first.
 		internal static string LogSince(string first)

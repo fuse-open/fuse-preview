@@ -21,8 +21,12 @@ namespace Outracks.Simulator.Client
 		{
 			try
 			{
-				if (query.Kind == AppQuery.Tree)
+				if (query.Kind == AppQuery.Tree && query.Argument == "actionable")
+					Send(query.Id, true, AppScreen.Actionable());
+				else if (query.Kind == AppQuery.Tree)
 					Send(query.Id, true, Tree(query.Argument == "all"));
+				else if (query.Kind == AppQuery.Wait)
+					AppScreen.Wait(query.Id, query.Argument);
 				else if (query.Kind == AppQuery.Inspect)
 				{
 					string error;
@@ -723,7 +727,7 @@ namespace Outracks.Simulator.Client
 			return string.IsNullOrEmpty(name) ? null : name;
 		}
 
-		static string Join(string path, int index)
+		internal static string Join(string path, int index)
 		{
 			return path.Length == 0 ? index.ToString() : path + "/" + index;
 		}

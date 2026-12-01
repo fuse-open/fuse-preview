@@ -254,13 +254,14 @@ preview as the commands above do, so start the preview first (it may also start 
 
 | Tool | Does |
 | --- | --- |
-| `screenshot` | the app as a PNG, one pixel a point |
-| `get_element_tree` | the elements, with UX file and line, place and size in points, and text |
+| `screenshot` | the app as a PNG, one pixel a point; with `marks`, a numbered box on each element to act on |
+| `get_element_tree` | what can be acted on (numbered) or read, with label, place and size, and UX file and line; `full` for every node |
 | `inspect_element` | one element's layout, look and binding data |
 | `tap` | taps an element (its middle) or a point, as a finger would; `hold_seconds` for a long press |
 | `swipe` | drags a finger up, down, left or right, for swipe gestures and pages |
 | `scroll` | scrolls a ScrollView a way, or until an element is in view |
 | `type_text` | sets a TextInput's value |
+| `wait` | until an element shows or goes, e.g. while a page loads, or until the app settles |
 | `run_javascript` | runs JavaScript in the app |
 | `get_log` | what the preview printed since the last call: `console.log`, errors, rebuilds |
 | `get_problems` | the project's errors and warnings, by file and line |
@@ -274,7 +275,8 @@ or any client's MCP settings:
 { "mcpServers": { "fuse-preview": { "command": "npx", "args": ["fuse-preview", "mcp"] } } }
 ```
 
-Run it in the app's folder, or pass the project. Tools name an element by `label`, the
+Run it in the app's folder, or pass the project. Tools name an element by `mark`, its
+number in the last `get_element_tree` or marked screenshot, by `label`, the
 text it shows (a Text's value, a Button's text, a TextInput's placeholder), or by
 `target`: its `#name` (`ux:Name`), its path in the tree, or the `file:line` of its tag.
 When a label matches several elements, the one on screen wins; if more than one is,
@@ -284,7 +286,9 @@ Taps and swipes go through Fuse's pointer events, so `Clicked`, `Tapped`,
 `LongPressed`, `WhilePressed`, `SwipeGesture` and `PageControl` respond; native
 widgets that take touches themselves (a TextInput's field, a native ScrollView) do
 not, hence `type_text` and `scroll`, which set the value and the scroll position.
-Taps and swipes need design mode off.
+Taps and swipes need design mode off. Actions answer once nothing on screen has moved
+or changed for a few frames (at most 3 seconds), so a screenshot taken next shows what
+they did.
 
 ### Breakpoints in JavaScript and TypeScript (iOS)
 

@@ -9,7 +9,9 @@
   swipe, scroll, type into a TextInput, run JavaScript, read the log and the
   project's problems, measure the frame rate, and turn the debugging aids on and
   off. Elements are named by the text they show, their `ux:Name`, their path in the
-  tree, or their UX file and line.
+  tree, their UX file and line, or the number `get_element_tree` and marked
+  screenshots give them. Actions answer once the app has settled; `wait` waits for an
+  element to show or go.
 - `tree --json` gives each element's place in the app (`x`, `y`, in points).
 
 ## 1.0.0 (2026-11-28)

@@ -12,7 +12,8 @@ namespace Outracks.Simulator.Protocol
 	{
 		public static readonly string MessageType = "AppQuery";
 
-		// Argument: "all" to include nodes that are not drawn (triggers, behaviors...).
+		// Argument: "all" to include nodes that are not drawn (triggers, behaviors...), or
+		// "actionable" for what can be acted on or read, as {"w","h","items":[...],"hidden":n}.
 		public const string Tree = "tree";
 		// Argument: a path from the tree ("0/2/1"), a UX file and line ("MainView.ux:12"), a
 		// ux:Name ("#menu"), or the text an element shows, in quotes ("\"Sign in\"").
@@ -33,6 +34,10 @@ namespace Outracks.Simulator.Protocol
 		// name=value: direction=up|down|left|right and amount=<points> to scroll that way, or no
 		// direction to scroll the element into the middle of its ScrollView.
 		public const string Scroll = "scroll";
+		// Waits until an element shows. Argument: an element, as for Inspect, then lines of
+		// name=value: gone=true to wait for it to go instead, seconds=<at most> (default 5).
+		// With no element, waits for the app to settle: nothing moving or changing.
+		public const string Wait = "wait";
 		// Argument: a TextInput, as for Inspect, a newline, then the text it gets as its value.
 		public const string TypeText = "type";
 		// The app as it looks now, one pixel a point: a PNG in base64.
