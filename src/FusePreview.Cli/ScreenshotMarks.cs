@@ -6,28 +6,13 @@ using System.IO.Compression;
 namespace FusePreview.Cli
 {
 	// Draws numbered boxes on a screenshot, one per element an agent can act on, so it can name
-	// one by its number ('tap {"mark": 3}'). Reads and writes the PNGs the apps take: 8-bit RGB
-	// or 16-bit RGB or RGBA, not interlaced.
+	// one by its number ('tap {"mark": 3}'). Reads and writes the PNGs the apps take: 8- or
+	// 16-bit RGB or RGBA, not interlaced.
 	static class ScreenshotMarks
 	{
-		public readonly struct Mark
-		{
-			public readonly int Number;
-			public readonly double X, Y, W, H;
-			// Badge at the top right, for what holds other marks (a list, pages), whose own
-			// badge would be under the first one's.
-			public readonly bool Right;
-
-			public Mark(int number, double x, double y, double w, double h, bool right = false)
-			{
-				Right = right;
-				Number = number;
-				X = x;
-				Y = y;
-				W = w;
-				H = h;
-			}
-		}
+		// A box in points; Right puts the badge at the top right, for what holds other marks (a
+		// list, pages), whose badge would otherwise be under the first one's.
+		public readonly record struct Mark(int Number, double X, double Y, double W, double H, bool Right = false);
 
 		// The PNG with the marks drawn, or null if it is not a kind of PNG this reads.
 		public static byte[] Draw(byte[] png, IReadOnlyList<Mark> marks)
@@ -50,6 +35,8 @@ namespace FusePreview.Cli
 			height = image?.Height ?? 0;
 			return image?.Pixels;
 		}
+
+		static readonly byte[] White = { 255, 255, 255 };
 
 		static readonly byte[][] Colors =
 		{
@@ -243,12 +230,11 @@ namespace FusePreview.Cli
 
 			void DrawDigit(int left, int top, int digit)
 			{
-				var white = new byte[] { 255, 255, 255 };
 				var rows = Digits[digit];
 				for (var r = 0; r < 5; r++)
 					for (var c = 0; c < 3; c++)
 						if ((rows[r] & (4 >> c)) != 0)
-							Fill(left + c * Scale, top + r * Scale, left + c * Scale + Scale - 1, top + r * Scale + Scale - 1, white);
+							Fill(left + c * Scale, top + r * Scale, left + c * Scale + Scale - 1, top + r * Scale + Scale - 1, White);
 			}
 
 			void Fill(int x0, int y0, int x1, int y1, byte[] color)

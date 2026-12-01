@@ -13,10 +13,9 @@ using Outracks.Simulator.Protocol;
 namespace FusePreview.Cli
 {
 	// 'fuse-preview mcp': a Model Context Protocol server over stdin and stdout, so an AI agent
-	// can see and drive the app a preview runs: take screenshots, read the element tree, tap,
-	// type, run JavaScript, and read the log and the project's problems. It reaches the preview
-	// as the other control commands do (PreviewControlClient), connecting on the first tool call
-	// and again when the preview was restarted, so it can start before the preview does.
+	// can see and drive the app a preview runs (Tools). It reaches the preview as the other
+	// control commands do (PreviewControlClient), connecting on the first tool call and again
+	// when the preview was restarted, so it can start before the preview does.
 	sealed class McpServer
 	{
 		const string LatestProtocol = "2025-06-18";
@@ -148,19 +147,56 @@ namespace FusePreview.Cli
 			};
 		}
 
+		// A tool: what it is called and does, its parameters' schema, and what runs it.
 		sealed class Tool
 		{
-			public string Name;
-			public string Description;
-			public JsonObject Properties = new JsonObject();
-			public string[] Required = new string[0];
+			public readonly string Name;
+			public readonly string Description;
+			public readonly Func<McpServer, JsonObject, JsonObject> Call;
+			public readonly JsonObject Properties = new JsonObject();
+			public readonly List<string> Required = new List<string>();
 			public bool ReadOnly = true;
+
+			public Tool(string name, string description, Func<McpServer, JsonObject, JsonObject> call)
+			{
+				Name = name;
+				Description = description;
+				Call = call;
+			}
+
+			public Tool Param(string name, JsonNode schema, bool required = false)
+			{
+				Properties[name] = schema;
+				if (required)
+					Required.Add(name);
+				return this;
+			}
+
+			// The ways to name an element: see Where.
+			public Tool Element(string prefix = "") =>
+				Param("label", Text(prefix + LabelHelp)).Param("target", Text(prefix + TargetHelp)).Param("mark", Integer(MarkHelp));
+
+			public Tool Point() => Param("x", Number(XHelp)).Param("y", Number("And from the top"));
+
+			public Tool Acts()
+			{
+				ReadOnly = false;
+				return this;
+			}
 		}
 
-		static JsonObject Text(string description) => new JsonObject { ["type"] = "string", ["description"] = description };
-		static JsonObject Number(string description) => new JsonObject { ["type"] = "number", ["description"] = description };
-		static JsonObject Direction(string description) =>
-			new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("up", "down", "left", "right"), ["description"] = description };
+		static JsonObject Schema(string type, string description) => new JsonObject { ["type"] = type, ["description"] = description };
+		static JsonObject Text(string description) => Schema("string", description);
+		static JsonObject Number(string description) => Schema("number", description);
+		static JsonObject Integer(string description) => Schema("integer", description);
+		static JsonObject Bool(string description) => Schema("boolean", description);
+		static JsonObject Choice(string description, params string[] values)
+		{
+			var schema = Text(description);
+			schema["enum"] = new JsonArray(values.Select(v => (JsonNode)v).ToArray());
+			return schema;
+		}
+		static JsonObject Direction(string description) => Choice(description, "up", "down", "left", "right");
 
 		const string TargetHelp =
 			"An element: its ux:Name with # (e.g. \"#submit\"), its path from get_element_tree (e.g. \"0/2/1\"), "
@@ -179,275 +215,169 @@ namespace FusePreview.Cli
 
 		static readonly Tool[] Tools =
 		{
-			new Tool
-			{
-				Name = "screenshot",
-				Description = "A PNG of the app as it is now, one pixel a point, so a pixel's x and y can be passed to tap. "
-					+ "Taken once the app has settled. With marks, every element you can act on gets a numbered box, listed "
-					+ "after the image; pass the number as mark to tap, type_text, scroll or swipe.",
-				Properties = { ["marks"] = new JsonObject { ["type"] = "boolean", ["description"] = "Number the elements you can act on" } },
-			},
-			new Tool
-			{
-				Name = "get_element_tree",
-				Description = "What is on screen, compactly: each element you can act on (tap, type, scroll, swipe, toggle, slide, drag) "
-					+ "with a mark number, and the texts you can read, with label, ux:Name, place and size in points, UX file and line, "
-					+ "and tree path. Elements scrolled out of view are counted, not listed. With full, every node as JSON instead.",
-				Properties =
-				{
-					["full"] = new JsonObject { ["type"] = "boolean", ["description"] = "Every visual node as JSON, with paths, types and positions" },
-					["all"] = new JsonObject { ["type"] = "boolean", ["description"] = "With full, also the nodes that are not drawn: triggers, behaviors, JavaScript" },
-				},
-			},
-			new Tool
-			{
-				Name = "inspect_element",
-				Description = "One element as JSON: its layout and look (size, margins, alignment, colors, text...) and the data its bindings see.",
-				Properties = { ["target"] = Text(TargetHelp), ["label"] = Text(LabelHelp), ["mark"] = new JsonObject { ["type"] = "integer", ["description"] = MarkHelp } },
-			},
-			new Tool
-			{
-				Name = "tap",
-				Description = "Taps the app as a finger would (pressed, then released 50 ms later), so Clicked, Tapped and WhilePressed respond; "
-					+ "with hold_seconds, a long press (LongPressed). Name what to tap by label, target, or x and y; an element is tapped in "
-					+ "its middle. Native widgets that handle touches themselves, such as a TextInput's text field, do not respond; use "
-					+ "type_text for those. Answers once what the tap set off has had time to show.",
-				Properties =
-				{
-					["label"] = Text(LabelHelp),
-					["target"] = Text(TargetHelp),
-					["mark"] = new JsonObject { ["type"] = "integer", ["description"] = MarkHelp },
-					["x"] = Number(XHelp),
-					["y"] = Number("And from the top"),
-					["hold_seconds"] = Number("How long to hold the finger down; 0.6 or more is a long press. Default 0.05"),
-				},
-				ReadOnly = false,
-			},
-			new Tool
-			{
-				Name = "swipe",
-				Description = "Drags a finger across the app, for swipe gestures, PageControl pages, Draggable, Slider and other Fuse gestures. "
-					+ "Starts at the middle of the app, or at the element or point given. Native scroll views ignore it; use scroll for those.",
-				Properties =
-				{
-					["direction"] = Direction("The way the finger moves: up scrolls a list down, left goes to the next page"),
-					["label"] = Text("Where to start: " + LabelHelp),
-					["target"] = Text("Where to start: " + TargetHelp),
-					["mark"] = new JsonObject { ["type"] = "integer", ["description"] = MarkHelp },
-					["x"] = Number(XHelp),
-					["y"] = Number("And from the top"),
-					["distance"] = Number("How far the finger moves, in points. Default half the app's width or height"),
-					["seconds"] = Number("How long the move takes. Default 0.25; shorter is a flick"),
-				},
-				Required = new[] { "direction" },
-				ReadOnly = false,
-			},
-			new Tool
-			{
-				Name = "scroll",
-				Description = "Scrolls a ScrollView, by setting its position (works for native ScrollViews too). With a direction, scrolls the "
-					+ "ScrollView named (or the one the element is in, or the first on screen) that way. Without one, scrolls the element "
-					+ "into the middle of the ScrollView it is in, e.g. before tapping it. Answers with the position and how far it can scroll.",
-				Properties =
-				{
-					["label"] = Text(LabelHelp),
-					["target"] = Text(TargetHelp),
-					["mark"] = new JsonObject { ["type"] = "integer", ["description"] = MarkHelp },
-					["direction"] = Direction("The way the content scrolls: down shows what is below"),
-					["amount"] = Number("How far, in points. Default most of the ScrollView's height or width"),
-				},
-				ReadOnly = false,
-			},
-			new Tool
-			{
-				Name = "wait",
-				Description = "Waits until an element shows where a finger can reach it (or, with gone, until it does not): after "
-					+ "navigating, or while something loads. Without an element, waits until nothing on screen moves or changes.",
-				Properties =
-				{
-					["label"] = Text(LabelHelp),
-					["target"] = Text(TargetHelp),
-					["mark"] = new JsonObject { ["type"] = "integer", ["description"] = MarkHelp },
-					["gone"] = new JsonObject { ["type"] = "boolean", ["description"] = "Wait for it to go instead" },
-					["seconds"] = Number("How long to wait at most. Default 5, at most " + MaxWaitSeconds),
-				},
-			},
-			new Tool
-			{
-				Name = "type_text",
-				Description = "Sets a TextInput's value, as if the user had typed it; two-way bindings and ValueChanged see it. "
-					+ "Name the input by label (its placeholder or current text) or target.",
-				Properties = { ["label"] = Text(LabelHelp), ["target"] = Text(TargetHelp), ["mark"] = new JsonObject { ["type"] = "integer", ["description"] = MarkHelp }, ["text"] = Text("The text the input gets") },
-				Required = new[] { "text" },
-				ReadOnly = false,
-			},
-			new Tool
-			{
-				Name = "run_javascript",
-				Description = "Runs JavaScript in the app's global scope and returns the result as text. require() works, "
-					+ "e.g. require('FuseJS/Environment'); to reach a module's data, require() its file.",
-				Properties = { ["code"] = Text("The code") },
-				Required = new[] { "code" },
-				ReadOnly = false,
-			},
-			new Tool
-			{
-				Name = "get_log",
-				Description = "What the preview printed: the app's console.log output and errors (lines starting with \"App:\"), "
-					+ "UX compile errors, and rebuilds. Without since, the lines after the last get_log (the last "
-					+ FirstLogLines + " lines the first time). The answer ends with the number to pass as since next time.",
-				Properties = { ["since"] = new JsonObject { ["type"] = "integer", ["description"] = "The number of the first line wanted; 0 for all the preview kept" } },
-			},
-			new Tool
-			{
-				Name = "get_problems",
-				Description = "The errors and warnings the preview knows of in the project's files: UX that does not compile, "
-					+ "Uno code that does not build, and errors the app reported while running, such as a broken binding.",
-			},
-			new Tool
-			{
-				Name = "get_stats",
-				Description = "How smoothly the app runs, measured over two seconds: frame rate, frame times, slow frames, and element count.",
-			},
-			new Tool
-			{
-				Name = "set_debug_aid",
-				Description = "Turns a debugging aid on or off in every app: bounds (outlines every element), perf (a frame rate counter), "
-					+ "triggers (logs triggers as they turn on and off), network (logs each fetch and XMLHttpRequest). Logs go to get_log.",
-				Properties =
-				{
-					["aid"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("bounds", "perf", "triggers", "network") },
-					["on"] = new JsonObject { ["type"] = "boolean" },
-				},
-				Required = new[] { "aid", "on" },
-				ReadOnly = false,
-			},
+			new Tool("screenshot",
+				"A PNG of the app as it is now, one pixel a point, so a pixel's x and y can be passed to tap. "
+				+ "Taken once the app has settled. With marks, every element you can act on gets a numbered box, listed "
+				+ "after the image; pass the number as mark to tap, type_text, scroll or swipe.",
+				(s, a) => Flag(a, "marks") ? s.MarkedScreenshot() : Image(s.Ask(AppQuery.Screenshot, "")))
+				.Param("marks", Bool("Number the elements you can act on")),
+
+			new Tool("get_element_tree",
+				"What is on screen, compactly: each element you can act on (tap, type, scroll, swipe, toggle, slide, drag) "
+				+ "with a mark number, and the texts you can read, with label, ux:Name, place and size in points, UX file and line, "
+				+ "and tree path. Elements scrolled out of view are counted, not listed. With full, every node as JSON instead.",
+				(s, a) => Flag(a, "full") || Flag(a, "all") ? s.Json(s.Ask(AppQuery.Tree, Flag(a, "all") ? "all" : "")) : s.Screen())
+				.Param("full", Bool("Every visual node as JSON, with paths, types and positions"))
+				.Param("all", Bool("With full, also the nodes that are not drawn: triggers, behaviors, JavaScript")),
+
+			new Tool("inspect_element",
+				"One element as JSON: its layout and look (size, margins, alignment, colors, text...) and the data its bindings see.",
+				(s, a) => s.Json(s.Ask(AppQuery.Inspect, s.Where(a, "inspect_element"))))
+				.Element(),
+
+			new Tool("tap",
+				"Taps the app as a finger would (pressed, then released 50 ms later), so Clicked, Tapped and WhilePressed respond; "
+				+ "with hold_seconds, a long press (LongPressed). Name what to tap by label, target, or x and y; an element is tapped in "
+				+ "its middle. Native widgets that handle touches themselves, such as a TextInput's text field, do not respond; use "
+				+ "type_text for those. Answers once what the tap set off has had time to show.",
+				(s, a) => Plain(s.Ask(AppQuery.Tap, s.Where(a, "tap", point: true) + Option("hold", a["hold_seconds"]))))
+				.Element().Point()
+				.Param("hold_seconds", Number("How long to hold the finger down; 0.6 or more is a long press. Default 0.05"))
+				.Acts(),
+
+			new Tool("swipe",
+				"Drags a finger across the app, for swipe gestures, PageControl pages, Draggable, Slider and other Fuse gestures. "
+				+ "Starts at the middle of the app, or at the element or point given. Native scroll views ignore it; use scroll for those.",
+				(s, a) => Plain(s.Ask(AppQuery.Swipe, s.Where(a, "swipe", point: true, optional: true)
+					+ Option("direction", a["direction"]) + Option("distance", a["distance"]) + Option("seconds", a["seconds"]))))
+				.Param("direction", Direction("The way the finger moves: up scrolls a list down, left goes to the next page"), required: true)
+				.Element("Where to start: ").Point()
+				.Param("distance", Number("How far the finger moves, in points. Default half the app's width or height"))
+				.Param("seconds", Number("How long the move takes. Default 0.25; shorter is a flick"))
+				.Acts(),
+
+			new Tool("scroll",
+				"Scrolls a ScrollView, by setting its position (works for native ScrollViews too). With a direction, scrolls the "
+				+ "ScrollView named (or the one the element is in, or the first on screen) that way. Without one, scrolls the element "
+				+ "into the middle of the ScrollView it is in, e.g. before tapping it. Answers with the position and how far it can scroll.",
+				(s, a) => s.Scroll(a))
+				.Element()
+				.Param("direction", Direction("The way the content scrolls: down shows what is below"))
+				.Param("amount", Number("How far, in points. Default most of the ScrollView's height or width"))
+				.Acts(),
+
+			new Tool("wait",
+				"Waits until an element shows where a finger can reach it (or, with gone, until it does not): after "
+				+ "navigating, or while something loads. Without an element, waits until nothing on screen moves or changes.",
+				(s, a) => Plain(s.Ask(AppQuery.Wait, s.Where(a, "wait", optional: true)
+					+ (Flag(a, "gone") ? "\ngone=true" : "")
+					+ "\nseconds=" + Invariant(Math.Min(MaxWaitSeconds, a["seconds"]?.GetValue<double>() ?? 5)))))
+				.Element()
+				.Param("gone", Bool("Wait for it to go instead"))
+				.Param("seconds", Number("How long to wait at most. Default 5, at most " + MaxWaitSeconds)),
+
+			new Tool("type_text",
+				"Sets a TextInput's value, as if the user had typed it; two-way bindings and ValueChanged see it. "
+				+ "Name the input by label (its placeholder or current text) or target.",
+				(s, a) => Plain(s.Ask(AppQuery.TypeText, s.Where(a, "type_text") + "\n" + ((string)a["text"] ?? ""))))
+				.Element()
+				.Param("text", Text("The text the input gets"), required: true)
+				.Acts(),
+
+			new Tool("run_javascript",
+				"Runs JavaScript in the app's global scope and returns the result as text. require() works, "
+				+ "e.g. require('FuseJS/Environment'); to reach a module's data, require() its file.",
+				(s, a) => Plain(s.Ask(AppQuery.JavaScript, (string)a["code"] ?? "")))
+				.Param("code", Text("The code"), required: true)
+				.Acts(),
+
+			new Tool("get_log",
+				"What the preview printed: the app's console.log output and errors (lines starting with \"App:\"), "
+				+ "UX compile errors, and rebuilds. Without since, the lines after the last get_log (the last "
+				+ FirstLogLines + " lines the first time). The answer ends with the number to pass as since next time.",
+				(s, a) => s.Log(a["since"]?.GetValue<long>()))
+				.Param("since", Integer("The number of the first line wanted; 0 for all the preview kept")),
+
+			new Tool("get_problems",
+				"The errors and warnings the preview knows of in the project's files: UX that does not compile, "
+				+ "Uno code that does not build, and errors the app reported while running, such as a broken binding.",
+				(s, a) => s.Problems()),
+
+			new Tool("get_stats",
+				"How smoothly the app runs, measured over two seconds: frame rate, frame times, slow frames, and element count.",
+				(s, a) => Plain(s.Ask(AppQuery.Stats, ""))),
+
+			new Tool("set_debug_aid",
+				"Turns a debugging aid on or off in every app: bounds (outlines every element), perf (a frame rate counter), "
+				+ "triggers (logs triggers as they turn on and off), network (logs each fetch and XMLHttpRequest). Logs go to get_log.",
+				(s, a) => s.SetDebugAid(a))
+				.Param("aid", Choice("The aid", Fuse.Preview.Tools.All.ToArray()), required: true)
+				.Param("on", Bool("On, or off"), required: true)
+				.Acts(),
 		};
 
-		static JsonArray ToolList()
+		static JsonArray ToolList() => new JsonArray(Tools.Select(tool => (JsonNode)new JsonObject
 		{
-			var list = new JsonArray();
-			foreach (var tool in Tools)
-				list.Add(new JsonObject
-				{
-					["name"] = tool.Name,
-					["description"] = tool.Description,
-					["inputSchema"] = new JsonObject
-					{
-						["type"] = "object",
-						["properties"] = tool.Properties.DeepClone(),
-						["required"] = new JsonArray(tool.Required.Select(r => (JsonNode)r).ToArray()),
-					},
-					["annotations"] = new JsonObject { ["readOnlyHint"] = tool.ReadOnly },
-				});
-			return list;
-		}
+			["name"] = tool.Name,
+			["description"] = tool.Description,
+			["inputSchema"] = new JsonObject
+			{
+				["type"] = "object",
+				["properties"] = tool.Properties.DeepClone(),
+				["required"] = new JsonArray(tool.Required.Select(r => (JsonNode)r).ToArray()),
+			},
+			["annotations"] = new JsonObject { ["readOnlyHint"] = tool.ReadOnly },
+		}).ToArray());
 
 		sealed class UnknownToolException : Exception
 		{
 			public UnknownToolException(string message) : base(message) { }
 		}
 
-		// A tool's result; a preview that is not running, or an app that cannot do it, is a
-		// result with isError, which the agent reads, not a protocol error.
+		// A tool's result; a preview that is not running, an app that cannot do it, or arguments
+		// that make no sense are a result with isError, which the agent reads, not a protocol error.
 		JsonObject CallTool(string name, JsonObject args)
 		{
-			if (!Tools.Any(t => t.Name == name))
-				throw new UnknownToolException("Unknown tool: " + name);
-
+			var tool = Tools.FirstOrDefault(t => t.Name == name) ?? throw new UnknownToolException("Unknown tool: " + name);
+			var missing = tool.Required.Where(r => args[r] == null).ToList();
+			if (missing.Count > 0)
+				return Result(name + " needs " + string.Join(" and ", missing) + ".", true);
 			try
 			{
-				switch (name)
-				{
-					case "screenshot":
-						return args["marks"]?.GetValue<bool>() == true ? MarkedScreenshot() : Image(Ask(AppQuery.Screenshot, ""));
-					case "get_element_tree":
-						if (args["full"]?.GetValue<bool>() == true || args["all"]?.GetValue<bool>() == true)
-							return Json(Ask(AppQuery.Tree, args["all"]?.GetValue<bool>() == true ? "all" : ""));
-						return Screen();
-					case "wait":
-						var seconds = Math.Min(MaxWaitSeconds, args["seconds"]?.GetValue<double>() ?? 5);
-						return Plain(Ask(AppQuery.Wait, Where(args, "wait", point: false, optional: true)
-							+ (args["gone"]?.GetValue<bool>() == true ? "\ngone=true" : "")
-							+ "\nseconds=" + Invariant(seconds)));
-					case "inspect_element":
-						return Json(Ask(AppQuery.Inspect, Where(args, "inspect_element", point: false, optional: false)));
-					case "tap":
-						return Plain(Ask(AppQuery.Tap, Where(args, "tap", point: true, optional: false)
-							+ Option("hold", args["hold_seconds"])));
-					case "swipe":
-						if (args["direction"] == null)
-							throw new ArgumentException("swipe needs a direction: up, down, left or right.");
-						return Plain(Ask(AppQuery.Swipe, Where(args, "swipe", point: true, optional: true)
-							+ Option("direction", args["direction"]) + Option("distance", args["distance"])
-							+ Option("seconds", args["seconds"])));
-					case "scroll":
-						var scrolled = Where(args, "scroll", point: false, optional: true);
-						if (scrolled.Length == 0 && args["direction"] == null)
-							throw new ArgumentException("scroll needs a direction, or an element (label or target) to bring into view.");
-						return Plain(Ask(AppQuery.Scroll, scrolled + Option("direction", args["direction"])
-							+ Option("amount", args["amount"])));
-					case "type_text":
-						return Plain(Ask(AppQuery.TypeText, Where(args, "type_text", point: false, optional: false)
-							+ "\n" + ((string)args["text"] ?? "")));
-					case "run_javascript":
-						return Plain(Ask(AppQuery.JavaScript, (string)args["code"] ?? ""));
-					case "get_log":
-						return Log(args["since"] != null ? args["since"].GetValue<long>() : (long?)null);
-					case "get_problems":
-						return Problems();
-					case "get_stats":
-						return Plain(Ask(AppQuery.Stats, ""));
-					default:
-						var aid = (string)args["aid"];
-						if (!Fuse.Preview.Tools.All.Contains(aid))
-							return Result("aid must be one of " + string.Join(", ", Fuse.Preview.Tools.All) + ".", true);
-						var on = args["on"]?.GetValue<bool>() == true;
-						return Plain(Send(new PreviewCommand(aid + (on ? PreviewCommand.OnSuffix : PreviewCommand.OffSuffix))));
-				}
+				return tool.Call(this, args);
 			}
-			catch (ArgumentException e)
+			catch (Exception e) when (e is ArgumentException || e is PreviewControlException)
 			{
 				return Result(e.Message, true);
 			}
-			catch (PreviewControlException e)
-			{
-				return Result(e.Message, true);
-			}
-			catch (Exception e) when (e is InvalidOperationException || e is FormatException)
+			catch (Exception e) when (e is InvalidOperationException || e is FormatException || e is JsonException)
 			{
 				return Result("Bad arguments for " + name + ": " + e.Message, true);
 			}
 		}
 
-		// "0/2/1" or "MainView.ux:12" as the app names elements; files relative to the project.
-		string Target(JsonObject args, bool required)
-		{
-			var target = ((string)args["target"])?.Trim();
-			if (string.IsNullOrEmpty(target))
-			{
-				if (required)
-					throw new ArgumentException("target is required: " + TargetHelp + ".");
-				return null;
-			}
+		static bool Flag(JsonObject args, string name) => args[name]?.GetValue<bool>() == true;
 
-			var colon = target.LastIndexOf(':');
-			if (colon > 0 && Path.IsPathFullyQualified(target.Substring(0, colon)))
-				return target;
-			if (colon > 0)
-			{
-				// As the elements name their file, with '/' even on Windows.
-				var file = target.Substring(0, colon).Replace('\\', '/');
-				if (file.StartsWith("./"))
-					file = file.Substring(2);
-				return file + target.Substring(colon);
-			}
-			return target.Trim('/');
+		JsonObject Scroll(JsonObject args)
+		{
+			var where = Where(args, "scroll", optional: true);
+			if (where.Length == 0 && args["direction"] == null)
+				throw new ArgumentException("scroll needs a direction, or an element (label, target or mark) to bring into view.");
+			return Plain(Ask(AppQuery.Scroll, where + Option("direction", args["direction"]) + Option("amount", args["amount"])));
 		}
 
-		// The element or point a tool acts on, as the app takes it: a label in quotes, a target,
+		JsonObject SetDebugAid(JsonObject args)
+		{
+			var aid = (string)args["aid"];
+			if (!Fuse.Preview.Tools.All.Contains(aid))
+				return Result("aid must be one of " + string.Join(", ", Fuse.Preview.Tools.All) + ".", true);
+			return Plain(Send(new PreviewCommand(aid + (Flag(args, "on") ? PreviewCommand.OnSuffix : PreviewCommand.OffSuffix))));
+		}
+
+		// The element or point a tool acts on, as the app takes it: a mark's path, a label in
+		// quotes, a target ("0/2/1", "#name" or "MainView.ux:12", files relative to the project),
 		// or "x,y"; "" if it is optional and none was given.
-		string Where(JsonObject args, string tool, bool point, bool optional)
+		string Where(JsonObject args, string tool, bool point = false, bool optional = false)
 		{
 			if (args["mark"] != null)
 			{
@@ -463,15 +393,28 @@ namespace FusePreview.Cli
 			if (!string.IsNullOrEmpty(label))
 				return "\"" + label.Replace("\n", " ") + "\"";
 
-			var target = Target(args, required: false);
-			if (target != null)
-				return target;
+			var target = ((string)args["target"])?.Trim();
+			if (!string.IsNullOrEmpty(target))
+				return Target(target);
 
 			if (point && args["x"] != null && args["y"] != null)
 				return Invariant(args["x"].GetValue<double>()) + "," + Invariant(args["y"].GetValue<double>());
 			if (optional)
 				return "";
 			throw new ArgumentException(tool + " needs a label or a target" + (point ? ", or x and y." : "."));
+		}
+
+		// A file and line as the elements name their file: relative, with '/' even on Windows.
+		static string Target(string target)
+		{
+			var colon = target.LastIndexOf(':');
+			if (colon <= 0)
+				return target.Trim('/');
+			var file = target.Substring(0, colon);
+			if (Path.IsPathFullyQualified(file))
+				return target;
+			file = file.Replace('\\', '/');
+			return (file.StartsWith("./") ? file.Substring(2) : file) + target.Substring(colon);
 		}
 
 		// "\nname=value" for the app, or "" if the value was not given.
@@ -490,8 +433,10 @@ namespace FusePreview.Cli
 			if (since == null && _nextLogLine == null)
 			{
 				// The first time, the end of the log: find where it ends, then step back.
-				var end = ParseLog(Send(new AppQuery(0, AppQuery.Log, long.MaxValue.ToString())).Message).Next;
-				since = Math.Max(0, end - FirstLogLines);
+				var end = Send(new AppQuery(0, AppQuery.Log, long.MaxValue.ToString()));
+				if (!end.Succeeded)
+					return Result(end.Message, true);
+				since = Math.Max(0, ParseLog(end.Message).Next - FirstLogLines);
 			}
 
 			var reply = Send(new AppQuery(0, AppQuery.Log, (since ?? _nextLogLine.Value).ToString()));
@@ -534,6 +479,7 @@ namespace FusePreview.Cli
 		// A connection that subscribes gets the current problems first.
 		JsonObject Problems()
 		{
+			var projectDirectory = Path.GetDirectoryName(_project);
 			using (var events = _connect(_project))
 			{
 				events.Subscribe();
@@ -542,7 +488,6 @@ namespace FusePreview.Cli
 					var issues = events.ReadEvent().TryParse(ProjectIssues.MessageType, ProjectIssues.ReadDataFrom);
 					if (!issues.HasValue)
 						continue;
-					var projectDirectory = Path.GetDirectoryName(_project);
 					var text = string.Join("\n", issues.Value.Issues.Select(i =>
 						Path.GetRelativePath(projectDirectory, i.File) + ":" + i.Line + (i.Column > 0 ? ":" + i.Column : "")
 						+ ": " + (i.IsError ? "error" : "warning") + ": " + i.Message));
@@ -566,7 +511,6 @@ namespace FusePreview.Cli
 				if (_client == null || !_client.IsConnected)
 				{
 					_client?.Dispose();
-					_client = null;
 					_client = _connect(_project);
 				}
 				try
@@ -602,18 +546,9 @@ namespace FusePreview.Cli
 
 			var text = ScreenText(screen.Message, out var marks);
 			var marked = ScreenshotMarks.Draw(Convert.FromBase64String(shot.Message), marks);
-			return new JsonObject
-			{
-				["content"] = new JsonArray(
-					new JsonObject
-					{
-						["type"] = "image",
-						["data"] = marked != null ? Convert.ToBase64String(marked) : shot.Message,
-						["mimeType"] = "image/png",
-					},
-					new JsonObject { ["type"] = "text", ["text"] = (marked == null ? "(The marks could not be drawn on this image.)\n" : "") + text }),
-				["isError"] = false,
-			};
+			if (marked == null)
+				text = "(The marks could not be drawn on this image.)\n" + text;
+			return Content(ImageContent(marked != null ? Convert.ToBase64String(marked) : shot.Message), TextContent(text));
 		}
 
 		// The app's {"w","h","items","hidden"} as lines, the things to act on numbered:
@@ -637,14 +572,14 @@ namespace FusePreview.Cli
 					number = _marks.Count + 1;
 					_marks[number] = (string)item["path"];
 					marks.Add(new ScreenshotMarks.Mark(number, (double)item["x"], (double)item["y"], (double)item["w"], (double)item["h"],
-						right: does == "scroll" || does == "swipe"));
+						Right: does == "scroll" || does == "swipe"));
 				}
 
 				text.Append((number > 0 ? ("[" + number + "]").PadRight(5) : "     ") + does.PadRight(7) + " " + (string)item["type"]);
 				if (item["name"] != null)
 					text.Append(" #" + (string)item["name"]);
 				if (item["label"] != null)
-					text.Append(" " + JsonSerializer.Serialize((string)item["label"], new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+					text.Append(" " + JsonSerializer.Serialize((string)item["label"], Readable));
 				text.Append("  at " + Num(item["x"]) + "," + Num(item["y"]) + " " + Num(item["w"]) + "×" + Num(item["h"]));
 				if (item["file"] != null)
 					text.Append("  " + (string)item["file"] + ":" + (int)item["line"]);
@@ -661,6 +596,10 @@ namespace FusePreview.Cli
 
 		static string Num(JsonNode value) => Invariant((double)value);
 
+		// Quotes text as JSON does, leaving what is not ASCII as it is.
+		static readonly JsonSerializerOptions Readable =
+			new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
 		JsonObject Json(PreviewControlReply reply) =>
 			reply.Succeeded
 				? Result(AppViews.WithUxNames(reply.Message, Path.GetDirectoryName(_project)), false)
@@ -668,27 +607,23 @@ namespace FusePreview.Cli
 
 		static JsonObject Plain(PreviewControlReply reply) => Result(reply.Message, !reply.Succeeded);
 
-		static JsonObject Image(PreviewControlReply reply)
-		{
-			if (!reply.Succeeded)
-				return Result(reply.Message, true);
-			return new JsonObject
-			{
-				["content"] = new JsonArray(new JsonObject
-				{
-					["type"] = "image",
-					["data"] = reply.Message,
-					["mimeType"] = "image/png",
-				}),
-				["isError"] = false,
-			};
-		}
+		static JsonObject Image(PreviewControlReply reply) =>
+			reply.Succeeded ? Content(ImageContent(reply.Message)) : Result(reply.Message, true);
 
-		static JsonObject Result(string text, bool isError) => new JsonObject
+		static JsonObject Result(string text, bool isError) => Content(isError, TextContent(text));
+
+		static JsonObject Content(params JsonObject[] content) => Content(false, content);
+
+		static JsonObject Content(bool isError, params JsonObject[] content) => new JsonObject
 		{
-			["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
+			["content"] = new JsonArray(content),
 			["isError"] = isError,
 		};
+
+		static JsonObject TextContent(string text) => new JsonObject { ["type"] = "text", ["text"] = text };
+
+		static JsonObject ImageContent(string base64Png) =>
+			new JsonObject { ["type"] = "image", ["data"] = base64Png, ["mimeType"] = "image/png" };
 
 		static JsonObject Success(JsonNode id, JsonNode result) => new JsonObject
 		{

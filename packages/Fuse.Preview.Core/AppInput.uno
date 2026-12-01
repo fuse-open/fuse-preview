@@ -11,11 +11,9 @@ namespace Outracks.Simulator.Client
 	using Protocol;
 
 	// Taps, swipes, scrolling, typing and screenshots, for tools that drive the app (AppQuery),
-	// such as an AI agent through 'fuse-preview mcp'. Taps and swipes go through Fuse's pointer
-	// events as a finger's do, so Clicked, Tapped, LongPressed, WhilePressed, SwipeGesture and
-	// PageControl respond to them; native widgets that handle touches themselves (a TextInput's
-	// text field, a native ScrollView) do not see them, which is why scrolling and typing set
-	// the ScrollView's position and the TextInput's value instead.
+	// such as 'fuse-preview mcp'. Taps and swipes go through Fuse's pointer events as a finger's
+	// do; native widgets that handle touches themselves (a TextInput's field, a native ScrollView)
+	// do not see them, so scrolling and typing set the position and the value instead.
 	// Points are in the app's coordinates, which are the screenshot's pixels.
 	static class AppInput
 	{
@@ -27,7 +25,7 @@ namespace Outracks.Simulator.Client
 		public static void Tap(int id, string argument)
 		{
 			var options = new Options(argument);
-			var root = TouchableRoot(id);
+			var root = Root(id, true);
 			if (root == null)
 				return;
 
@@ -49,7 +47,7 @@ namespace Outracks.Simulator.Client
 		public static void Swipe(int id, string argument)
 		{
 			var options = new Options(argument);
-			var root = TouchableRoot(id);
+			var root = Root(id, true);
 			if (root == null)
 				return;
 
@@ -85,18 +83,14 @@ namespace Outracks.Simulator.Client
 		public static void Scroll(int id, string argument)
 		{
 			var options = new Options(argument);
-			if (RootVisual == null)
-			{
-				AppQueries.Send(id, false, "The app is not running yet.");
+			if (Root(id, false) == null)
 				return;
-			}
 
 			Node node = null;
-			string path;
 			string error;
 			if (options.Target.Length > 0)
 			{
-				node = AppQueries.Find(options.Target, out path, out error);
+				node = AppQueries.Find(options.Target, out error);
 				if (node == null)
 				{
 					AppQueries.Send(id, false, error);
@@ -220,8 +214,8 @@ namespace Outracks.Simulator.Client
 			return true;
 		}
 
-		// The root, if the app takes touches now; else says why not and returns null.
-		static Visual TouchableRoot(int id)
+		// The root, if the app runs (and takes touches, if they are wanted); else says why not.
+		static Visual Root(int id, bool touches)
 		{
 			var root = RootVisual;
 			if (root == null)
@@ -229,7 +223,7 @@ namespace Outracks.Simulator.Client
 				AppQueries.Send(id, false, "The app is not running yet.");
 				return null;
 			}
-			if (Application.Instance.DesignMode)
+			if (touches && Application.Instance.DesignMode)
 			{
 				AppQueries.Send(id, false, "Design mode is on, so the app takes no touches; turn it off first.");
 				return null;
@@ -331,8 +325,8 @@ namespace Outracks.Simulator.Client
 			new AppScreen.Settle(new AppScreen.TextAnswer(id, text), 0.1, 3).Start();
 		}
 
-		// The first line of an argument, then name=value lines.
-		sealed class Options
+		// An argument's first line (the element or point), then name=value lines.
+		internal sealed class Options
 		{
 			public readonly string Target;
 			readonly Dictionary<string, string> _values = new Dictionary<string, string>();
@@ -352,6 +346,11 @@ namespace Outracks.Simulator.Client
 			public string Get(string name)
 			{
 				return _values.ContainsKey(name) ? _values[name] : null;
+			}
+
+			public bool Flag(string name)
+			{
+				return Get(name) == "true";
 			}
 
 			public float Number(string name, float otherwise)
@@ -411,8 +410,7 @@ namespace Outracks.Simulator.Client
 				return true;
 			}
 
-			string path;
-			var node = AppQueries.Find(text, out path, out error);
+			var node = AppQueries.Find(text, out error);
 			if (node == null)
 				return false;
 			var element = node as Element;
@@ -481,9 +479,8 @@ namespace Outracks.Simulator.Client
 			var where = newline < 0 ? argument : argument.Substring(0, newline);
 			var text = newline < 0 ? "" : argument.Substring(newline + 1);
 
-			string path;
 			string error;
-			var node = AppQueries.Find(where.Trim(), out path, out error);
+			var node = AppQueries.Find(where, out error);
 			if (node == null)
 			{
 				AppQueries.Send(id, false, error);
@@ -519,16 +516,6 @@ namespace Outracks.Simulator.Client
 			new AppScreen.Settle(new ScreenshotAnswer(id), 0.05, 1).Start();
 		}
 
-		static void TakeScreenshot(int id)
-		{
-			if defined(Android)
-				ScreenshotAndroid(new ScreenshotAnswer(id).Done);
-			else if defined(iOS)
-				new ScreenshotAnswer(id).Done(ScreenshotIOS());
-			else
-				AppQueries.Send(id, false, "Screenshots are taken on Android and iOS only.");
-		}
-
 		sealed class ScreenshotAnswer : AppScreen.ISettled
 		{
 			readonly int _id;
@@ -540,7 +527,12 @@ namespace Outracks.Simulator.Client
 
 			public void Settled(string note)
 			{
-				TakeScreenshot(_id);
+				if defined(Android)
+					ScreenshotAndroid(Done);
+				else if defined(iOS)
+					Done(ScreenshotIOS());
+				else
+					AppQueries.Send(_id, false, "Screenshots are taken on Android and iOS only.");
 			}
 
 			// Any thread.
@@ -600,11 +592,11 @@ namespace Outracks.Simulator.Client
 			final float density = activity.getResources().getDisplayMetrics().density;
 			final android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888);
 
-			final java.util.function.Consumer<android.graphics.Bitmap> encode = new java.util.function.Consumer<android.graphics.Bitmap>() {
-				public void accept(android.graphics.Bitmap pixels) {
+			final Runnable encode = new Runnable() {
+				public void run() {
 					int w = Math.max(1, Math.round(width / density));
 					int h = Math.max(1, Math.round(height / density));
-					android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(pixels, w, h, true);
+					android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(bitmap, w, h, true);
 					java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
 					scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, png);
 					done.run(android.util.Base64.encodeToString(png.toByteArray(), android.util.Base64.NO_WRAP));
@@ -614,7 +606,7 @@ namespace Outracks.Simulator.Client
 			if (android.os.Build.VERSION.SDK_INT < 26)
 			{
 				view.draw(new android.graphics.Canvas(bitmap));
-				encode.accept(bitmap);
+				encode.run();
 				return;
 			}
 
@@ -623,13 +615,9 @@ namespace Outracks.Simulator.Client
 			android.graphics.Rect area = new android.graphics.Rect(at[0], at[1], at[0] + width, at[1] + height);
 			android.view.PixelCopy.request(activity.getWindow(), area, bitmap, new android.view.PixelCopy.OnPixelCopyFinishedListener() {
 				public void onPixelCopyFinished(int result) {
-					if (result == android.view.PixelCopy.SUCCESS)
-						encode.accept(bitmap);
-					else
-					{
+					if (result != android.view.PixelCopy.SUCCESS)
 						view.draw(new android.graphics.Canvas(bitmap));
-						encode.accept(bitmap);
-					}
+					encode.run();
 				}
 			}, new android.os.Handler(android.os.Looper.getMainLooper()));
 		@}

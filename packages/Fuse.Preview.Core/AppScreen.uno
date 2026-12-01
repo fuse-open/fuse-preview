@@ -16,10 +16,9 @@ namespace Outracks.Simulator.Client
 	{
 		const int MaxItems = 400;
 
-		// {"w","h","items":[{"path","does","type","name","label","file","line","x","y","w","h"}...],
-		// with x, y, w and h the part that shows,
-		// "hidden":n}: what can be tapped, typed into, scrolled, swiped, toggled or slid, and the
-		// texts, as a finger can reach them; "hidden" counts those scrolled out of view.
+		// {"w","h","items":[{"path","does","type","name","label","file","line","x","y","w","h"}...],"hidden":n}:
+		// what can be tapped, typed into, scrolled, swiped, toggled or slid, and the texts, where a
+		// finger can reach them; x, y, w and h are the part that shows. hidden counts the rest.
 		public static string Actionable()
 		{
 			var root = AppQueries.Root;
@@ -57,15 +56,14 @@ namespace Outracks.Simulator.Client
 					return;
 				}
 
-				// Something to tap is named by the text inside it; a list or pages are not.
-				var label = AppQueries.LabelOf(element) ?? (does == "text" || does == "scroll" || does == "swipe" ? null : InnerLabel(element));
+				// A list or pages hold items of their own; anything else is one item, named by the
+				// text inside it.
+				var holds = does == "scroll" || does == "swipe";
+				var label = AppQueries.LabelOf(element) ?? (does == "text" || holds ? null : InnerLabel(element));
 				if (does != "text" || !string.IsNullOrEmpty(label))
-				{
 					Item(json, state, element, path, does, label);
-					// A control, or something to tap, is one item with the text inside it.
-					if (does != "scroll" && does != "swipe")
-						return;
-				}
+				if (!holds)
+					return;
 			}
 
 			var index = 0;
@@ -169,31 +167,15 @@ namespace Outracks.Simulator.Client
 		// element, waits for the app to settle.
 		public static void Wait(int id, string argument)
 		{
-			var lines = argument.Split('\n');
-			var target = lines[0].Trim();
-			var gone = false;
-			var seconds = 5.0f;
-			for (var i = 1; i < lines.Length; i++)
-			{
-				var line = lines[i].Trim();
-				if (line == "gone=true")
-					gone = true;
-				else if (line.StartsWith("seconds="))
-				{
-					float value;
-					var isNumber = float.TryParse(line.Substring(8), out value);
-					if (isNumber)
-						seconds = Math.Max(0.1f, value);
-				}
-			}
-
-			if (target.Length == 0)
+			var options = new AppInput.Options(argument);
+			var seconds = Math.Max(0.1f, options.Number("seconds", 5));
+			if (options.Target.Length == 0)
 				new Settle(new TextAnswer(id, "Waited"), 0, seconds).Start();
 			else
-				new WaitFor(id, target, gone, seconds).Start();
+				new WaitFor(id, options.Target, options.Flag("gone"), seconds).Start();
 		}
 
-		// Until the element shows (or is gone), a frame at a time.
+		// Until the element shows where a finger can reach it, or is gone, a frame at a time.
 		sealed class WaitFor
 		{
 			readonly int _id;
@@ -202,7 +184,6 @@ namespace Outracks.Simulator.Client
 			readonly double _seconds;
 			readonly Action _update;
 			double _start;
-			bool _done;
 
 			public WaitFor(int id, string target, bool gone, double seconds)
 			{
@@ -221,53 +202,18 @@ namespace Outracks.Simulator.Client
 
 			void Update()
 			{
-				if (_done)
-					return;
 				var waited = Time.FrameTime - _start;
-				string found;
-				var shows = Shows(out found);
-				if (shows != _gone)
-				{
-					Finish();
-					AppQueries.Send(_id, true, (_gone ? _target + " is gone" : found + " shows")
-						+ " after " + Seconds(waited) + ".");
+				Element shown;
+				var done = AppQueries.Shows(_target, out shown) != _gone;
+				if (!done && waited < _seconds)
 					return;
-				}
-				if (waited < _seconds)
-					return;
-				Finish();
-				AppQueries.Send(_id, false, (_gone ? _target + " still shows" : "Nothing shows " + _target)
-					+ " after " + Seconds(waited) + ".");
-			}
 
-			// Whether the target is on screen where a finger can reach it; a label that several
-			// elements show counts.
-			bool Shows(out string found)
-			{
-				found = null;
-				string path;
-				string error;
-				var node = AppQueries.Find(_target, out path, out error);
-				if (node == null)
-				{
-					if (error != null && error.IndexOf(" elements show ") > 0)
-					{
-						found = _target;
-						return true;
-					}
-					return false;
-				}
-				var element = node as Element;
-				if (element == null || !element.IsVisible || element.ActualSize.X <= 0 || AppInput.WhyNotShown(element) != null)
-					return false;
-				found = AppQueries.Describe(element);
-				return true;
-			}
-
-			void Finish()
-			{
-				_done = true;
 				UpdateManager.RemoveAction(_update);
+				var after = " after " + Seconds(waited) + ".";
+				if (!done)
+					AppQueries.Send(_id, false, (_gone ? _target + " still shows" : "Nothing shows " + _target) + after);
+				else
+					AppQueries.Send(_id, true, (_gone ? _target + " is gone" : AppQueries.Describe(shown) + " shows") + after);
 			}
 		}
 

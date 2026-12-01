@@ -215,15 +215,15 @@ namespace Outracks.Simulator.Client
 			return json.ToString();
 		}
 
-		// A path ("0/2/1"), a UX file and line ("Pages/Home.ux:12"), the first element made from it,
-		// a ux:Name ("#menu"), or the text an element shows, in quotes ("\"Sign in\"").
-		internal static Node Find(string argument, out string path)
+		// A path ("0/2/1"), a UX file and line ("Pages/Home.ux:12", the first element made from it),
+		// a ux:Name ("#menu"), or the text an element shows, in quotes ("\"Sign in\""). error says
+		// why nothing was found, or lists the elements when several show the text.
+		internal static Node Find(string argument, out string error)
 		{
-			string error;
+			string path;
 			return Find(argument, out path, out error);
 		}
 
-		// error says why nothing was found, or that a text is shown by several elements.
 		internal static Node Find(string argument, out string path, out string error)
 		{
 			path = "";
@@ -236,7 +236,7 @@ namespace Outracks.Simulator.Client
 					error = "No element has ux:Name=\"" + text.Substring(1) + "\".";
 				return named;
 			}
-			if (text.Length > 1 && text[0] == '"' && text[text.Length - 1] == '"')
+			if (IsLabel(text))
 				return FindLabel(text.Substring(1, text.Length - 2), out path, out error);
 
 			var node = FindPathOrSource(text, out path);
@@ -245,6 +245,32 @@ namespace Outracks.Simulator.Client
 					? "No element on screen was made from " + text + "."
 					: "There is no element at " + text + "; the tree may have changed, ask for it again.";
 			return node;
+		}
+
+		static bool IsLabel(string text)
+		{
+			return text.Length > 1 && text[0] == '"' && text[text.Length - 1] == '"';
+		}
+
+		// Whether a finger can reach an element named so; a text that several elements show counts.
+		internal static bool Shows(string argument, out Element shown)
+		{
+			shown = null;
+			var text = argument.Trim();
+			if (IsLabel(text))
+			{
+				foreach (var match in LabelMatches(text.Substring(1, text.Length - 2)))
+					if (AppInput.WhyNotShown(match.Element) == null)
+					{
+						shown = match.Element;
+						return true;
+					}
+				return false;
+			}
+
+			string error;
+			shown = Find(text, out error) as Element;
+			return shown != null && shown.IsVisible && shown.ActualSize.X > 0 && AppInput.WhyNotShown(shown) == null;
 		}
 
 		static Node FindNamed(Node node, string path, string name, out string found)
@@ -282,75 +308,77 @@ namespace Outracks.Simulator.Client
 			return text != null ? text.Value : null;
 		}
 
-		// The visible element that shows label: one that shows exactly that (ignoring case and
-		// spaces around it), else one whose text contains it. An element's own text counts
-		// before its children's, so a Button and the Text inside it are one match.
+		sealed class Match
+		{
+			public readonly Element Element;
+			public readonly string Path;
+
+			public Match(Element element, string path)
+			{
+				Element = element;
+				Path = path;
+			}
+		}
+
+		// The one element that shows label; of several, the one a finger can reach, if only one can.
 		static Node FindLabel(string label, out string path, out string error)
 		{
 			path = null;
 			error = null;
-			var wanted = label.Trim().ToLower();
-			if (wanted.Length == 0)
-			{
-				error = "The label is empty.";
-				return null;
-			}
-
-			var exact = new List<Node>();
-			var exactPaths = new List<string>();
-			var partial = new List<Node>();
-			var partialPaths = new List<string>();
-			CollectLabels(Root, "", wanted, exact, exactPaths, partial, partialPaths);
-
-			var nodes = exact.Count > 0 ? exact : partial;
-			var paths = exact.Count > 0 ? exactPaths : partialPaths;
-			if (nodes.Count == 1)
-			{
-				path = paths[0];
-				return nodes[0];
-			}
-
-			// Of several, the one a finger can reach, if only one can.
-			var shown = -1;
-			for (var i = 0; i < nodes.Count; i++)
-				if (AppInput.WhyNotShown((Element)nodes[i]) == null)
-				{
-					if (shown >= 0)
+			var matches = LabelMatches(label);
+			Match only = matches.Count == 1 ? matches[0] : null;
+			if (only == null)
+				foreach (var match in matches)
+					if (AppInput.WhyNotShown(match.Element) == null)
 					{
-						shown = -1;
-						break;
+						if (only != null)
+						{
+							only = null;
+							break;
+						}
+						only = match;
 					}
-					shown = i;
-				}
-			if (shown >= 0)
+			if (only != null)
 			{
-				path = paths[shown];
-				return nodes[shown];
+				path = only.Path;
+				return only.Element;
 			}
-			if (nodes.Count == 0)
+
+			if (matches.Count == 0)
 			{
 				error = "No visible element shows \"" + label + "\".";
 				return null;
 			}
-
 			var list = new StringBuilder();
-			for (var i = 0; i < nodes.Count && i < 6; i++)
+			for (var i = 0; i < matches.Count && i < 6; i++)
 			{
-				var hidden = AppInput.WhyNotShown((Element)nodes[i]);
-				list.Append("\n  " + paths[i] + "  " + Describe(nodes[i]) + "  \"" + LabelOf(nodes[i]) + "\""
+				var hidden = AppInput.WhyNotShown(matches[i].Element);
+				list.Append("\n  " + matches[i].Path + "  " + Describe(matches[i].Element) + "  \"" + LabelOf(matches[i].Element) + "\""
 					+ (hidden != null ? "  (" + hidden + ")" : ""));
 			}
-			if (nodes.Count > 6)
+			if (matches.Count > 6)
 				list.Append("\n  ...");
-			error = nodes.Count + " elements show \"" + label + "\"; name one by its path or #name:" + list.ToString();
+			error = matches.Count + " elements show \"" + label + "\"; name one by its path or #name:" + list.ToString();
 			return null;
 		}
 
-		static void CollectLabels(Node node, string path, string wanted, List<Node> exact, List<string> exactPaths,
-			List<Node> partial, List<string> partialPaths)
+		// The visible elements that show exactly label (ignoring case and the spaces around it),
+		// else those whose text contains it. An element's own text counts before its children's,
+		// so a Button and the Text inside it are one match.
+		static List<Match> LabelMatches(string label)
+		{
+			var exact = new List<Match>();
+			var partial = new List<Match>();
+			var wanted = label.Trim().ToLower();
+			if (wanted.Length > 0)
+				CollectLabels(Root, "", wanted, exact, partial);
+			return exact.Count > 0 ? exact : partial;
+		}
+
+		static void CollectLabels(Node node, string path, string wanted, List<Match> exact, List<Match> partial)
 		{
 			var visual = node as Visual;
-			if (visual != null && !visual.IsVisible)
+			if (visual == null || !visual.IsVisible)
 				return;
 
 			var element = node as Element;
@@ -360,23 +388,19 @@ namespace Outracks.Simulator.Client
 				var shown = label.Trim().ToLower();
 				if (shown == wanted)
 				{
-					exact.Add(node);
-					exactPaths.Add(path);
+					exact.Add(new Match(element, path));
 					return;
 				}
 				if (shown.IndexOf(wanted) >= 0)
 				{
-					partial.Add(node);
-					partialPaths.Add(path);
+					partial.Add(new Match(element, path));
 					return;
 				}
 			}
 
-			if (visual == null)
-				return;
 			var index = 0;
 			for (var child = visual.FirstChild<Node>(); child != null; child = child.NextSibling<Node>(), index++)
-				CollectLabels(child, Join(path, index), wanted, exact, exactPaths, partial, partialPaths);
+				CollectLabels(child, Join(path, index), wanted, exact, partial);
 		}
 
 		static Node FindPathOrSource(string argument, out string path)
