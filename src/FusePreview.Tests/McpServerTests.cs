@@ -1,0 +1,343 @@
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json.Nodes;
+using System.Threading;
+using Fuse.Preview;
+using FusePreview.Cli;
+using Outracks;
+using Outracks.Simulator.Protocol;
+using Xunit;
+
+namespace FusePreview.Tests
+{
+	// 'fuse-preview mcp': the protocol, and what each tool asks the preview, against a host that
+	// answers as the real one does.
+	// PreviewLog prints to the console, which AppOutputTests capture.
+	[Collection("Console")]
+	public class McpServerTests : IDisposable
+	{
+		readonly string _dir = TempDir.Create();
+		readonly TcpListener _listener = new TcpListener(IPAddress.Loopback, 0);
+		readonly List<IBinaryMessage> _received = new List<IBinaryMessage>();
+		readonly McpServer _server;
+
+		string Project => Path.Combine(_dir, "App.unoproj");
+
+		public McpServerTests()
+		{
+			File.WriteAllText(Project, "{}");
+			_listener.Start();
+			PreviewConnection.TokenFor(Project);
+			File.WriteAllText(PreviewConnection.HostFileFor(Project), ((IPEndPoint)_listener.LocalEndpoint).Port.ToString());
+			new Thread(Host) { IsBackground = true }.Start();
+			_server = new McpServer(TextReader.Null, TextWriter.Null, Project, "1.2.3");
+		}
+
+		public void Dispose()
+		{
+			_listener.Stop();
+			Directory.Delete(_dir, true);
+		}
+
+		// Answers each connection's messages: app questions by kind, the log, and subscriptions.
+		void Host()
+		{
+			try
+			{
+				while (true)
+				{
+					var client = _listener.AcceptTcpClient();
+					new Thread(() => Serve(client)) { IsBackground = true }.Start();
+				}
+			}
+			catch (SocketException) { }
+			catch (ObjectDisposedException) { }
+			// The test ended, and stopped the listener, before this thread first waited on it.
+			catch (InvalidOperationException) { }
+		}
+
+		void Serve(TcpClient client)
+		{
+			using (client)
+			using (var stream = client.GetStream())
+			using (var reader = new BinaryReader(stream))
+			using (var writer = new BinaryWriter(stream))
+			{
+				try
+				{
+					BinaryMessage.ReadFrom(reader, maxLength: 4096);
+					Reply(writer, new DebugLog("host", "host", "connected"));
+					while (true)
+					{
+						var message = BinaryMessage.ReadFrom(reader);
+						lock (_received)
+							_received.Add(message);
+
+						var command = message.TryParse(PreviewCommand.MessageType, PreviewCommand.ReadDataFrom);
+						if (command.HasValue && command.Value.Name == PreviewCommand.Subscribe)
+						{
+							Reply(writer, new DebugLog("host", "host", "subscribed"));
+							Reply(writer, new ProjectIssues(new[] { new ProjectIssue(Path.Combine(_dir, "MainView.ux"), 3, 5, true, "Unknown tag") }));
+							continue;
+						}
+
+						var query = message.TryParse(AppQuery.MessageType, AppQuery.ReadDataFrom);
+						if (!query.HasValue)
+						{
+							Reply(writer, new DebugLog("host", "host", "did " + (command.HasValue ? command.Value.Name : message.Type)));
+							continue;
+						}
+
+						var q = query.Value;
+						if (q.Kind == AppQuery.Log)
+							Reply(writer, new DebugLog("host", "host", SimulatorServerLog(q.Argument)));
+						else if (q.Kind == AppQuery.Tap && q.Argument == "9/9")
+							Reply(writer, PreviewControl.Failed("There is no element at 9/9"));
+						else if (q.Kind == AppQuery.Inspect)
+							Reply(writer, new DebugLog("host", "host", new JsonObject { ["path"] = "0", ["type"] = "Text", ["asked"] = q.Argument }.ToJsonString()));
+						else if (q.Kind == AppQuery.Tree)
+							Reply(writer, new DebugLog("host", "host", "{\"path\":\"\",\"type\":\"App\",\"children\":[]}"));
+						else
+							Reply(writer, new DebugLog("host", "host", q.Kind + "(" + q.Argument + ")"));
+					}
+				}
+				catch (EndOfStreamException) { }
+				catch (IOException) { }
+			}
+		}
+
+		// Five lines, numbered 1 to 5, as the host's log answers.
+		static string SimulatorServerLog(string first)
+		{
+			long.TryParse(first, out var from);
+			var lines = new JsonArray();
+			for (var n = Math.Max(1, from); n <= 5; n++)
+				lines.Add("line " + n);
+			return new JsonObject { ["next"] = 6, ["lines"] = lines }.ToJsonString();
+		}
+
+		static void Reply(BinaryWriter writer, IBinaryMessage message)
+		{
+			message.WriteTo(writer);
+			writer.Flush();
+		}
+
+		JsonObject Call(string tool, JsonObject args = null)
+		{
+			var request = new JsonObject
+			{
+				["jsonrpc"] = "2.0",
+				["id"] = 7,
+				["method"] = "tools/call",
+				["params"] = new JsonObject { ["name"] = tool, ["arguments"] = args ?? new JsonObject() },
+			};
+			var reply = _server.Handle(request.ToJsonString());
+			Assert.Equal(7, (int)reply["id"]);
+			return reply["result"].AsObject();
+		}
+
+		static string TextOf(JsonObject result) => (string)result["content"][0]["text"];
+
+		AppQuery LastQuery()
+		{
+			lock (_received)
+				return _received.Select(m => m.TryParse(AppQuery.MessageType, AppQuery.ReadDataFrom))
+					.Where(q => q.HasValue).Select(q => q.Value).Last();
+		}
+
+		[Fact]
+		public void InitializeSaysWhatItIs()
+		{
+			var reply = _server.Handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\"}}");
+			var result = reply["result"];
+			Assert.Equal("2025-03-26", (string)result["protocolVersion"]);
+			Assert.Equal("fuse-preview", (string)result["serverInfo"]["name"]);
+			Assert.Equal("1.2.3", (string)result["serverInfo"]["version"]);
+			Assert.NotNull(result["capabilities"]["tools"]);
+		}
+
+		[Fact]
+		public void AnUnknownProtocolGetsTheLatest()
+		{
+			var reply = _server.Handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"1999-01-01\"}}");
+			Assert.Equal("2025-06-18", (string)reply["result"]["protocolVersion"]);
+		}
+
+		[Fact]
+		public void NotificationsGetNoAnswer()
+		{
+			Assert.Null(_server.Handle("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"));
+		}
+
+		[Fact]
+		public void BadMessagesGetErrors()
+		{
+			Assert.Equal(-32700, (int)_server.Handle("{not json")["error"]["code"]);
+			Assert.Equal(-32601, (int)_server.Handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"nope\"}")["error"]["code"]);
+			Assert.Equal(-32602, (int)_server.Handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"nope\"}}")["error"]["code"]);
+		}
+
+		[Fact]
+		public void EveryToolHasASchema()
+		{
+			var tools = _server.Handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}")["result"]["tools"].AsArray();
+			var names = tools.Select(t => (string)t["name"]).ToList();
+			Assert.Contains("screenshot", names);
+			Assert.Contains("tap", names);
+			Assert.Contains("type_text", names);
+			Assert.Contains("get_log", names);
+			Assert.Contains("swipe", names);
+			Assert.Contains("scroll", names);
+			foreach (var tool in tools)
+			{
+				Assert.Equal("object", (string)tool["inputSchema"]["type"]);
+				Assert.False(string.IsNullOrEmpty((string)tool["description"]));
+			}
+		}
+
+		[Fact]
+		public void AScreenshotIsAnImage()
+		{
+			var result = Call("screenshot");
+			Assert.False((bool)result["isError"]);
+			Assert.Equal("image", (string)result["content"][0]["type"]);
+			Assert.Equal("image/png", (string)result["content"][0]["mimeType"]);
+			Assert.Equal("screenshot()", (string)result["content"][0]["data"]);
+		}
+
+		[Fact]
+		public void TapsGoToAnElementOrAPoint()
+		{
+			Assert.Equal("tap(0/2/1)", TextOf(Call("tap", new JsonObject { ["target"] = "/0/2/1/" })));
+			Assert.Equal("tap(Pages/Home.ux:12)", TextOf(Call("tap", new JsonObject { ["target"] = "./Pages\\Home.ux:12" })));
+			Assert.Equal("tap(120.5,340)", TextOf(Call("tap", new JsonObject { ["x"] = 120.5, ["y"] = 340 })));
+
+			var missing = Call("tap");
+			Assert.True((bool)missing["isError"]);
+			Assert.Contains("needs a label or a target, or x and y", TextOf(missing));
+		}
+
+		[Fact]
+		public void ElementsAreNamedByWhatTheyShowOrTheirName()
+		{
+			Assert.Equal("tap(\"Sign in\")", TextOf(Call("tap", new JsonObject { ["label"] = " Sign in " })));
+			Assert.Equal("tap(#submit)", TextOf(Call("tap", new JsonObject { ["target"] = "#submit" })));
+			Call("inspect_element", new JsonObject { ["label"] = "Email" });
+			Assert.Equal(AppQuery.Inspect, LastQuery().Kind);
+			Assert.Equal("\"Email\"", LastQuery().Argument);
+
+			Call("type_text", new JsonObject { ["label"] = "Email", ["text"] = "a@b.c" });
+			Assert.Equal("\"Email\"\na@b.c", LastQuery().Argument);
+		}
+
+		[Fact]
+		public void ALongPressHoldsTheFingerDown()
+		{
+			Assert.Equal("tap(#menu\nhold=0.8)", TextOf(Call("tap", new JsonObject { ["target"] = "#menu", ["hold_seconds"] = 0.8 })));
+		}
+
+		[Fact]
+		public void SwipesGoAWayFromWhereTheyStart()
+		{
+			Assert.Equal("swipe(\ndirection=left)", TextOf(Call("swipe", new JsonObject { ["direction"] = "left" })));
+			Assert.Equal("swipe(10,20\ndirection=up\ndistance=300\nseconds=0.1)",
+				TextOf(Call("swipe", new JsonObject { ["x"] = 10, ["y"] = 20, ["direction"] = "up", ["distance"] = 300, ["seconds"] = 0.1 })));
+			Assert.True((bool)Call("swipe", new JsonObject { ["x"] = 10, ["y"] = 20 })["isError"]);
+		}
+
+		[Fact]
+		public void ScrollingGoesAWayOrToAnElement()
+		{
+			Assert.Equal("scroll(\ndirection=down)", TextOf(Call("scroll", new JsonObject { ["direction"] = "down" })));
+			Assert.Equal("scroll(#list\ndirection=up\namount=120)",
+				TextOf(Call("scroll", new JsonObject { ["target"] = "#list", ["direction"] = "up", ["amount"] = 120 })));
+			Assert.Equal("scroll(\"Terms\")", TextOf(Call("scroll", new JsonObject { ["label"] = "Terms" })));
+			Assert.True((bool)Call("scroll")["isError"]);
+		}
+
+		[Fact]
+		public void WhatTheAppCannotDoIsAnErrorResult()
+		{
+			var result = Call("tap", new JsonObject { ["target"] = "9/9" });
+			Assert.True((bool)result["isError"]);
+			Assert.Equal("There is no element at 9/9", TextOf(result));
+		}
+
+		[Fact]
+		public void TypingSendsTheInputThenTheText()
+		{
+			Call("type_text", new JsonObject { ["target"] = "MainView.ux:7", ["text"] = "hello\nworld" });
+			var query = LastQuery();
+			Assert.Equal(AppQuery.TypeText, query.Kind);
+			Assert.Equal("MainView.ux:7\nhello\nworld", query.Argument);
+		}
+
+		[Fact]
+		public void TheLogGoesOnFromWhereItLeftOff()
+		{
+			var all = TextOf(Call("get_log", new JsonObject { ["since"] = 0 }));
+			Assert.StartsWith("line 1\n", all);
+			Assert.EndsWith("line 5\n[next: 6]", all);
+
+			// After the last line, nothing more until the preview prints again.
+			Assert.Equal("(nothing new)\n[next: 6]", TextOf(Call("get_log")));
+			Assert.StartsWith("line 4\n", TextOf(Call("get_log", new JsonObject { ["since"] = 4 })));
+		}
+
+		[Fact]
+		public void TheLogLeavesOutBuildNoise()
+		{
+			Assert.True(McpServer.IsBuildNoise("Building 12/90: Fuse.Nodes  0,11 s"));
+			Assert.True(McpServer.IsBuildNoise("/app/build/src/Fuse.g.mm:921:71: warning: 'statusBarOrientation' is deprecated"));
+			Assert.True(McpServer.IsBuildNoise("ld: warning: ignoring duplicate libraries: '-lobjc'"));
+			Assert.False(McpServer.IsBuildNoise("App: clicked 1"));
+			Assert.False(McpServer.IsBuildNoise("MainView.ux:20: error: Data type not found: Bogus"));
+			Assert.False(McpServer.IsBuildNoise("Building ios-sim app (preview)"));
+		}
+
+		[Fact]
+		public void ProblemsAreListedByFileAndLine()
+		{
+			Assert.Equal("MainView.ux:3:5: error: Unknown tag", TextOf(Call("get_problems")));
+		}
+
+		[Fact]
+		public void DebugAidsAreTurnedOnAndOff()
+		{
+			Assert.Equal("did network-on", TextOf(Call("set_debug_aid", new JsonObject { ["aid"] = "network", ["on"] = true })));
+			Assert.True((bool)Call("set_debug_aid", new JsonObject { ["aid"] = "lasers", ["on"] = true })["isError"]);
+		}
+
+		[Fact]
+		public void WithoutAPreviewToolsSayToStartOne()
+		{
+			File.Delete(PreviewConnection.HostFileFor(Project));
+			var server = new McpServer(TextReader.Null, TextWriter.Null, Project, "1.2.3");
+			var result = server.Handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"screenshot\"}}")["result"];
+			Assert.True((bool)result["isError"]);
+			Assert.Contains("No preview is running", (string)result["content"][0]["text"]);
+		}
+
+		[Fact]
+		public void TheHostLogAnswersFromTheLinesItKept()
+		{
+			// Other tests print meanwhile, so the lines are found by their number, not by being last;
+			// one message keeps its two lines together.
+			var a = "mcp test line A " + Guid.NewGuid();
+			var b = "mcp test line B " + Guid.NewGuid();
+			PreviewLog.Info(a + "\n" + b);
+			var everything = JsonNode.Parse(SimulatorServer.LogSince("0"));
+			var next = (long)everything["next"];
+			var lines = everything["lines"].AsArray().Select(l => (string)l).ToList();
+			var index = lines.IndexOf(a);
+			Assert.True(index >= 0);
+			Assert.Equal(b, lines[index + 1]);
+
+			var numberOfA = next - (lines.Count - index);
+			var fromA = JsonNode.Parse(SimulatorServer.LogSince(numberOfA.ToString()))["lines"].AsArray().Select(l => (string)l).ToList();
+			Assert.Equal(new[] { a, b }, fromA.Take(2));
+			Assert.Empty(JsonNode.Parse(SimulatorServer.LogSince(long.MaxValue.ToString()))["lines"].AsArray());
+		}
+	}
+}

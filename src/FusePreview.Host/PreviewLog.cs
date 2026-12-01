@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace Fuse.Preview
@@ -25,6 +27,7 @@ namespace Fuse.Preview
 			{
 				ClearLiveLine();
 				Console.WriteLine(message);
+				Keep(message);
 			}
 		}
 
@@ -34,6 +37,35 @@ namespace Fuse.Preview
 			{
 				ClearLiveLine();
 				Console.Error.WriteLine(message);
+				Keep(message);
+			}
+		}
+
+		// The last lines printed, for tools that read the log ('fuse-preview mcp'), numbered
+		// from 1 in the order they were printed.
+		const int KeptLines = 2000;
+		static readonly Queue<string> _kept = new Queue<string>();
+		static long _printed;
+
+		static void Keep(string message)
+		{
+			foreach (var line in (message ?? "").Replace("\r\n", "\n").Split('\n'))
+			{
+				_kept.Enqueue(line);
+				_printed++;
+				if (_kept.Count > KeptLines)
+					_kept.Dequeue();
+			}
+		}
+
+		// The kept lines numbered first and after, and the number of the next line to be printed.
+		public static (IReadOnlyList<string> Lines, long Next) Since(long first)
+		{
+			lock (Lock)
+			{
+				var firstKept = _printed - _kept.Count + 1;
+				var skip = Math.Max(0, first - firstKept);
+				return (_kept.Skip((int)Math.Min(skip, _kept.Count)).ToList(), _printed + 1);
 			}
 		}
 

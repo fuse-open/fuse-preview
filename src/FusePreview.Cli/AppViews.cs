@@ -140,6 +140,9 @@ namespace FusePreview.Cli
 
 		// The app's JSON with each node's name as written in the UX added ("ux"), where it is
 		// not its type, e.g. "MyCard" for a Panel that is a MyCard.
+		internal static string WithUxNames(string json, string projectDirectory) =>
+			WithUxNames(json, new UxNames(projectDirectory));
+
 		static string WithUxNames(string json, UxNames names)
 		{
 			var root = JsonNode.Parse(json);

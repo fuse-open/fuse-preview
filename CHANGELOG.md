@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- `fuse-preview mcp`: a Model Context Protocol server for AI agents, with tools to
+  take screenshots, read the element tree, inspect elements, tap and long-press,
+  swipe, scroll, type into a TextInput, run JavaScript, read the log and the
+  project's problems, measure the frame rate, and turn the debugging aids on and
+  off. Elements are named by the text they show, their `ux:Name`, their path in the
+  tree, or their UX file and line.
+- `tree --json` gives each element's place in the app (`x`, `y`, in points).
+
 ## 1.0.0 (2026-11-28)
 
 First release of fuse-preview as a standalone tool, ported from the preview in

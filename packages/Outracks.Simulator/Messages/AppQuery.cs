@@ -14,12 +14,33 @@ namespace Outracks.Simulator.Protocol
 
 		// Argument: "all" to include nodes that are not drawn (triggers, behaviors...).
 		public const string Tree = "tree";
-		// Argument: a path from the tree ("0/2/1"), or a UX file and line ("MainView.ux:12").
+		// Argument: a path from the tree ("0/2/1"), a UX file and line ("MainView.ux:12"), a
+		// ux:Name ("#menu"), or the text an element shows, in quotes ("\"Sign in\"").
 		public const string Inspect = "inspect";
 		// Argument: the code.
 		public const string JavaScript = "js";
 		// How smoothly the app runs, measured over two seconds, and how many elements it has.
 		public const string Stats = "stats";
+		// A tap, as a finger's: pressed and released 50 ms later. Argument: where, as an element
+		// as for Inspect (its middle), or a point in the app in points ("120,340"), as Screenshot
+		// draws it; then lines of name=value: hold=<seconds> for a long press.
+		public const string Tap = "tap";
+		// Argument: where the finger starts, as for Tap ("" for the middle of the app), then lines
+		// of name=value: direction=up|down|left|right (the way the finger moves), distance=<points>,
+		// seconds=<how long the move takes>.
+		public const string Swipe = "swipe";
+		// Argument: an element, as for Inspect ("" for the first ScrollView), then lines of
+		// name=value: direction=up|down|left|right and amount=<points> to scroll that way, or no
+		// direction to scroll the element into the middle of its ScrollView.
+		public const string Scroll = "scroll";
+		// Argument: a TextInput, as for Inspect, a newline, then the text it gets as its value.
+		public const string TypeText = "type";
+		// The app as it looks now, one pixel a point: a PNG in base64.
+		public const string Screenshot = "screenshot";
+		// Answered by the host, not an app: what the preview printed, as JSON
+		// {"next":n,"lines":[...]}. Argument: the number of the first line wanted ("" or "0" for
+		// all it kept); pass the answer's next to get only the lines after it.
+		public const string Log = "log";
 
 		public string Type { get { return MessageType; } }
 
