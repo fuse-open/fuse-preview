@@ -223,6 +223,24 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void AWebSocketsMessagesAddUp()
+		{
+			var phone = new Session("phone");
+			_dashboard.Report(phone, new AppNetwork("{\"id\":\"ws-1\",\"kind\":\"websocket\",\"url\":\"ws://example.com/\",\"started\":1000}"));
+			_dashboard.Report(phone, new AppNetwork("{\"id\":\"ws-1\",\"status\":101}"));
+			for (var i = 0; i < 205; i++)
+				_dashboard.Report(phone, new AppNetwork("{\"id\":\"ws-1\",\"message\":{\"t\":" + i + ",\"out\":" + (i % 2 == 0 ? "true" : "false") + ",\"size\":3,\"text\":\"m" + i + "\"}}"));
+
+			var socket = Assert.Single(JsonNode.Parse(Get("network"))["requests"].AsArray());
+			Assert.Equal((205, 615L, 101), ((int)socket["messages"], (long)socket["size"], (int)socket["status"]));
+			Assert.Null(socket["message"]);
+			// The latest ones are kept.
+			var list = socket["messageList"].AsArray();
+			Assert.Equal(200, list.Count);
+			Assert.Equal(("m5", "m204"), ((string)list[0]["text"], (string)list[199]["text"]));
+		}
+
+		[Fact]
 		public void ReloadsRebuildsAndErrorsAreMarked()
 		{
 			PreviewLog.Info("Preview updated");

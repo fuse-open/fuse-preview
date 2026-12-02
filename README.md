@@ -271,9 +271,15 @@ page is open: the JavaScript's `fetch` and `XMLHttpRequest`, and what Fuse loads
 itself, such as an `<Image Url>`. It shows status, method, address, type, size and
 time, with a filter and the failed ones on their own, and for each its headers and its
 request and response bodies, JSON laid out (bodies are cut at 64 KB). It needs a uno
-with `Uno.Net.Http.HttpObserver`, which preview builds only call. What does not use
-that client does not show: WebSockets, a WebView's own requests (Safari's Web
-Inspector and `chrome://inspect` show those), video and map tiles.
+with `Uno.Net.Http.HttpObserver`, which preview builds only call.
+
+WebSockets (the JavaScript's `WebSocket`) show there too, one row each, with their
+**Messages**: what was sent (↑) and received (↓), when and how big, the latest 200 of
+them (each cut at 4 KB). A socket opened before the page is listed from its next
+message. This needs a fuselibs with `Fuse.WebSocket.WebSocketObserver`.
+
+What uses neither does not show: a WebView's own requests (Safari's Web Inspector and
+`chrome://inspect` show those), video and map tiles.
 
 ### Breakpoints in JavaScript and TypeScript (iOS)
 

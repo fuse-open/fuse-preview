@@ -36,7 +36,7 @@ namespace Fuse.Preview
 	//   the first request turns the metrics on, and they go off a while after the last.
 	// - Elements: an app's element tree and one element's properties, as a browser's inspector;
 	//   an element tapped in design mode is selected, and one selected is outlined in the apps.
-	// - Network: the requests the apps' JavaScript makes while the page is open (AppNetwork).
+	// - Network: the apps' HTTP requests and WebSockets while the page is open (AppNetwork).
 	// Requests that change something are POSTs with an X-Fuse-Preview header, which a page from
 	// elsewhere cannot send; and only requests addressed to this host are answered.
 	public sealed class Dashboard : IDisposable
@@ -45,6 +45,8 @@ namespace Fuse.Preview
 		const int KeptSamples = 900;
 		const int KeptEvents = 300;
 		const int KeptRequests = 500;
+		// A WebSocket's latest messages; the counts cover all of them.
+		const int KeptMessages = 200;
 		static readonly TimeSpan Idle = TimeSpan.FromSeconds(10);
 
 		readonly TcpListener _listener;
@@ -163,9 +165,25 @@ namespace Fuse.Preview
 						_requests.RemoveAt(0);
 				}
 				foreach (var field in report.ToList())
-					request[field.Key] = field.Value?.DeepClone();
+					if (field.Key == "message" && field.Value is JsonObject message)
+						AddMessage(request, message);
+					else
+						request[field.Key] = field.Value?.DeepClone();
 				request["change"] = ++_requestChange;
 			}
+		}
+
+		// A WebSocket's message, kept with its latest ones; "messages" counts them all and "size"
+		// their bytes.
+		static void AddMessage(JsonObject socket, JsonObject message)
+		{
+			if (socket["messageList"] is not JsonArray list)
+				socket["messageList"] = list = new JsonArray();
+			list.Add(message.DeepClone());
+			if (list.Count > KeptMessages)
+				list.RemoveAt(0);
+			socket["messages"] = ((int?)socket["messages"] ?? 0) + 1;
+			socket["size"] = ((long?)socket["size"] ?? 0) + ((long?)message["size"] ?? 0);
 		}
 
 		// {"cleared","change","requests":[...]}: the requests changed after change since, unless

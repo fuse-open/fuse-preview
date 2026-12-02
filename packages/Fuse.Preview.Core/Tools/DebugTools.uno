@@ -439,11 +439,10 @@ namespace Outracks.Simulator.Client
 		}
 	}
 
-	// Logs the app's network requests ('fuse-preview network on'): fetch and XMLHttpRequest, as
-	// fetch is built on it. Each request is printed when it ends, with its status and time.
 	// The app's network requests: logged ('fuse-preview network on'), for the JavaScript's
 	// XMLHttpRequest and fetch, by patching XMLHttpRequest once; and reported to the dashboard
-	// while it is open, for every request made with Uno.Net.Http (HttpReport).
+	// while it is open, for every request made with Uno.Net.Http (HttpReport) and every
+	// WebSocket (WebSocketReport).
 	static class NetworkLog
 	{
 		public static void Set(bool on)
@@ -473,6 +472,7 @@ namespace Outracks.Simulator.Client
 		public static void Report(bool on)
 		{
 			HttpReport.Set(on);
+			WebSocketReport.Set(on);
 		}
 	}
 }

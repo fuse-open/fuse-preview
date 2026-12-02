@@ -129,6 +129,13 @@
 	.requests .failed::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--critical); margin-right: 6px; }
 	.requests .bar { height: 6px; border-radius: 3px; background: var(--s1); min-width: 2px; }
 	.summary { color: var(--ink-2); font-size: 12px; }
+	.message-list { max-height: 45vh; overflow: auto; border-bottom: 1px solid var(--grid); }
+	.messages { table-layout: fixed; }
+	.messages td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+	.messages td:first-child { color: var(--ink-2); }
+	.messages td.num { text-align: right; color: var(--ink-2); }
+	.messages tr:hover td { background: var(--grid); }
+	.messages tr.selected td { background: color-mix(in srgb, var(--s1) 22%, transparent); }
 	input[type=search] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; min-width: 240px; }
 	.subtabs { display: flex; gap: 4px; margin: 2px 0 10px; }
 	.subtabs button { font-size: 12px; padding: 2px 10px; }
@@ -195,7 +202,7 @@
 		</div>
 		<div class="inspector">
 			<div class="pane requests" id="requests"></div>
-			<div class="pane"><div class="details" id="request"><p class="none">Requests the app's JavaScript makes (fetch, XMLHttpRequest) while this page is open show here. Select one to see its headers and body.</p></div></div>
+			<div class="pane"><div class="details" id="request"><p class="none">The app's requests (fetch, XMLHttpRequest, images) and WebSockets show here while this page is open. Select one to see its headers and body, or a WebSocket's messages.</p></div></div>
 		</div>
 	</section>
 	<section class="log" id="log-tab" hidden>
@@ -877,9 +884,11 @@ $("tree").addEventListener("keydown", e => {
 	e.preventDefault();
 });
 
-// ---- Network: the requests the apps' JavaScript makes while the page is open
+// ---- Network: the apps' requests and WebSockets while the page is open
 
-const net = { requests: new Map(), change: 0, cleared: -1, selected: null, view: "headers", failedOnly: false, polling: false };
+const net = { requests: new Map(), change: 0, cleared: -1, selected: null, view: "headers", message: null, failedOnly: false, polling: false };
+
+const isSocket = r => r.kind === "websocket";
 
 async function pollNetwork() {
 	if (net.polling)
@@ -922,6 +931,8 @@ function headerPairs(text) {
 }
 
 function contentType(r) {
+	if (isSocket(r))
+		return "websocket";
 	const type = headerPairs(r.responseHeaders).find(([k]) => k.toLowerCase() === "content-type");
 	if (!type)
 		return r.status == null ? "" : "–";
@@ -930,9 +941,11 @@ function contentType(r) {
 }
 
 function statusText(r) {
-	if (r.status == null)
-		return "pending";
-	return r.failed ? "failed" : String(r.status);
+	if (r.failed)
+		return "failed";
+	if (isSocket(r) && r.closed)
+		return "closed";
+	return r.status == null ? "pending" : String(r.status);
 }
 
 function shownRequests() {
@@ -958,12 +971,12 @@ function renderRequests() {
 		const p = document.createElement("p");
 		p.className = "none";
 		p.style.padding = "0 12px";
-		p.textContent = net.requests.size ? "No request matches." : "No requests yet. The app's fetch and XMLHttpRequest calls show here while this page is open.";
+		p.textContent = net.requests.size ? "No request matches." : "No requests yet. The app's requests and WebSockets show here while this page is open.";
 		holder.append(p);
 		return;
 	}
 	const table = document.createElement("table");
-	const columns = [["Status", "7em"], ["Method", "5.5em"], ["Name", "auto"], ["Type", "6em"], ["Size", "6em", "num"], ["Time", "5.5em", "num"], ["", "18%"]];
+	const columns = [["Status", "7em"], ["Method", "5.5em"], ["Name", "auto"], ["Type", "7.5em"], ["Size", "6em", "num"], ["Time", "5.5em", "num"], ["", "18%"]];
 	if (apps.size > 1)
 		columns.splice(2, 0, ["App", "8em"]);
 	const colgroup = document.createElement("colgroup");
@@ -986,7 +999,7 @@ function renderRequests() {
 			row.className = "selected";
 		const status = row.insertCell();
 		status.textContent = statusText(r);
-		status.className = r.status == null ? "pending" : r.failed || r.status >= 400 ? "failed" : "";
+		status.className = r.failed || r.status >= 400 ? "failed" : r.status == null ? "pending" : "";
 		row.insertCell().textContent = r.method;
 		if (apps.size > 1)
 			row.insertCell().textContent = (state.apps.get(r.app) || {}).device || "App " + r.app;
@@ -1007,12 +1020,25 @@ function renderRequests() {
 		size.textContent = bytes(r.size);
 		const time = row.insertCell();
 		time.className = "num";
-		time.textContent = r.duration == null ? "…" : r.duration + " ms";
-		const bar = document.createElement("div");
-		bar.className = "bar";
-		bar.style.width = ((r.duration || 0) / longest * 100) + "%";
-		row.insertCell().append(bar);
-		row.addEventListener("click", () => { net.selected = r.app + "/" + r.id; renderRequests(); });
+		time.textContent = r.duration == null ? (isSocket(r) && r.status === 101 ? "open" : "…") : isSocket(r) ? seconds(r.duration) : r.duration + " ms";
+		const barCell = row.insertCell();
+		if (!isSocket(r)) {
+			const bar = document.createElement("div");
+			bar.className = "bar";
+			bar.style.width = ((r.duration || 0) / longest * 100) + "%";
+			barCell.append(bar);
+		} else if (r.messages)
+			barCell.textContent = r.messages + " message" + (r.messages === 1 ? "" : "s");
+		row.addEventListener("click", () => {
+			const key = r.app + "/" + r.id;
+			if (net.selected !== key) {
+				net.selected = key;
+				net.message = null;
+				if (net.view !== "headers")
+					net.view = isSocket(r) ? "messages" : net.view === "messages" ? "headers" : net.view;
+			}
+			renderRequests();
+		});
 	}
 	holder.append(table);
 	holder.scrollTop = scroll;
@@ -1024,6 +1050,13 @@ function renderRequest() {
 	const details = $("request");
 	if (!r)
 		return;
+	// Redrawn as requests change: stay where the reader is. A WebSocket's message list follows
+	// new messages while it is scrolled to its end.
+	const pane = details.parentElement;
+	const scroll = pane.scrollTop;
+	const list = details.querySelector(".message-list");
+	net.list = list && list.dataset.key === net.selected
+		? { follow: list.scrollTop + list.clientHeight >= list.scrollHeight - 4, top: list.scrollTop } : null;
 	details.textContent = "";
 	const h = document.createElement("h2");
 	h.textContent = r.method + " " + statusText(r);
@@ -1033,7 +1066,11 @@ function renderRequest() {
 	where.style.wordBreak = "break-all";
 	const tabs = document.createElement("div");
 	tabs.className = "subtabs";
-	for (const [view, label] of [["headers", "Headers"], ["request", "Request"], ["response", "Response"]]) {
+	const views = isSocket(r) ? [["headers", "Headers"], ["messages", "Messages" + (r.messages ? " (" + r.messages + ")" : "")]]
+		: [["headers", "Headers"], ["request", "Request"], ["response", "Response"]];
+	if (!views.some(([view]) => view === net.view))
+		net.view = "headers";
+	for (const [view, label] of views) {
 		const b = document.createElement("button");
 		b.textContent = label;
 		b.setAttribute("aria-selected", net.view === view);
@@ -1068,6 +1105,11 @@ function renderRequest() {
 		details.append(pre);
 	};
 
+	if (isSocket(r)) {
+		renderSocket(r, details, table, heading, text);
+		pane.scrollTop = scroll;
+		return;
+	}
 	if (net.view === "headers") {
 		heading("General");
 		table([["Address", r.url], ["Method", r.method], ["Status", r.status == null ? "pending" : (r.failed ? "failed (no answer)" : r.status + " " + (r.statusText || ""))],
@@ -1082,6 +1124,78 @@ function renderRequest() {
 		text(r.requestBody, "No body.");
 	else
 		text(r.responseBody, r.status == null ? "Not answered yet." : "No body.");
+	pane.scrollTop = scroll;
+}
+
+function seconds(ms) {
+	return ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(ms < 60000 ? 1 : 0) + " s";
+}
+
+function renderSocket(r, details, table, heading, text) {
+	if (net.view === "headers") {
+		heading("General");
+		const state = r.failed ? "failed: " + (r.statusText || "") : r.closed ? "closed" : r.status === 101 ? "101 Switching Protocols (open)" : "connecting";
+		table([["Address", r.url], ["Status", state],
+			["Started", r.started ? new Date(r.started).toLocaleTimeString() + (r.late ? " (seen first then; it opened before this page)" : "") : "–"],
+			["Open for", r.duration == null ? (r.status === 101 ? "still open" : "–") : seconds(r.duration)],
+			["Messages", String(r.messages || 0)], ["Size", bytes(r.size)]]);
+		heading("Request headers");
+		const request = Object.entries(r.requestHeaders || {});
+		request.length ? table(request) : text(null, "None set by the app.");
+		return;
+	}
+	const list = r.messageList || [];
+	if (!list.length) {
+		text(null, r.status === 101 || r.closed ? "No messages yet." : "Not open yet.");
+		return;
+	}
+	if (r.messages > list.length) {
+		const p = document.createElement("p");
+		p.className = "none";
+		p.textContent = `The latest ${list.length} of ${r.messages} messages.`;
+		details.append(p);
+	}
+	const box = document.createElement("div");
+	box.className = "message-list";
+	box.dataset.key = net.selected;
+	const t = document.createElement("table");
+	t.className = "messages";
+	const colgroup = document.createElement("colgroup");
+	for (const width of ["2.8em", "auto", "5.5em", "6.5em"]) {
+		const col = document.createElement("col");
+		col.style.width = width;
+		colgroup.append(col);
+	}
+	t.append(colgroup);
+	const body = t.createTBody();
+	const first = r.messages - list.length;
+	list.forEach((m, i) => {
+		const n = first + i;
+		const row = body.insertRow();
+		if (net.message === n)
+			row.className = "selected";
+		const way = row.insertCell();
+		way.textContent = m.out ? "↑" : "↓";
+		way.title = m.out ? "Sent" : "Received";
+		const content = row.insertCell();
+		content.textContent = m.text;
+		content.title = m.text.length > 300 ? m.text.substring(0, 300) + "…" : m.text;
+		const size = row.insertCell();
+		size.className = "num";
+		size.textContent = bytes(m.size);
+		const at = row.insertCell();
+		at.className = "num";
+		at.textContent = "+" + seconds(m.t);
+		row.addEventListener("click", () => { net.message = net.message === n ? null : n; renderRequest(); });
+	});
+	box.append(t);
+	details.append(box);
+	box.scrollTop = !net.list || net.list.follow ? box.scrollHeight : net.list.top;
+	const chosen = list[net.message - first];
+	if (chosen && !chosen.binary) {
+		heading((chosen.out ? "Sent" : "Received") + " at +" + seconds(chosen.t));
+		text(chosen.text, "Empty.");
+	}
 }
 
 $("filter").addEventListener("input", () => renderRequests());

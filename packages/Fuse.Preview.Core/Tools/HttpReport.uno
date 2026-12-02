@@ -34,7 +34,8 @@ namespace Outracks.Simulator.Client
 			HttpObserver.Current = on ? Instance : null;
 		}
 
-		static double Now
+		// Milliseconds since 1970, as JavaScript's Date.now().
+		internal static double Now
 		{
 			get { return (DateTime.UtcNow.Ticks - UnixEpochTicks) / 10000.0; }
 		}

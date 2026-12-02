@@ -14,6 +14,8 @@
   `XMLHttpRequest`, `<Image Url>`...), with status, timing and size, and each one's
   headers and bodies. Needs a uno with `Uno.Net.Http.HttpObserver`.
 - The dashboard shows the app's name in its header and tab.
+- WebSockets in the Network tab, each with the messages it sent and received. Needs a
+  fuselibs with `Fuse.WebSocket.WebSocketObserver`.
 
 ## 1.0.0 (2026-11-28)
 
