@@ -35,6 +35,7 @@ namespace Fuse.Preview
 		readonly IDesignState _design;
 		readonly PreviewEvents _events;
 		readonly Action<ElementSelected> _onSelected;
+		readonly Action<AppSession, AppMetrics> _onMetrics;
 		readonly Func<AppQuery, IBinaryMessage> _ask;
 
 		// Questions sent to the app (Ask), by id, until it answers or disconnects.
@@ -60,8 +61,10 @@ namespace Fuse.Preview
 		public AppSession(TcpClient client, PreviewConnection connection, string projectPath,
 			TargetBuilds builds, UxCompiler compiler, AppOutput output,
 			IObservable<IList<string>> changes, CodeRebuilds rebuilds, IDesignState design,
-			PreviewEvents events, Action<ElementSelected> onSelected, Func<AppQuery, IBinaryMessage> ask)
+			PreviewEvents events, Action<ElementSelected> onSelected, Func<AppQuery, IBinaryMessage> ask,
+			Action<AppSession, AppMetrics> onMetrics)
 		{
+			_onMetrics = onMetrics;
 			_events = events;
 			_onSelected = onSelected;
 			_ask = ask;
@@ -449,6 +452,13 @@ namespace Fuse.Preview
 				if (selected.HasValue)
 				{
 					_onSelected(selected.Value);
+					continue;
+				}
+
+				var metrics = message.TryParse(AppMetrics.MessageType, AppMetrics.ReadDataFrom);
+				if (metrics.HasValue)
+				{
+					_onMetrics(this, metrics.Value);
 					continue;
 				}
 

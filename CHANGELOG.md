@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- A dashboard in the browser (press `w`): each connected app's memory, frame rate,
+  longest frame and element count over time, with reloads, rebuilds and errors
+  marked, and the log. `stats` gives the memory too.
+
 ## 1.0.0 (2026-11-28)
 
 First release of fuse-preview as a standalone tool, ported from the preview in

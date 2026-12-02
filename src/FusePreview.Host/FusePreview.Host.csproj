@@ -9,5 +9,6 @@
   <ItemGroup>
     <!-- The preview app's icons, read by PreviewProject.FallbackIcon. -->
     <EmbeddedResource Include="Icons/*.png" LogicalName="Fuse.Preview.Icons.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Dashboard.html" LogicalName="Fuse.Preview.Dashboard.html" />
   </ItemGroup>
 </Project>

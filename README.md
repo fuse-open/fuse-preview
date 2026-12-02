@@ -121,6 +121,7 @@ badge. Stop fuse-preview with Ctrl+C.
 | `m` | open the developer menu in every app                                 |
 | `d` | turn [design mode](#design-mode-and-highlighting) on or off          |
 | `l`, `p`, `t`, `n` | toggle layout bounds, frame rate counter, trigger log, network log ([debugging aids](#debugging-aids)) |
+| `w` | open the [dashboard](#dashboard) in the browser                      |
 | `h` | show these keys                                                      |
 
 **What updates live:**
@@ -244,6 +245,20 @@ on for apps that connect later:
 | `p` | `fuse-preview perf on\|off` | show a frame rate counter |
 | `t` | `fuse-preview triggers on\|off` | print triggers as they turn on and off, with their UX line |
 | `n` | `fuse-preview network on\|off` | print each `fetch`/`XMLHttpRequest`: method, URL, status and time |
+
+### Dashboard
+
+While a preview runs, `http://127.0.0.1:<port + 2>/` (printed at the start, e.g.
+`http://127.0.0.1:12126/`; press `w` to open it) charts each connected app over the
+last 1 to 15 minutes: its memory (the footprint on iOS, as Xcode's gauge shows it;
+the resident memory on Android), frame rate, longest frame, and element count. Reloads,
+rebuilds, errors and apps connecting are marked on the charts, and the log is below,
+with the build output hidden unless you ask for it.
+
+Use it to see what a change costs: memory that climbs each time a page opens and does
+not come back, an element count that only grows, or a stutter (a frame over 33 ms)
+when something animates. The apps measure only while the page is open. It serves this
+machine only. `fuse-preview stats` gives the memory too.
 
 ### Breakpoints in JavaScript and TypeScript (iOS)
 

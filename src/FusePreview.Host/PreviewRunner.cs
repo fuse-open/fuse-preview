@@ -103,9 +103,11 @@ namespace Fuse.Preview
 							PrintQrCode(connection, projectPath, qrInvert);
 					});
 
+				PreviewLog.Info("Dashboard (memory, frame rate, log): " + server.Dashboard.Url);
+
 				if (!Console.IsInputRedirected)
 				{
-					PreviewLog.Info("Press r to restart the apps, b to rebuild them, m to open the developer menu, d for design mode, h for more.");
+					PreviewLog.Info("Press r to restart the apps, b to rebuild them, m to open the developer menu, d for design mode, w for the dashboard, h for more.");
 					new Thread(() => ReadKeys(server)) { IsBackground = true }.Start();
 				}
 				else
@@ -263,6 +265,10 @@ namespace Fuse.Preview
 					case 'n':
 						ToggleTool(server, PreviewCommand.Network);
 						break;
+					case 'w':
+						PreviewLog.Info("Opening the dashboard: " + server.Dashboard.Url);
+						server.Dashboard.Open();
+						break;
 					case 'h':
 					case '?':
 						PreviewLog.Info("r  restart the apps from a clean state, without rebuilding");
@@ -273,6 +279,7 @@ namespace Fuse.Preview
 						PreviewLog.Info("p  a frame rate counter on or off");
 						PreviewLog.Info("t  log the triggers that turn on and off");
 						PreviewLog.Info("n  log the network requests");
+						PreviewLog.Info("w  open the dashboard in the browser: memory, frame rate and elements over time, and the log");
 						PreviewLog.Info("h  show this help");
 						PreviewLog.Info("Ctrl+C  stop fuse-preview");
 						break;

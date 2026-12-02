@@ -172,6 +172,7 @@ namespace Outracks.Simulator.Client
 		PerformanceOverlay _performanceOverlay;
 		TriggerLog _triggerLog;
 		bool _networkLog;
+		MetricsSampler _metrics;
 
 		public bool IsToolOn(string tool)
 		{
@@ -183,6 +184,8 @@ namespace Outracks.Simulator.Client
 				return _triggerLog != null;
 			if (tool == Protocol.PreviewCommand.Network)
 				return _networkLog;
+			if (tool == Protocol.PreviewCommand.Metrics)
+				return _metrics != null;
 			return false;
 		}
 
@@ -204,6 +207,14 @@ namespace Outracks.Simulator.Client
 			{
 				_networkLog = on;
 				NetworkLog.Set(on);
+			}
+			else if (tool == Protocol.PreviewCommand.Metrics && on != (_metrics != null))
+			{
+				if (_metrics != null)
+					_metrics.Stop();
+				_metrics = on ? new MetricsSampler() : null;
+				if (_metrics != null)
+					_metrics.Start();
 			}
 			_developerMenu.Refresh();
 		}

@@ -181,6 +181,11 @@ namespace Outracks.Simulator.Client
 
 		protected virtual void Frame() {}
 
+		protected void Reset()
+		{
+			_intervals.Clear();
+		}
+
 		public int Frames { get { return _intervals.Count; } }
 
 		public double Seconds
@@ -315,7 +320,9 @@ namespace Outracks.Simulator.Client
 				Count(Context.App, true, ref elements, ref visible);
 
 			var seconds = Seconds;
+			var memory = AppMemory.Megabytes;
 			AppQueries.Send(_id, true, "{\"seconds\":" + Round(seconds)
+				+ (memory >= 0 ? ",\"memory\":" + Round(memory) : "")
 				+ ",\"frames\":" + Frames
 				+ ",\"fps\":" + Round(seconds > 0 ? Frames / seconds : 0)
 				+ ",\"average\":" + Round(Frames > 0 ? seconds / Frames * 1000 : 0)
@@ -325,7 +332,7 @@ namespace Outracks.Simulator.Client
 				+ ",\"visible\":" + visible + "}");
 		}
 
-		static void Count(Visual visual, bool shown, ref int elements, ref int visible)
+		internal static void Count(Visual visual, bool shown, ref int elements, ref int visible)
 		{
 			if (visual is Element)
 			{
@@ -341,6 +348,33 @@ namespace Outracks.Simulator.Client
 		{
 			var tenths = (int)Math.Floor(value * 10 + 0.5);
 			return (tenths / 10) + (tenths % 10 != 0 ? "." + (tenths % 10) : "");
+		}
+	}
+
+	// While the dashboard is open (PreviewCommand.Metrics): how the last second went, sent to
+	// the host as AppMetrics.
+	sealed class MetricsSampler : FrameMeter
+	{
+		double _started = -1;
+
+		protected override void Frame()
+		{
+			var now = Clock.GetSeconds();
+			if (_started < 0)
+				_started = now;
+			if (now - _started < 1)
+				return;
+
+			var elements = 0;
+			var visible = 0;
+			if (Context.App != null)
+				StatsSampler.Count(Context.App, true, ref elements, ref visible);
+			var seconds = Seconds;
+			Application.Instance.SendToHost(new AppMetrics(DeviceInfo.Name, AppMemory.Megabytes,
+				seconds > 0 ? Frames / seconds : 0, Longest * 1000, SlowerThan(1.0 / 30), elements));
+
+			Reset();
+			_started = now;
 		}
 	}
 

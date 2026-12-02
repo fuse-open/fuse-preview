@@ -30,6 +30,7 @@ namespace Fuse.Preview
 		readonly IDisposable _watching;
 		readonly List<AppSession> _sessions = new List<AppSession>();
 		readonly string _hostFile;
+		readonly Dashboard _dashboard;
 		volatile bool _running = true;
 
 		// Held while design mode or the highlight changes and is sent, and while an app joins,
@@ -69,9 +70,12 @@ namespace Fuse.Preview
 			PreviewLog.Debug("Simulator host listening on " + connection.ListenAddress + ":" + connection.HostPort);
 			_hostFile = PreviewConnection.HostFileFor(projectPath);
 			WriteHostFile();
+			_dashboard = new Dashboard(connection.HostPort + 1, on => SetTool(PreviewCommand.Metrics, on));
 
 			_builds.Start();
 		}
+
+		public Dashboard Dashboard => _dashboard;
 
 		// Completes when every target has been built or given up on: true if all succeeded.
 		public Task<bool> AllBuilt => _builds.AllBuilt;
@@ -259,7 +263,7 @@ namespace Fuse.Preview
 		void Serve(TcpClient client)
 		{
 			var session = new AppSession(client, _connection, _projectPath, _builds, _compiler, _output, _changes, _rebuilds, this,
-				_events, ShowElement, Ask);
+				_events, ShowElement, Ask, _dashboard.Add);
 			try
 			{
 				session.Run(() => _running, () => Join(session));
@@ -274,6 +278,7 @@ namespace Fuse.Preview
 			{
 				lock (_sessions)
 					_sessions.Remove(session);
+				_dashboard.Disconnected(session);
 			}
 		}
 
@@ -307,6 +312,7 @@ namespace Fuse.Preview
 		public void Dispose()
 		{
 			DeleteHostFile();
+			_dashboard.Dispose();
 			_running = false;
 			_listener.Stop();
 			_watching.Dispose();

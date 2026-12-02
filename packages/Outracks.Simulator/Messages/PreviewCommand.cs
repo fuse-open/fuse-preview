@@ -28,6 +28,9 @@ namespace Outracks.Simulator.Protocol
 		public const string Performance = "perf";
 		public const string Triggers = "triggers";
 		public const string Network = "network";
+		// Not an aid the apps show: while it is on, they send AppMetrics once a second, for the
+		// dashboard.
+		public const string Metrics = "metrics";
 		public const string OnSuffix = "-on";
 		public const string OffSuffix = "-off";
 
