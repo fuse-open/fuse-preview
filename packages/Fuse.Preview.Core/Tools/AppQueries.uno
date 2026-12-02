@@ -157,9 +157,30 @@ namespace Outracks.Simulator.Client
 			var visual = node as Visual;
 			if (visual != null)
 				json.Append(",\"visible\":" + (visual.IsVisible ? "true" : "false"));
+			var text = TextOf(node);
+			if (text != null)
+				Field(json, "text", Shorten(text), true);
+			var input = node as TextInput;
+			if (input != null && !string.IsNullOrEmpty(input.PlaceholderText))
+				Field(json, "placeholder", Shorten(input.PlaceholderText), true);
+		}
+
+		// What the element shows: a text's value, a button's text or what is typed in an input.
+		static string TextOf(Node node)
+		{
+			var input = node as TextInput;
+			if (input != null)
+				return input.Value;
+			var button = node as ButtonBase;
+			if (button != null)
+				return button.Text;
 			var text = node as TextControl;
-			if (text != null && text.Value != null)
-				Field(json, "text", text.Value.Length > 60 ? text.Value.Substring(0, 60) + "…" : text.Value, true);
+			return text != null ? text.Value : null;
+		}
+
+		static string Shorten(string text)
+		{
+			return text.Length > 60 ? text.Substring(0, 60) + "…" : text;
 		}
 
 		// {summary..., "properties":[[name, value]...], "data":[{"from", "value"}...]}

@@ -246,6 +246,22 @@ function make(tag, className, text) {
 	return e;
 }
 
+// "icon U+EDFC" for text that is only glyphs of Unicode's private use areas, which icon fonts
+// draw pictures with and the page has no font for; null for other text.
+function iconName(text) {
+	if (typeof text !== "string")
+		return null;
+	const glyphs = [];
+	for (const c of text) {
+		const code = c.codePointAt(0);
+		if ((code >= 0xE000 && code <= 0xF8FF) || code >= 0xF0000)
+			glyphs.push("U+" + code.toString(16).toUpperCase());
+		else if (c !== " ")
+			return null;
+	}
+	return glyphs.length ? "icon " + glyphs.join(" ") : null;
+}
+
 // What shows where there is nothing to show.
 const none = text => make("p", "none", text);
 
@@ -696,7 +712,7 @@ function nodeItem(node) {
 		row.append(make("span", "name", "#" + node.name));
 	const text = node.text || node.placeholder;
 	if (text)
-		row.append(make("span", "label", JSON.stringify(text)));
+		row.append(make("span", "label", iconName(text) || JSON.stringify(text)));
 	row.append(make("span", "tag", ">"));
 	if (node.file)
 		row.append(make("span", "where", node.file + ":" + node.line));
@@ -788,7 +804,7 @@ async function inspect(node) {
 		details.append(box);
 	}
 
-	details.append(make("h4", null, "Properties"), pairs(answer.properties || []), make("h4", null, "Data"));
+	details.append(make("h4", null, "Properties"), pairs((answer.properties || []).map(([name, value]) => [name, iconName(value) || value])), make("h4", null, "Data"));
 	const data = answer.data || [];
 	if (!data.length)
 		details.append(none("No data context."));
