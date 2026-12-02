@@ -181,11 +181,6 @@ namespace Outracks.Simulator.Client
 
 		protected virtual void Frame() {}
 
-		protected void Reset()
-		{
-			_intervals.Clear();
-		}
-
 		public int Frames { get { return _intervals.Count; } }
 
 		public double Seconds
@@ -373,7 +368,7 @@ namespace Outracks.Simulator.Client
 			Application.Instance.SendToHost(new AppMetrics(DeviceInfo.Name, AppMemory.Megabytes,
 				seconds > 0 ? Frames / seconds : 0, Longest * 1000, SlowerThan(1.0 / 30), elements));
 
-			Reset();
+			Clear();
 			_started = now;
 		}
 	}
@@ -484,6 +479,25 @@ namespace Outracks.Simulator.Client
 		public static double Now
 		{
 			get { return (DateTime.UtcNow.Ticks - UnixEpochTicks) / 10000.0; }
+		}
+
+		// Whole milliseconds since a time Now gave.
+		public static double Since(double at)
+		{
+			return Math.Floor(Now - at);
+		}
+
+		// Text up to limit characters, saying how long it was when it is cut.
+		public static string Cut(string text, int limit)
+		{
+			return text.Length > limit ? text.Substring(0, limit) + "\n... (" + text.Length + " characters in all)" : text;
+		}
+
+		// An entry of the dashboard's network tab, new or added to (AppNetwork): its id, then
+		// the fields, each with a comma before it.
+		public static void Send(string id, string fields)
+		{
+			Application.Instance.SendToHost(new AppNetwork("{\"id\":" + AppQueries.Quote(id) + fields + "}"));
 		}
 	}
 }

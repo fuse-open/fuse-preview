@@ -26,25 +26,19 @@ namespace Fuse.Preview
 		// charts. Called while printing is locked, so handlers must not print.
 		public static event Action<string, bool> Printed;
 
-		public static void Info(string message)
-		{
-			lock (Lock)
-			{
-				ClearLiveLine();
-				Console.WriteLine(message);
-				Keep(message);
-				Printed?.Invoke(WithoutLinks(message ?? ""), false);
-			}
-		}
+		public static void Info(string message) => Print(message, false);
 
-		public static void Error(string message)
+		public static void Error(string message) => Print(message, true);
+
+		static void Print(string message, bool isError)
 		{
 			lock (Lock)
 			{
 				ClearLiveLine();
-				Console.Error.WriteLine(message);
-				Keep(message);
-				Printed?.Invoke(WithoutLinks(message ?? ""), true);
+				(isError ? Console.Error : Console.Out).WriteLine(message);
+				var text = WithoutLinks(message ?? "");
+				Keep(text);
+				Printed?.Invoke(text, isError);
 			}
 		}
 
@@ -54,9 +48,9 @@ namespace Fuse.Preview
 		static readonly Queue<string> _kept = new Queue<string>();
 		static long _printed;
 
-		static void Keep(string message)
+		static void Keep(string text)
 		{
-			foreach (var line in WithoutLinks(message ?? "").Replace("\r\n", "\n").Split('\n'))
+			foreach (var line in text.Replace("\r\n", "\n").Split('\n'))
 			{
 				_kept.Enqueue(line);
 				_printed++;

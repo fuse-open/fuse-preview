@@ -21,6 +21,7 @@ namespace Fuse.Preview
 		readonly TcpListener _listener;
 		readonly PreviewConnection _connection;
 		readonly string _projectPath;
+		readonly string _projectDirectory;
 		readonly TargetBuilds _builds;
 		readonly UxCompiler _compiler = new UxCompiler();
 		readonly AppOutput _output;
@@ -30,7 +31,6 @@ namespace Fuse.Preview
 		readonly IDisposable _watching;
 		readonly List<AppSession> _sessions = new List<AppSession>();
 		readonly string _hostFile;
-		readonly Dashboard _dashboard;
 		volatile bool _running = true;
 
 		// Held while design mode or the highlight changes and is sent, and while an app joins,
@@ -51,6 +51,7 @@ namespace Fuse.Preview
 		{
 			_connection = connection;
 			_projectPath = projectPath;
+			_projectDirectory = Path.GetDirectoryName(Path.GetFullPath(projectPath));
 			_events = new PreviewEvents(projectPath);
 			_builds = new TargetBuilds(projectPath, targets, connection, defines, onBuilt, _events, nativeBuild);
 			_output = new AppOutput(projectPath);
@@ -66,17 +67,18 @@ namespace Fuse.Preview
 
 			_listener = new TcpListener(connection.ListenAddress, connection.HostPort);
 			_listener.Start();
-			new Thread(AcceptLoop) { IsBackground = true }.Start();
 			PreviewLog.Debug("Simulator host listening on " + connection.ListenAddress + ":" + connection.HostPort);
 			_hostFile = PreviewConnection.HostFileFor(projectPath);
 			WriteHostFile();
-			_dashboard = new Dashboard(connection.HostPort + 1, this, PreviewProject.Title(projectPath),
-				LibraryHooks.Find(Path.GetDirectoryName(Path.GetFullPath(projectPath))).Select(h => h.Define));
+			Dashboard = new Dashboard(connection.HostPort + 1, this, PreviewProject.Title(projectPath),
+				LibraryHooks.Find(_projectDirectory).Select(h => h.Define));
+			// Only now, as every app is reported to the dashboard.
+			new Thread(AcceptLoop) { IsBackground = true }.Start();
 
 			_builds.Start();
 		}
 
-		public Dashboard Dashboard => _dashboard;
+		public Dashboard Dashboard { get; }
 
 		// Completes when every target has been built or given up on: true if all succeeded.
 		public Task<bool> AllBuilt => _builds.AllBuilt;
@@ -167,7 +169,7 @@ namespace Fuse.Preview
 			var element = Highlight(selected.File, selected.Line);
 			PreviewLog.Info("Tapped " + selected.File + ":" + selected.Line + (element != null ? " (" + element.Name + ")" : ""));
 			Reveal(selected.File, selected.Line);
-			_dashboard.Selected(app, selected.File, selected.Line);
+			Dashboard.Selected(app, selected.File, selected.Line);
 		}
 
 		// Outlines in the apps (in design mode) what the UX line made; file as the elements name
@@ -187,15 +189,14 @@ namespace Fuse.Preview
 		{
 			var path = UxFilePath(file);
 			if (path != null)
-				_events.ShowSource(path, line, (UxElement.At(path, line))?.Name);
+				_events.ShowSource(path, line, UxElement.At(path, line)?.Name);
 		}
 
 		// The full path of a file the elements name, if it is in the project.
 		string UxFilePath(string file)
 		{
-			var directory = Path.GetDirectoryName(Path.GetFullPath(_projectPath));
-			var path = Path.GetFullPath(Path.Combine(directory, file));
-			return path.StartsWith(directory + Path.DirectorySeparatorChar) && File.Exists(path) ? path : null;
+			var path = Path.GetFullPath(Path.Combine(_projectDirectory, file));
+			return path.StartsWith(_projectDirectory + Path.DirectorySeparatorChar) && File.Exists(path) ? path : null;
 		}
 
 		int IDashboardHost.SetMetrics(bool on) => SetTool(PreviewCommand.Metrics, on);
@@ -254,7 +255,7 @@ namespace Fuse.Preview
 			var file = argument.Substring(0, colon);
 			if (!Path.IsPathFullyQualified(file))
 				return argument;
-			var name = UxFiles.SourceFileName(Path.GetDirectoryName(Path.GetFullPath(_projectPath)), Path.GetFullPath(file), UxFiles.IsWindows);
+			var name = UxFiles.SourceFileName(_projectDirectory, Path.GetFullPath(file), UxFiles.IsWindows);
 			return name + argument.Substring(colon);
 		}
 
@@ -307,7 +308,7 @@ namespace Fuse.Preview
 		void Serve(TcpClient client)
 		{
 			var session = new AppSession(client, _connection, _projectPath, _builds, _compiler, _output, _changes, _rebuilds, this,
-				_events, ShowElement, Ask, _dashboard.Report);
+				_events, ShowElement, Ask, Dashboard.Report);
 			try
 			{
 				session.Run(() => _running, () => Join(session));
@@ -322,7 +323,7 @@ namespace Fuse.Preview
 			{
 				lock (_sessions)
 					_sessions.Remove(session);
-				_dashboard.Disconnected(session);
+				Dashboard.Disconnected(session);
 			}
 		}
 
@@ -356,7 +357,7 @@ namespace Fuse.Preview
 		public void Dispose()
 		{
 			DeleteHostFile();
-			_dashboard.Dispose();
+			Dashboard.Dispose();
 			_running = false;
 			_listener.Stop();
 			_watching.Dispose();

@@ -41,29 +41,32 @@ namespace Fuse.Preview
 		// The hooks the app's libraries have; those they lack are named once in the log.
 		public static IReadOnlyList<Hook> Find(string projectDirectory)
 		{
+			var cache = OpenCache(projectDirectory);
 			var found = new List<Hook>();
-			BundleCache cache = null;
+			foreach (var hook in All)
+			{
+				if (cache != null && Has(cache, hook))
+					found.Add(hook);
+				else
+					lock (Told)
+						if (Told.Add(hook.Define))
+							PreviewLog.Info("The dashboard's Network tab does not show " + hook.Shows + ": that needs " + hook.Needs + ".");
+			}
+			return found;
+		}
+
+		// Where uno finds the project's libraries; null if that cannot be told.
+		static BundleCache OpenCache(string projectDirectory)
+		{
 			try
 			{
-				cache = new BundleCache(null, UnoConfig.Current.GetDirectoryConfig(projectDirectory), null);
+				return new BundleCache(null, UnoConfig.Current.GetDirectoryConfig(projectDirectory), null);
 			}
 			catch (Exception e)
 			{
 				PreviewLog.Debug("Could not look for the network hooks: " + e.Message);
+				return null;
 			}
-
-			foreach (var hook in All)
-			{
-				if (cache != null && Has(cache, hook))
-				{
-					found.Add(hook);
-					continue;
-				}
-				lock (Told)
-					if (Told.Add(hook.Define))
-						PreviewLog.Info("The dashboard's Network tab does not show " + hook.Shows + ": that needs " + hook.Needs + ".");
-			}
-			return found;
 		}
 
 		// A library has the hook if its build lists the file, or its sources have it (a checkout

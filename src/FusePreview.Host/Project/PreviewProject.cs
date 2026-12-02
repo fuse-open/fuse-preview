@@ -65,12 +65,12 @@ namespace Fuse.Preview
 		public static void NamePreviewApp(Project project)
 		{
 			// Read everything first: a label such as "$(Title)" expands to the Title already set.
-			var title = project.GetString("Title");
+			var title = TitleOf(project);
 			var labels = new[] { "Android.ApplicationLabel", "iOS.BundleName" }
 				.Select(label => new { label, value = project.GetString(label) })
 				.ToArray();
 
-			Set(project, "Title", PreviewName(string.IsNullOrWhiteSpace(title) ? project.Name : title));
+			Set(project, "Title", PreviewName(title));
 			foreach (var l in labels)
 				if (!string.IsNullOrWhiteSpace(l.value))
 					Set(project, l.label, PreviewName(l.value));
@@ -82,14 +82,18 @@ namespace Fuse.Preview
 		{
 			try
 			{
-				var project = Project.Load(projectPath);
-				var title = project.GetString("Title");
-				return string.IsNullOrWhiteSpace(title) ? project.Name : title.Trim();
+				return TitleOf(Project.Load(projectPath));
 			}
 			catch (System.Exception)
 			{
 				return Path.GetFileNameWithoutExtension(projectPath);
 			}
+		}
+
+		static string TitleOf(Project project)
+		{
+			var title = project.GetString("Title");
+			return string.IsNullOrWhiteSpace(title) ? project.Name : title.Trim();
 		}
 
 		// The name comes first, as home screens cut long names short.

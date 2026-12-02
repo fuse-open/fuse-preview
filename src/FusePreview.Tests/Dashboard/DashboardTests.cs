@@ -233,6 +233,16 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void AnAppWithoutADeviceNameConnectsOnce()
+		{
+			var app = new Session("app");
+			_dashboard.Add(app, new AppMetrics("", 100, 60, 16, 0, 10));
+			_dashboard.Add(app, new AppMetrics("", 101, 60, 16, 0, 10));
+			var events = JsonNode.Parse(Get("data"))["events"].AsArray();
+			Assert.Single(events, e => (string)e[1] == "connect");
+		}
+
+		[Fact]
 		public void AWebSocketsMessagesAddUp()
 		{
 			var phone = new Session("phone");

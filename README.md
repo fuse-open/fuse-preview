@@ -261,10 +261,10 @@ when something animates. The apps measure only while the page is open. It serves
 machine only. `fuse-preview stats` gives the memory too.
 
 The **Elements** tab is an inspector, as in a browser: an app's element tree, and for
-the element selected its place and size, its properties, and the data its bindings
-see. Turn design mode on (there, with `d`, or from the app's menu) and tap an element
-in the app: the tab opens with it selected. Select one in the tree, or move with the
-arrow keys, and the apps outline it; **Open in editor** shows its line in your editor.
+the element selected its size, its properties, and the data its bindings see. Turn
+design mode on (there, with `d`, or from the app's menu) and tap an element in the app:
+the tab opens with it selected. Select one in the tree, or move with the arrow keys, and
+the apps outline it; **Open in editor** shows its line in your editor.
 
 The **Network** tab lists the requests the apps make with Fuse's HTTP client while the
 page is open: the JavaScript's `fetch` and `XMLHttpRequest`, and what Fuse loads

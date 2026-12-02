@@ -5,8 +5,6 @@ using Uno.Text;
 
 namespace Outracks.Simulator.Client
 {
-	using Protocol;
-
 	// Reports every request made with Uno.Net.Http to the host while the dashboard is open
 	// (AppNetwork): the app's JavaScript (XMLHttpRequest, fetch) and what Fuse loads natively,
 	// such as an <Image Url>. Uno calls it only in preview builds (HttpObserver); it is left
@@ -44,13 +42,11 @@ namespace Outracks.Simulator.Client
 			}
 			started.At = NetworkLog.Now;
 
-			var json = "{\"id\":" + AppQueries.Quote(started.Id)
-				+ ",\"method\":" + AppQueries.Quote(request.Method)
+			NetworkLog.Send(started.Id, ",\"method\":" + AppQueries.Quote(request.Method)
 				+ ",\"url\":" + AppQueries.Quote(request.Url)
 				+ ",\"started\":" + Math.Floor(started.At)
 				+ ",\"requestHeaders\":" + Headers(headers)
-				+ ",\"requestBody\":" + Quoted(Body(body, Header(headers, "content-type"))) + "}";
-			Application.Instance.SendToHost(new AppNetwork(json));
+				+ ",\"requestBody\":" + Quoted(Body(body, Header(headers, "content-type"))));
 		}
 
 		public void Ended(HttpMessageHandlerRequest request, HttpRequestState state, string error)
@@ -72,7 +68,7 @@ namespace Outracks.Simulator.Client
 			{
 				var text = request.GetResponseContentString();
 				size = text.Length;
-				body = text.Length > Limit ? text.Substring(0, Limit) + "\n... (" + text.Length + " characters in all)" : text;
+				body = NetworkLog.Cut(text, Limit);
 			}
 			else if (done && request.HttpResponseType == HttpResponseType.ByteArray)
 			{
@@ -81,15 +77,13 @@ namespace Outracks.Simulator.Client
 				body = Body(bytes, request.GetResponseHeader("Content-Type"));
 			}
 
-			var json = "{\"id\":" + AppQueries.Quote(started.Id)
-				+ ",\"status\":" + status
+			NetworkLog.Send(started.Id, ",\"status\":" + status
 				+ ",\"statusText\":" + AppQueries.Quote(done ? HttpStatusReasonPhrase.GetFromStatusCode(status) : Reason(state, error))
-				+ ",\"duration\":" + Math.Floor(NetworkLog.Now - started.At)
+				+ ",\"duration\":" + NetworkLog.Since(started.At)
 				+ ",\"responseHeaders\":" + AppQueries.Quote(done ? request.GetResponseHeaders() : "")
 				+ ",\"responseBody\":" + Quoted(body)
 				+ (size >= 0 ? ",\"size\":" + size : "")
-				+ ",\"failed\":" + (done ? "false" : "true") + "}";
-			Application.Instance.SendToHost(new AppNetwork(json));
+				+ ",\"failed\":" + (done ? "false" : "true"));
 		}
 
 		static string Reason(HttpRequestState state, string error)

@@ -600,7 +600,8 @@ namespace Outracks.Simulator.Client
 					quoted.Append("\\r");
 				else if (c == '\t')
 					quoted.Append("\\t");
-				else if (c < ' ' || c == ' ' || c == ' ')
+				// Control characters, and the line and paragraph separators JavaScript reads as line ends.
+				else if (c < ' ' || c == '\u2028' || c == '\u2029')
 					quoted.Append("\\u" + Hex((int)c));
 				else
 					quoted.Append(c);

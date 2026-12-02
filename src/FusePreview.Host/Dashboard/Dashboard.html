@@ -19,6 +19,8 @@
 		--good-text: #006300;
 		--s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
 		--s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+		--selected: color-mix(in srgb, var(--s1) 22%, transparent);
+		--mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 	}
 	@media (prefers-color-scheme: dark) {
 		:root {
@@ -47,11 +49,13 @@
 	.status::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; vertical-align: 1px; }
 	.status.live::before { background: var(--s3); }
 	.controls { display: flex; gap: 8px; margin-left: auto; }
-	button, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+	button, select, input[type=search] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+	input[type=search] { cursor: text; min-width: 240px; }
 	button[aria-pressed="true"] { background: var(--grid); }
-	.empty { color: var(--ink-2); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 24px; }
+	.empty, .app, .card, .pane, section.log, details.table { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+	.empty { color: var(--ink-2); padding: 24px; }
 	.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; margin-bottom: 16px; }
-	.app { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+	.app { padding: 12px 14px; }
 	.app h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; color: var(--ink); }
 	.app h2 .key { width: 14px; height: 3px; border-radius: 2px; }
 	.app h2 .off { color: var(--muted); font-weight: 400; }
@@ -62,7 +66,7 @@
 	.app .delta.up { color: var(--critical); }
 	.app .delta.down { color: var(--good-text); }
 	.charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 12px; }
-	.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px 8px; position: relative; }
+	.card { padding: 12px 14px 8px; position: relative; }
 	.card h3 { font-size: 13px; font-weight: 600; margin: 0; }
 	.card .sub { color: var(--ink-2); font-size: 12px; margin: 0 0 6px; }
 	.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin-bottom: 4px; }
@@ -94,12 +98,11 @@
 	.notice::before { content: "ⓘ"; margin-right: 6px; color: var(--muted); }
 	.toolbar .hint { color: var(--ink-2); font-size: 13px; }
 	.inspector { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: 12px; }
-	.pane { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 0; height: calc(100vh - 170px); min-height: 320px; overflow: auto; }
-	.tree { font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; outline: none; }
+	.pane { padding: 8px 0; height: calc(100vh - 170px); min-height: 320px; overflow: auto; }
+	.tree > .none, .requests > .none { padding: 0 12px; }
+	.tree { font: 12px/1.6 var(--mono); outline: none; }
 	.tree ul { list-style: none; margin: 0; padding: 0; }
 	.tree .row { display: flex; align-items: baseline; gap: 6px; padding: 0 10px 0 calc(10px + var(--depth) * 14px); cursor: default; white-space: nowrap; }
-	.tree .row:hover { background: var(--grid); }
-	.tree .row.selected { background: color-mix(in srgb, var(--s1) 22%, transparent); }
 	.tree .twisty { width: 12px; flex: none; color: var(--muted); cursor: pointer; text-align: center; }
 	.tree .tag { color: var(--ink); }
 	.tree .name { color: var(--ink-2); }
@@ -107,12 +110,12 @@
 	.tree .where { color: var(--muted); margin-left: auto; padding-left: 16px; }
 	.tree .hidden .tag, .tree .hidden .name, .tree .hidden .label { color: var(--muted); }
 	.details { padding: 4px 16px 16px; }
-	.details h2 { font: 600 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 2px; }
+	.details h2 { font: 600 14px var(--mono); margin: 6px 0 2px; }
 	.details .where { color: var(--ink-2); font-size: 12px; margin-bottom: 10px; display: flex; gap: 10px; align-items: center; }
 	.details a { color: var(--s1); cursor: pointer; text-decoration: underline; }
 	.details h4 { font-size: 12px; color: var(--ink-2); margin: 14px 0 4px; font-weight: 600; }
 	.details table { margin-top: 0; width: 100%; }
-	.details td { text-align: left; font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+	.details td { text-align: left; font: 12px var(--mono); }
 	.details td:first-child { color: var(--ink-2); width: 40%; }
 	.details pre { max-height: none; background: var(--page); border-radius: 6px; padding: 8px; }
 	.details .none { color: var(--muted); font-size: 13px; }
@@ -124,8 +127,6 @@
 	.requests th, .requests td { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 4px 10px; }
 	.requests td.num, .requests th.num { text-align: right; font-variant-numeric: tabular-nums; }
 	.requests tbody tr { cursor: default; }
-	.requests tbody tr:hover { background: var(--grid); }
-	.requests tbody tr.selected { background: color-mix(in srgb, var(--s1) 22%, transparent); }
 	.requests .host { color: var(--muted); margin-left: 6px; }
 	.requests .pending { color: var(--muted); }
 	.requests .failed::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--critical); margin-right: 6px; }
@@ -136,18 +137,17 @@
 	.messages td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
 	.messages td:first-child { color: var(--ink-2); }
 	.messages td.num { text-align: right; color: var(--ink-2); }
-	.messages tr:hover td { background: var(--grid); }
-	.messages tr.selected td { background: color-mix(in srgb, var(--s1) 22%, transparent); }
-	input[type=search] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; min-width: 240px; }
+	.tree .row:hover, .requests tbody tr:hover, .messages tr:hover td { background: var(--grid); }
+	.tree .row.selected, .requests tbody tr.selected, .messages tr.selected td { background: var(--selected); }
 	.subtabs { display: flex; gap: 4px; margin: 2px 0 10px; }
 	.subtabs button { font-size: 12px; padding: 2px 10px; }
 	.subtabs button[aria-selected="true"] { background: var(--grid); }
-	section.log, details.table { margin-top: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+	section.log, details.table { margin-top: 16px; padding: 12px 14px; }
 	section.log h3 { font-size: 13px; margin: 0 0 8px; display: flex; align-items: center; gap: 12px; }
 	section.log label { font-size: 12px; font-weight: 400; color: var(--ink-2); }
 	pre .build { display: none; }
 	pre.with-build .build { display: inline; }
-	pre { margin: 0; max-height: 320px; overflow: auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--ink-2); white-space: pre-wrap; }
+	pre { margin: 0; max-height: 320px; overflow: auto; font: 12px/1.5 var(--mono); color: var(--ink-2); white-space: pre-wrap; }
 	pre .error { color: var(--ink); border-left: 3px solid var(--critical); padding-left: 6px; display: block; }
 	pre .error::before { content: "error  "; color: var(--critical); font-weight: 600; }
 	summary { cursor: pointer; font-weight: 600; font-size: 13px; }
@@ -163,10 +163,10 @@
 		<h1><span id="title"></span><span class="product" id="product">fuse-preview dashboard</span></h1>
 		<span class="status" id="status">Connecting…</span>
 		<nav role="tablist">
-			<button role="tab" data-tab="performance" aria-selected="true">Performance</button>
-			<button role="tab" data-tab="elements" aria-selected="false">Elements</button>
-			<button role="tab" data-tab="network" aria-selected="false">Network</button>
-			<button role="tab" data-tab="log" aria-selected="false">Log</button>
+			<button role="tab" data-tab="performance" aria-controls="performance" aria-selected="true">Performance</button>
+			<button role="tab" data-tab="elements" aria-controls="elements" aria-selected="false">Elements</button>
+			<button role="tab" data-tab="network" aria-controls="network" aria-selected="false">Network</button>
+			<button role="tab" data-tab="log" aria-controls="log-tab" aria-selected="false">Log</button>
 		</nav>
 		<div class="controls" id="performance-controls">
 			<select id="window" aria-label="Time range">
@@ -188,7 +188,7 @@
 			<select id="app" aria-label="App" hidden></select>
 			<button id="design" aria-pressed="false">Design mode</button>
 			<button id="refresh">Refresh</button>
-			<span class="hint" id="hint">Turn design mode on and tap an element in the app to find it here; select one here to outline it there.</span>
+			<span class="hint">Turn design mode on and tap an element in the app to find it here; select one here to outline it there.</span>
 		</div>
 		<div class="inspector">
 			<div class="pane"><div class="tree" id="tree" tabindex="0" role="tree" aria-label="Elements"></div></div>
@@ -218,7 +218,7 @@
 // Polls /data each second for what came since the last answer, and draws it. The host turns
 // the apps' measuring on while this page asks, and off a little after it stops.
 
-const KEEP = 900;          // samples an app keeps: 15 minutes at one a second
+const KEEP = 900;          // samples an app keeps (15 minutes at one a second), and seconds of events
 const LOG_LINES = 400;
 const SLOTS = 8;
 const charts = [
@@ -236,12 +236,56 @@ const state = { apps: new Map(), events: [], since: -1, log: 0, now: 0, paused: 
 	tab: "performance", design: false, selected: null, first: true };
 const $ = id => document.getElementById(id);
 
+// An element with a class and text, either optional.
+function make(tag, className, text) {
+	const e = document.createElement(tag);
+	if (className)
+		e.className = className;
+	if (text != null)
+		e.textContent = text;
+	return e;
+}
+
+// What shows where there is nothing to show.
+const none = text => make("p", "none", text);
+
+// A table of name and value rows.
+function pairs(rows) {
+	const table = make("table");
+	const body = table.createTBody();
+	for (const [name, value] of rows) {
+		const row = body.insertRow();
+		row.insertCell().textContent = name;
+		row.insertCell().textContent = value;
+	}
+	return table;
+}
+
+function colgroup(widths) {
+	const group = make("colgroup");
+	for (const width of widths) {
+		const col = make("col");
+		col.style.width = width;
+		group.append(col);
+	}
+	return group;
+}
+
+function post(path) {
+	return fetch(path, { method: "POST", headers: { "X-Fuse-Preview": "1" } });
+}
+
+async function getJson(path) {
+	return (await fetch(path, { cache: "no-store" })).json();
+}
+
 function color(app) { return `var(--s${(app.slot % SLOTS) + 1})`; }
+
+function glyph(event) { return GLYPHS[event.kind] || "•"; }
 
 async function poll() {
 	try {
-		const answer = await fetch(`/data?since=${state.since}&log=${state.log}`, { cache: "no-store" });
-		merge(await answer.json());
+		merge(await getJson(`/data?since=${state.since}&log=${state.log}`));
 		setStatus(true);
 	} catch (e) {
 		setStatus(false);
@@ -278,7 +322,7 @@ function merge(data) {
 			app.samples.splice(0, app.samples.length - KEEP);
 	}
 	state.events.push(...data.events.map(([t, kind, text]) => ({ t, kind, text })));
-	state.events = state.events.filter(e => e.t > state.now - 900);
+	state.events = state.events.filter(e => e.t > state.now - KEEP);
 	state.log = data.log.next;
 	appendLog(data.log.lines);
 	if (!state.paused)
@@ -306,14 +350,8 @@ function appendLog(lines) {
 	const log = $("log");
 	const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
 	for (const line of lines) {
-		const span = document.createElement("span");
 		const error = /^App: (Error|InternalError)|error:|The UX did not compile|failed/i.test(line);
-		if (error)
-			span.className = "error";
-		else if (BUILD_NOISE.test(line))
-			span.className = "build";
-		span.textContent = line + (error ? "" : "\n");
-		log.appendChild(span);
+		log.append(make("span", error ? "error" : BUILD_NOISE.test(line) ? "build" : null, line + (error ? "" : "\n")));
 	}
 	while (log.childNodes.length > LOG_LINES)
 		log.removeChild(log.firstChild);
@@ -341,6 +379,8 @@ function format(value, digits) {
 
 function inWindow(app) { return app.samples.filter(s => s[0] >= state.now - state.window); }
 
+// ---- Performance
+
 function renderTiles(apps) {
 	const tiles = $("tiles");
 	tiles.textContent = "";
@@ -353,52 +393,34 @@ function renderTiles(apps) {
 		const memory = samples.filter(s => s[1] >= 0);
 		const change = memory.length > 1 ? memory[memory.length - 1][1] - memory[0][1] : null;
 
-		const tile = document.createElement("div");
-		tile.className = "app";
-		const h = document.createElement("h2");
-		const key = document.createElement("span");
-		key.className = "key";
+		const h = make("h2");
+		const key = make("span", "key");
 		key.style.background = color(app);
-		h.append(key, document.createTextNode(app.device));
-		if (!app.connected) {
-			const off = document.createElement("span");
-			off.className = "off";
-			off.textContent = "disconnected";
-			h.append(off);
-		}
-		const dl = document.createElement("dl");
-		add(dl, "Memory", last ? format(last[1], 1) + " MB" : "–", change == null ? null : change);
-		add(dl, "Frame rate", fps == null ? "–" : format(fps, 0) + " fps");
-		add(dl, "Slow frames", last ? format(slow, 0) : "–", null, "in the last minute");
-		add(dl, "Elements", last ? format(last[5], 0) : "–");
+		h.append(key, app.device);
+		if (!app.connected)
+			h.append(make("span", "off", "disconnected"));
+		// [label, value, change in memory, note]: the labels in a row, then the values in the next.
+		const stats = [
+			["Memory", last ? format(last[1], 1) + " MB" : "–", change],
+			["Frame rate", fps == null ? "–" : format(fps, 0) + " fps"],
+			["Slow frames", last ? format(slow, 0) : "–", null, "in the last minute"],
+			["Elements", last ? format(last[5], 0) : "–"],
+		];
+		const dl = make("dl");
+		dl.append(...stats.map(([label]) => make("dt", null, label)), ...stats.map(([, value, change, note]) => stat(value, change, note)));
+		const tile = make("div", "app");
 		tile.append(h, dl);
 		tiles.append(tile);
 	}
+}
 
-	function add(dl, label, value, change, note) {
-		const dt = document.createElement("dt");
-		dt.textContent = label;
-		const dd = document.createElement("dd");
-		dd.textContent = value;
-		if (change != null && Math.abs(change) >= 0.1) {
-			const delta = document.createElement("span");
-			delta.className = "delta " + (change > 0 ? "up" : "down");
-			delta.textContent = (change > 0 ? "▲ +" : "▼ −") + format(Math.abs(change), 1) + " MB in view";
-			dd.append(delta);
-		} else if (note) {
-			const delta = document.createElement("span");
-			delta.className = "delta";
-			delta.textContent = note;
-			dd.append(delta);
-		}
-		dl.append(dt, dd);
-	}
-	// Moves the labels into rows: four labels, then four values.
-	for (const dl of tiles.querySelectorAll("dl")) {
-		const pairs = [...dl.children];
-		dl.textContent = "";
-		dl.append(...pairs.filter(e => e.tagName === "DT"), ...pairs.filter(e => e.tagName === "DD"));
-	}
+function stat(value, change, note) {
+	const dd = make("dd", null, value);
+	if (change != null && Math.abs(change) >= 0.1)
+		dd.append(make("span", "delta " + (change > 0 ? "up" : "down"), (change > 0 ? "▲ +" : "▼ −") + format(Math.abs(change), 1) + " MB in view"));
+	else if (note)
+		dd.append(make("span", "delta", note));
+	return dd;
 }
 
 // A clean step (1, 2, 2.5 or 5 times a power of ten) for about four gridlines, and the top
@@ -426,20 +448,12 @@ function renderCharts(apps) {
 	const container = $("charts");
 	if (container.childNodes.length === 0)
 		for (const chart of charts) {
-			const card = document.createElement("div");
-			card.className = "card";
-			const h = document.createElement("h3");
-			h.textContent = chart.title + (chart.unit ? " (" + chart.unit + ")" : "");
-			const sub = document.createElement("p");
-			sub.className = "sub";
-			sub.textContent = chart.sub;
-			const legend = document.createElement("div");
-			legend.className = "legend";
+			const card = make("div", "card");
 			const svg = el("svg", { height: 180, role: "img", "aria-label": chart.title + " over time" });
-			const tip = document.createElement("div");
-			tip.className = "tooltip";
+			const tip = make("div", "tooltip");
 			tip.hidden = true;
-			card.append(h, sub, legend, svg, tip);
+			card.append(make("h3", null, chart.title + (chart.unit ? " (" + chart.unit + ")" : "")), make("p", "sub", chart.sub),
+				make("div", "legend"), svg, tip);
 			container.append(card);
 			chart.card = card;
 			svg.addEventListener("pointermove", e => hover(chart, e));
@@ -459,7 +473,7 @@ function drawChart(chart, apps) {
 	const { max, step } = ticks(Math.max(chart.min || 0, ...series.flatMap(s => s.points.map(p => p[chart.key]))));
 	const x = t => left + (t - t0) / (t1 - t0) * (width - left - right);
 	const y = v => top + (1 - v / max) * (height - top - bottom);
-	chart.scale = { x, y, t0, t1, left, right, width, height, top, bottom, series };
+	chart.scale = { x, t0, t1, left, right, width, series };
 
 	svg.textContent = "";
 	svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
@@ -478,7 +492,7 @@ function drawChart(chart, apps) {
 			continue;
 		const cls = e.kind === "error" ? "error" : "";
 		el("line", { class: "event " + cls, x1: x(e.t), x2: x(e.t), y1: top, y2: height - bottom }, svg);
-		el("text", { class: "glyph " + cls, x: x(e.t), y: top - 4 }, svg).textContent = GLYPHS[e.kind] || "•";
+		el("text", { class: "glyph " + cls, x: x(e.t), y: top - 4 }, svg).textContent = glyph(e);
 	}
 	for (const { app, points } of series) {
 		if (points.length === 0)
@@ -498,9 +512,8 @@ function drawChart(chart, apps) {
 	legend.textContent = "";
 	if (apps.length > 1)
 		for (const app of apps) {
-			const key = document.createElement("span");
+			const key = make("span", null, app.device + (app.connected ? "" : " (disconnected)"));
 			key.style.setProperty("--key", color(app));
-			key.textContent = app.device + (app.connected ? "" : " (disconnected)");
 			legend.append(key);
 		}
 }
@@ -526,33 +539,20 @@ function hover(chart, event) {
 	chart.crosshair.setAttribute("visibility", "visible");
 
 	const tip = chart.card.querySelector(".tooltip");
-	tip.textContent = "";
-	const when = document.createElement("div");
-	when.className = "when";
 	const ago = Math.round(state.now - nearest);
-	when.textContent = ago <= 0 ? "now" : ago < 60 ? `${ago} s ago` : `${Math.floor(ago / 60)} min ${ago % 60} s ago`;
-	tip.append(when);
+	tip.replaceChildren(make("div", "when", ago <= 0 ? "now" : ago < 60 ? `${ago} s ago` : `${Math.floor(ago / 60)} min ${ago % 60} s ago`));
 	for (const { app, points } of s.series) {
 		const p = points.reduce((best, q) => best == null || Math.abs(q[0] - nearest) < Math.abs(best[0] - nearest) ? q : best, null);
 		if (!p || Math.abs(p[0] - nearest) > 1.5)
 			continue;
-		const row = document.createElement("div");
-		row.className = "row";
-		const key = document.createElement("i");
+		const key = make("i");
 		key.style.background = color(app);
-		const value = document.createElement("b");
-		value.textContent = format(p[chart.key], chart.digits) + (chart.unit ? " " + chart.unit : "");
-		const name = document.createElement("span");
-		name.textContent = app.device;
-		row.append(key, value, name);
+		const row = make("div", "row");
+		row.append(key, make("b", null, format(p[chart.key], chart.digits) + (chart.unit ? " " + chart.unit : "")), make("span", null, app.device));
 		tip.append(row);
 	}
-	for (const e of state.events.filter(e => Math.abs(e.t - nearest) <= 1.5)) {
-		const ev = document.createElement("div");
-		ev.className = "ev " + (e.kind === "error" ? "error" : "");
-		ev.textContent = (GLYPHS[e.kind] || "•") + " " + e.text;
-		tip.append(ev);
-	}
+	for (const e of state.events.filter(e => Math.abs(e.t - nearest) <= 1.5))
+		tip.append(make("div", "ev " + (e.kind === "error" ? "error" : ""), glyph(e) + " " + e.text));
 	tip.hidden = false;
 	const cardRect = chart.card.getBoundingClientRect();
 	const left = event.clientX - cardRect.left + 14;
@@ -570,13 +570,9 @@ function renderTable(apps) {
 	const holder = $("table");
 	if (!holder.closest("details").open)
 		return;
-	const table = document.createElement("table");
-	const head = table.createTHead().insertRow();
-	for (const name of ["App", "Seconds ago", "Memory (MB)", "Frame rate (fps)", "Longest frame (ms)", "Slow frames", "Elements"]) {
-		const th = document.createElement("th");
-		th.textContent = name;
-		head.append(th);
-	}
+	const table = make("table");
+	table.createTHead().insertRow().append(...["App", "Seconds ago", "Memory (MB)", "Frame rate (fps)", "Longest frame (ms)", "Slow frames", "Elements"]
+		.map(name => make("th", null, name)));
 	const body = table.createTBody();
 	for (const app of apps)
 		for (const s of app.samples.slice(-10).reverse()) {
@@ -584,21 +580,18 @@ function renderTable(apps) {
 			for (const value of [app.device, format(state.now - s[0], 0), format(s[1], 1), format(s[2], 0), format(s[3], 0), format(s[4], 0), format(s[5], 0)])
 				row.insertCell().textContent = value;
 		}
-	holder.textContent = "";
-	holder.append(table);
+	holder.replaceChildren(table);
 }
 
 // ---- Tabs
 
 function showTab(tab) {
 	state.tab = tab;
-	for (const b of document.querySelectorAll("nav button"))
+	for (const b of document.querySelectorAll("nav button")) {
 		b.setAttribute("aria-selected", b.dataset.tab === tab);
-	$("performance").hidden = tab !== "performance";
+		$(b.getAttribute("aria-controls")).hidden = b.dataset.tab !== tab;
+	}
 	$("performance-controls").hidden = tab !== "performance";
-	$("elements").hidden = tab !== "elements";
-	$("network").hidden = tab !== "network";
-	$("log-tab").hidden = tab !== "log";
 	if (tab === "network")
 		pollNetwork();
 	if (tab === "elements" && !tree.root)
@@ -606,15 +599,15 @@ function showTab(tab) {
 	render();
 }
 for (const b of document.querySelectorAll("nav button"))
-	b.addEventListener("click", () => showTab(b.dataset.tab));
+	b.addEventListener("click", () => {
+		showTab(b.dataset.tab);
+		// The tab in the address, so it can be bookmarked.
+		history.replaceState(null, "", b.dataset.tab === "performance" ? "#" : "#" + b.dataset.tab);
+	});
 
 // ---- Elements: the tree of the app chosen, and the element selected in it
 
-const tree = { app: 0, root: null, selected: null, rows: new Map() };
-
-function post(path) {
-	return fetch(path, { method: "POST", headers: { "X-Fuse-Preview": "1" } });
-}
+const tree = { app: 0, root: null, selected: null };
 
 function setDesign(on) {
 	state.design = on;
@@ -632,13 +625,11 @@ function renderAppChoice(apps) {
 	const ids = connected.map(a => a.id).join();
 	if (select.dataset.ids !== ids) {
 		select.dataset.ids = ids;
-		select.textContent = "";
-		for (const app of connected) {
-			const option = document.createElement("option");
+		select.replaceChildren(...connected.map(app => {
+			const option = make("option", null, app.device);
 			option.value = app.id;
-			option.textContent = app.device;
-			select.append(option);
-		}
+			return option;
+		}));
 	}
 	if (!connected.some(a => a.id === tree.app) && connected.length)
 		tree.app = connected[0].id;
@@ -648,29 +639,20 @@ $("app").addEventListener("change", e => { tree.app = +e.target.value; loadTree(
 
 async function loadTree(keepSelection) {
 	const keep = keepSelection && tree.selected ? tree.selected.path : null;
-	const answer = await (await fetch("/tree?app=" + tree.app, { cache: "no-store" })).json();
+	const answer = await getJson("/tree?app=" + tree.app);
 	const holder = $("tree");
-	holder.textContent = "";
-	tree.rows.clear();
 	tree.root = null;
 	tree.selected = null;
 	if (answer.error) {
-		holder.innerHTML = "";
-		const p = document.createElement("p");
-		p.className = "none";
-		p.style.padding = "0 12px";
-		p.textContent = answer.error;
-		holder.append(p);
+		holder.replaceChildren(none(answer.error));
 		return;
 	}
 	tree.root = answer;
 	link(answer, null, 0);
-	const list = document.createElement("ul");
-	list.setAttribute("role", "group");
-	list.append(nodeItem(answer));
-	holder.append(list);
-	if (keep && find(n => n.path === keep))
-		select(find(n => n.path === keep), false);
+	holder.replaceChildren(group([answer]));
+	const kept = keep && find(n => n.path === keep);
+	if (kept)
+		select(kept, false);
 	else if (state.selected && state.selected.app === tree.app)
 		reveal(state.selected, false);
 }
@@ -696,45 +678,31 @@ function find(test, node = tree.root) {
 	return null;
 }
 
+function group(nodes) {
+	const list = make("ul");
+	list.setAttribute("role", "group");
+	list.append(...nodes.map(node => nodeItem(node)));
+	return list;
+}
+
 function nodeItem(node) {
-	const item = document.createElement("li");
+	const item = make("li");
 	item.setAttribute("role", "treeitem");
-	const row = document.createElement("div");
-	row.className = "row" + (node.visible === false ? " hidden" : "");
+	const row = make("div", "row" + (node.visible === false ? " hidden" : ""));
 	row.style.setProperty("--depth", node.depth);
-	const twisty = document.createElement("span");
-	twisty.className = "twisty";
-	const tag = document.createElement("span");
-	tag.className = "tag";
-	tag.textContent = "<" + node.type;
-	row.append(twisty, tag);
-	if (node.name) {
-		const name = document.createElement("span");
-		name.className = "name";
-		name.textContent = "#" + node.name;
-		row.append(name);
-	}
+	const twisty = make("span", "twisty");
+	row.append(twisty, make("span", "tag", "<" + node.type));
+	if (node.name)
+		row.append(make("span", "name", "#" + node.name));
 	const text = node.text || node.placeholder;
-	if (text) {
-		const label = document.createElement("span");
-		label.className = "label";
-		label.textContent = JSON.stringify(text);
-		row.append(label);
-	}
-	const close = document.createElement("span");
-	close.className = "tag";
-	close.textContent = ">";
-	row.append(close);
-	if (node.file) {
-		const where = document.createElement("span");
-		where.className = "where";
-		where.textContent = node.file + ":" + node.line;
-		row.append(where);
-	}
+	if (text)
+		row.append(make("span", "label", JSON.stringify(text)));
+	row.append(make("span", "tag", ">"));
+	if (node.file)
+		row.append(make("span", "where", node.file + ":" + node.line));
 	item.append(row);
 	node.item = item;
 	node.row = row;
-	tree.rows.set(row, node);
 
 	const hasChildren = (node.children || []).length > 0;
 	twisty.textContent = hasChildren ? "▸" : "";
@@ -754,10 +722,7 @@ function expand(node, open) {
 	node.row.querySelector(".twisty").textContent = open ? "▾" : "▸";
 	node.item.setAttribute("aria-expanded", open);
 	if (open && !node.list) {
-		node.list = document.createElement("ul");
-		node.list.setAttribute("role", "group");
-		for (const child of node.children)
-			node.list.append(nodeItem(child));
+		node.list = group(node.children);
 		node.item.append(node.list);
 	}
 	if (node.list)
@@ -797,73 +762,38 @@ async function reveal(selected, reload = true) {
 }
 
 async function inspect(node) {
-	const details = $("details");
-	const answer = await (await fetch(`/inspect?app=${tree.app}&target=${encodeURIComponent(node.path)}`, { cache: "no-store" })).json();
+	const answer = await getJson(`/inspect?app=${tree.app}&target=${encodeURIComponent(node.path)}`);
 	if (tree.selected !== node)
 		return;
-	details.textContent = "";
+	const details = $("details");
 	if (answer.error) {
-		const p = document.createElement("p");
-		p.className = "none";
-		p.textContent = answer.error;
-		details.append(p);
+		details.replaceChildren(none(answer.error));
 		return;
 	}
-	const h = document.createElement("h2");
-	h.textContent = "<" + answer.type + (answer.name ? " #" + answer.name : "") + ">";
-	const where = document.createElement("div");
-	where.className = "where";
-	const path = document.createElement("span");
-	path.textContent = (answer.file ? answer.file + ":" + answer.line + "  ·  " : "") + "path " + (answer.path || "(root)");
-	where.append(path);
+	const where = make("div", "where");
+	where.append(make("span", null, (answer.file ? answer.file + ":" + answer.line + "  ·  " : "") + "path " + (answer.path || "(root)")));
 	if (answer.file) {
-		const open = document.createElement("a");
-		open.textContent = "Open in editor";
+		const open = make("a", null, "Open in editor");
 		open.title = "Shows this line in the editors connected to fuse-preview";
 		open.addEventListener("click", () => post(`/reveal?file=${encodeURIComponent(answer.file)}&line=${answer.line}`));
 		where.append(open);
 	}
-	details.append(h, where);
+	details.replaceChildren(make("h2", null, "<" + answer.type + (answer.name ? " #" + answer.name : "") + ">"), where);
 
 	if (answer.w != null) {
-		const box = document.createElement("div");
-		box.className = "box";
-		for (const [k, v] of [["x", answer.x], ["y", answer.y], ["width", answer.w], ["height", answer.h]]) {
-			const key = document.createElement("span");
-			key.textContent = k;
-			const value = document.createElement("span");
-			value.textContent = format(v, 1);
-			box.append(key, value);
-		}
+		const box = make("div", "box");
+		for (const [k, v] of [["x", answer.x], ["y", answer.y], ["width", answer.w], ["height", answer.h]])
+			if (v != null)
+				box.append(make("span", null, k), make("span", null, format(v, 1)));
 		details.append(box);
 	}
 
-	const heading = text => { const h4 = document.createElement("h4"); h4.textContent = text; details.append(h4); };
-	heading("Properties");
-	const table = document.createElement("table");
-	const body = table.createTBody();
-	for (const [name, value] of answer.properties || []) {
-		const row = body.insertRow();
-		row.insertCell().textContent = name;
-		row.insertCell().textContent = value;
-	}
-	details.append(table);
-
-	heading("Data");
-	if (!(answer.data || []).length) {
-		const p = document.createElement("p");
-		p.className = "none";
-		p.textContent = "No data context.";
-		details.append(p);
-	}
-	for (const context of answer.data || []) {
-		const from = document.createElement("div");
-		from.className = "where";
-		from.textContent = "from " + context.from;
-		const pre = document.createElement("pre");
-		pre.textContent = context.value;
-		details.append(from, pre);
-	}
+	details.append(make("h4", null, "Properties"), pairs(answer.properties || []), make("h4", null, "Data"));
+	const data = answer.data || [];
+	if (!data.length)
+		details.append(none("No data context."));
+	for (const context of data)
+		details.append(make("div", "where", "from " + context.from), make("pre", null, context.value));
 }
 
 // Arrow keys move through the tree, as in a browser's inspector.
@@ -889,9 +819,13 @@ $("tree").addEventListener("keydown", e => {
 
 // ---- Network: the apps' requests and WebSockets while the page is open
 
-const net = { requests: new Map(), change: 0, cleared: -1, selected: null, view: "headers", message: null, failedOnly: false, polling: false };
+// nothing: no library of the apps reports; list: how the selected WebSocket's message list was scrolled.
+const net = { requests: new Map(), change: 0, cleared: -1, selected: null, view: "headers", message: null,
+	failedOnly: false, polling: false, nothing: false, list: null };
 
+const keyOf = r => r.app + "/" + r.id;
 const isSocket = r => r.kind === "websocket";
+const isFailed = r => r.failed || r.status >= 400;
 
 async function pollNetwork() {
 	if (net.polling)
@@ -900,15 +834,16 @@ async function pollNetwork() {
 	try {
 		while (state.tab === "network") {
 			try {
-				const answer = await (await fetch(`/network?since=${net.change}&cleared=${net.cleared}`, { cache: "no-store" })).json();
+				const answer = await getJson(`/network?since=${net.change}&cleared=${net.cleared}`);
 				if (answer.cleared !== net.cleared) {
 					net.requests.clear();
 					net.cleared = answer.cleared;
 				}
 				for (const r of answer.requests)
-					net.requests.set(r.app + "/" + r.id, r);
+					net.requests.set(keyOf(r), r);
 				net.change = answer.change;
-				showMissing(answer.missing || [], answer.reporting);
+				net.nothing = answer.reporting === 0;
+				showMissing(answer.missing || []);
 				if (answer.requests.length || !$("requests").firstChild)
 					renderRequests();
 			} catch (e) { }
@@ -919,10 +854,9 @@ async function pollNetwork() {
 	}
 }
 
-// What the app's libraries cannot report, as they are older than the hooks it takes.
-function showMissing(missing, reporting) {
+// What the apps' libraries cannot report, as they are older than the hooks it takes.
+function showMissing(missing) {
 	const note = $("missing");
-	net.nothing = reporting === 0;
 	note.hidden = !missing.length;
 	note.textContent = missing.map(m => `${m.shows[0].toUpperCase() + m.shows.slice(1)} do not show here: that needs ${m.needs}.`).join(" ");
 }
@@ -935,6 +869,10 @@ function bytes(n) {
 	if (n < 1048576)
 		return (n / 1024).toFixed(1) + " KB";
 	return (n / 1048576).toFixed(1) + " MB";
+}
+
+function seconds(ms) {
+	return ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(ms < 60000 ? 1 : 0) + " s";
 }
 
 // Name: value lines, as getAllResponseHeaders gives them.
@@ -964,99 +902,82 @@ function shownRequests() {
 	const filter = $("filter").value.trim().toLowerCase();
 	return [...net.requests.values()]
 		.filter(r => !filter || r.url.toLowerCase().includes(filter))
-		.filter(r => !net.failedOnly || r.failed || r.status >= 400);
+		.filter(r => !net.failedOnly || isFailed(r));
 }
 
 function renderRequests() {
 	const requests = shownRequests();
 	const apps = new Set(requests.map(r => r.app));
 	const longest = Math.max(1, ...requests.map(r => r.duration || 0));
-	const failed = requests.filter(r => r.failed || r.status >= 400).length;
+	const failed = requests.filter(isFailed).length;
 	$("summary").textContent = requests.length
 		? `${requests.length} request${requests.length === 1 ? "" : "s"} · ${bytes(requests.reduce((sum, r) => sum + (r.size || 0), 0))}${failed ? ` · ${failed} failed` : ""}`
 		: "";
 
 	const holder = $("requests");
-	const scroll = holder.scrollTop;
-	holder.textContent = "";
 	if (!requests.length) {
-		const p = document.createElement("p");
-		p.className = "none";
-		p.style.padding = "0 12px";
-		p.textContent = net.requests.size ? "No request matches."
+		holder.replaceChildren(none(net.requests.size ? "No request matches."
 			: net.nothing ? "Nothing to show: this app's libraries are older than the network reporting (see above)."
-			: "No requests yet. The app's requests and WebSockets show here while this page is open.";
-		holder.append(p);
+			: "No requests yet. The app's requests and WebSockets show here while this page is open."));
 		return;
 	}
-	const table = document.createElement("table");
 	const columns = [["Status", "7em"], ["Method", "5.5em"], ["Name", "auto"], ["Type", "7.5em"], ["Size", "6em", "num"], ["Time", "5.5em", "num"], ["", "18%"]];
 	if (apps.size > 1)
 		columns.splice(2, 0, ["App", "8em"]);
-	const colgroup = document.createElement("colgroup");
-	const head = table.createTHead().insertRow();
-	for (const [name, width, cls] of columns) {
-		const col = document.createElement("col");
-		col.style.width = width;
-		colgroup.append(col);
-		const th = document.createElement("th");
-		th.textContent = name;
-		if (cls)
-			th.className = cls;
-		head.append(th);
-	}
-	table.prepend(colgroup);
+	const table = make("table");
+	table.append(colgroup(columns.map(([, width]) => width)));
+	table.createTHead().insertRow().append(...columns.map(([name, , cls]) => make("th", cls, name)));
 	const body = table.createTBody();
 	for (const r of requests) {
 		const row = body.insertRow();
-		if (net.selected === r.app + "/" + r.id)
+		if (net.selected === keyOf(r))
 			row.className = "selected";
-		const status = row.insertCell();
-		status.textContent = statusText(r);
-		status.className = r.failed || r.status >= 400 ? "failed" : r.status == null ? "pending" : "";
-		row.insertCell().textContent = r.method;
+		row.append(make("td", isFailed(r) ? "failed" : r.status == null ? "pending" : null, statusText(r)), make("td", null, r.method));
 		if (apps.size > 1)
-			row.insertCell().textContent = (state.apps.get(r.app) || {}).device || "App " + r.app;
-		const name = row.insertCell();
-		let url;
-		try { url = new URL(r.url); } catch (e) { url = null; }
-		name.textContent = url ? (url.pathname.split("/").filter(Boolean).pop() || "/") + url.search : r.url;
-		name.title = r.url;
-		if (url) {
-			const host = document.createElement("span");
-			host.className = "host";
-			host.textContent = url.host;
-			name.append(host);
-		}
-		row.insertCell().textContent = contentType(r);
-		const size = row.insertCell();
-		size.className = "num";
-		size.textContent = bytes(r.size);
-		const time = row.insertCell();
-		time.className = "num";
-		time.textContent = r.duration == null ? (isSocket(r) && r.status === 101 ? "open" : "…") : isSocket(r) ? seconds(r.duration) : r.duration + " ms";
-		const barCell = row.insertCell();
-		if (!isSocket(r)) {
-			const bar = document.createElement("div");
-			bar.className = "bar";
-			bar.style.width = ((r.duration || 0) / longest * 100) + "%";
-			barCell.append(bar);
-		} else if (r.messages)
-			barCell.textContent = r.messages + " message" + (r.messages === 1 ? "" : "s");
+			row.append(make("td", null, (state.apps.get(r.app) || {}).device || "App " + r.app));
+		const time = r.duration == null ? (isSocket(r) && r.status === 101 ? "open" : "…") : isSocket(r) ? seconds(r.duration) : r.duration + " ms";
+		row.append(nameCell(r), make("td", null, contentType(r)), make("td", "num", bytes(r.size)), make("td", "num", time), barCell(r, longest));
 		row.addEventListener("click", () => {
-			const key = r.app + "/" + r.id;
-			if (net.selected !== key) {
-				net.selected = key;
+			if (net.selected !== keyOf(r)) {
+				net.selected = keyOf(r);
 				net.message = null;
-				if (net.view !== "headers")
-					net.view = isSocket(r) ? "messages" : net.view === "messages" ? "headers" : net.view;
+				// A WebSocket shows its messages where a request's body was shown; the other way
+				// round, renderRequest falls back to the headers.
+				if (isSocket(r) && net.view !== "headers")
+					net.view = "messages";
 			}
 			renderRequests();
 		});
 	}
-	holder.append(table);
+	const scroll = holder.scrollTop;
+	holder.replaceChildren(table);
 	holder.scrollTop = scroll;
 	renderRequest();
+}
+
+// The last part of the address, and its host.
+function nameCell(r) {
+	const cell = make("td");
+	cell.title = r.url;
+	let url;
+	try { url = new URL(r.url); } catch (e) { url = null; }
+	if (url)
+		cell.append((url.pathname.split("/").filter(Boolean).pop() || "/") + url.search, make("span", "host", url.host));
+	else
+		cell.textContent = r.url;
+	return cell;
+}
+
+// A request's time as a bar, against the longest shown; a WebSocket's message count.
+function barCell(r, longest) {
+	const cell = make("td");
+	if (!isSocket(r)) {
+		const bar = make("div", "bar");
+		bar.style.width = ((r.duration || 0) / longest * 100) + "%";
+		cell.append(bar);
+	} else if (r.messages)
+		cell.textContent = r.messages + " message" + (r.messages === 1 ? "" : "s");
+	return cell;
 }
 
 function renderRequest() {
@@ -1071,145 +992,97 @@ function renderRequest() {
 	const list = details.querySelector(".message-list");
 	net.list = list && list.dataset.key === net.selected
 		? { follow: list.scrollTop + list.clientHeight >= list.scrollHeight - 4, top: list.scrollTop } : null;
-	details.textContent = "";
-	const h = document.createElement("h2");
-	h.textContent = r.method + " " + statusText(r);
-	const where = document.createElement("div");
-	where.className = "where";
-	where.textContent = r.url;
-	where.style.wordBreak = "break-all";
-	const tabs = document.createElement("div");
-	tabs.className = "subtabs";
+
 	const views = isSocket(r) ? [["headers", "Headers"], ["messages", "Messages" + (r.messages ? " (" + r.messages + ")" : "")]]
 		: [["headers", "Headers"], ["request", "Request"], ["response", "Response"]];
 	if (!views.some(([view]) => view === net.view))
 		net.view = "headers";
+	const tabs = make("div", "subtabs");
 	for (const [view, label] of views) {
-		const b = document.createElement("button");
-		b.textContent = label;
+		const b = make("button", null, label);
 		b.setAttribute("aria-selected", net.view === view);
 		b.addEventListener("click", () => { net.view = view; renderRequest(); });
 		tabs.append(b);
 	}
-	details.append(h, where, tabs);
-
-	const table = pairs => {
-		const t = document.createElement("table");
-		const body = t.createTBody();
-		for (const [k, v] of pairs) {
-			const row = body.insertRow();
-			row.insertCell().textContent = k;
-			row.insertCell().textContent = v;
-		}
-		details.append(t);
-	};
-	const heading = text => { const h4 = document.createElement("h4"); h4.textContent = text; details.append(h4); };
-	const text = (value, empty) => {
-		if (value == null || value === "") {
-			const p = document.createElement("p");
-			p.className = "none";
-			p.textContent = empty;
-			details.append(p);
-			return;
-		}
-		let shown = value;
-		try { shown = JSON.stringify(JSON.parse(value), null, 2); } catch (e) { }
-		const pre = document.createElement("pre");
-		pre.textContent = shown;
-		details.append(pre);
-	};
-
-	if (isSocket(r)) {
-		renderSocket(r, details, table, heading, text);
-		pane.scrollTop = scroll;
-		return;
-	}
-	if (net.view === "headers") {
-		heading("General");
-		table([["Address", r.url], ["Method", r.method], ["Status", r.status == null ? "pending" : (r.failed ? "failed (no answer)" : r.status + " " + (r.statusText || ""))],
-			["Started", r.started ? new Date(r.started).toLocaleTimeString() : "–"], ["Time", r.duration == null ? "–" : r.duration + " ms"], ["Size", bytes(r.size)]]);
-		heading("Response headers");
-		const response = headerPairs(r.responseHeaders);
-		response.length ? table(response) : text(null, r.status == null ? "Not answered yet." : "None.");
-		heading("Request headers");
-		const request = Object.entries(r.requestHeaders || {});
-		request.length ? table(request) : text(null, "None set by the app.");
-	} else if (net.view === "request")
-		text(r.requestBody, "No body.");
-	else
-		text(r.responseBody, r.status == null ? "Not answered yet." : "No body.");
+	const where = make("div", "where", r.url);
+	where.style.wordBreak = "break-all";
+	details.replaceChildren(make("h2", null, r.method + " " + statusText(r)), where, tabs);
+	(isSocket(r) ? renderSocket : renderHttp)(r, details);
 	pane.scrollTop = scroll;
 }
 
-function seconds(ms) {
-	return ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(ms < 60000 ? 1 : 0) + " s";
+// A request's or message's body, indented if it is JSON.
+function bodyOf(value, empty) {
+	if (value == null || value === "")
+		return none(empty);
+	let shown = value;
+	try { shown = JSON.stringify(JSON.parse(value), null, 2); } catch (e) { }
+	return make("pre", null, shown);
 }
 
-function renderSocket(r, details, table, heading, text) {
+function requestHeaders(r) {
+	const headers = Object.entries(r.requestHeaders || {});
+	return [make("h4", null, "Request headers"), headers.length ? pairs(headers) : none("None set by the app.")];
+}
+
+function renderHttp(r, details) {
+	if (net.view === "request")
+		details.append(bodyOf(r.requestBody, "No body."));
+	else if (net.view === "response")
+		details.append(bodyOf(r.responseBody, r.status == null ? "Not answered yet." : "No body."));
+	else {
+		const response = headerPairs(r.responseHeaders);
+		details.append(make("h4", null, "General"),
+			pairs([["Address", r.url], ["Method", r.method], ["Status", r.status == null ? "pending" : (r.failed ? "failed (no answer)" : r.status + " " + (r.statusText || ""))],
+				["Started", r.started ? new Date(r.started).toLocaleTimeString() : "–"], ["Time", r.duration == null ? "–" : r.duration + " ms"], ["Size", bytes(r.size)]]),
+			make("h4", null, "Response headers"),
+			response.length ? pairs(response) : none(r.status == null ? "Not answered yet." : "None."),
+			...requestHeaders(r));
+	}
+}
+
+function renderSocket(r, details) {
 	if (net.view === "headers") {
-		heading("General");
-		const state = r.failed ? "failed: " + (r.statusText || "") : r.closed ? "closed" : r.status === 101 ? "101 Switching Protocols (open)" : "connecting";
-		table([["Address", r.url], ["Status", state],
-			["Started", r.started ? new Date(r.started).toLocaleTimeString() + (r.late ? " (seen first then; it opened before this page)" : "") : "–"],
-			["Open for", r.duration == null ? (r.status === 101 ? "still open" : "–") : seconds(r.duration)],
-			["Messages", String(r.messages || 0)], ["Size", bytes(r.size)]]);
-		heading("Request headers");
-		const request = Object.entries(r.requestHeaders || {});
-		request.length ? table(request) : text(null, "None set by the app.");
+		const status = r.failed ? "failed: " + (r.statusText || "") : r.closed ? "closed" : r.status === 101 ? "101 Switching Protocols (open)" : "connecting";
+		details.append(make("h4", null, "General"),
+			pairs([["Address", r.url], ["Status", status],
+				["Started", r.started ? new Date(r.started).toLocaleTimeString() + (r.late ? " (seen first then; it opened before this page)" : "") : "–"],
+				["Open for", r.duration == null ? (r.status === 101 ? "still open" : "–") : seconds(r.duration)],
+				["Messages", String(r.messages || 0)], ["Size", bytes(r.size)]]),
+			...requestHeaders(r));
 		return;
 	}
 	const list = r.messageList || [];
 	if (!list.length) {
-		text(null, r.status === 101 || r.closed ? "No messages yet." : "Not open yet.");
+		details.append(none(r.status === 101 || r.closed ? "No messages yet." : "Not open yet."));
 		return;
 	}
-	if (r.messages > list.length) {
-		const p = document.createElement("p");
-		p.className = "none";
-		p.textContent = `The latest ${list.length} of ${r.messages} messages.`;
-		details.append(p);
-	}
-	const box = document.createElement("div");
-	box.className = "message-list";
-	box.dataset.key = net.selected;
-	const t = document.createElement("table");
-	t.className = "messages";
-	const colgroup = document.createElement("colgroup");
-	for (const width of ["2.8em", "auto", "5.5em", "6.5em"]) {
-		const col = document.createElement("col");
-		col.style.width = width;
-		colgroup.append(col);
-	}
-	t.append(colgroup);
-	const body = t.createTBody();
+	if (r.messages > list.length)
+		details.append(none(`The latest ${list.length} of ${r.messages} messages.`));
+	const table = make("table", "messages");
+	table.append(colgroup(["2.8em", "auto", "5.5em", "6.5em"]));
+	const rows = table.createTBody();
 	const first = r.messages - list.length;
 	list.forEach((m, i) => {
 		const n = first + i;
-		const row = body.insertRow();
+		const row = rows.insertRow();
 		if (net.message === n)
 			row.className = "selected";
-		const way = row.insertCell();
-		way.textContent = m.out ? "↑" : "↓";
+		const way = make("td", null, m.out ? "↑" : "↓");
 		way.title = m.out ? "Sent" : "Received";
-		const content = row.insertCell();
-		content.textContent = m.text;
+		const content = make("td", null, m.text);
 		content.title = m.text.length > 300 ? m.text.substring(0, 300) + "…" : m.text;
-		const size = row.insertCell();
-		size.className = "num";
-		size.textContent = bytes(m.size);
-		const at = row.insertCell();
-		at.className = "num";
-		at.textContent = "+" + seconds(m.t);
+		row.append(way, content, make("td", "num", bytes(m.size)), make("td", "num", "+" + seconds(m.t)));
 		row.addEventListener("click", () => { net.message = net.message === n ? null : n; renderRequest(); });
 	});
-	box.append(t);
+	const box = make("div", "message-list");
+	box.dataset.key = net.selected;
+	box.append(table);
 	details.append(box);
 	box.scrollTop = !net.list || net.list.follow ? box.scrollHeight : net.list.top;
-	const chosen = list[net.message - first];
-	if (chosen && !chosen.binary) {
-		heading((chosen.out ? "Sent" : "Received") + " at +" + seconds(chosen.t));
-		text(chosen.text, "Empty.");
-	}
+	const chosen = net.message != null ? list[net.message - first] : null;
+	if (chosen && !chosen.binary)
+		details.append(make("h4", null, (chosen.out ? "Sent" : "Received") + " at +" + seconds(chosen.t)), bodyOf(chosen.text, "Empty."));
 }
 
 $("filter").addEventListener("input", () => renderRequests());
@@ -1221,8 +1094,10 @@ $("failed-only").addEventListener("click", e => {
 $("clear").addEventListener("click", async () => {
 	await post("/network/clear");
 	net.selected = null;
-	$("request").innerHTML = '<p class="none">Cleared.</p>';
+	$("request").replaceChildren(none("Cleared."));
 });
+
+// ---- Controls
 
 $("window").addEventListener("change", e => { state.window = +e.target.value; render(); });
 $("pause").addEventListener("click", e => {
@@ -1236,11 +1111,9 @@ $("pause").addEventListener("click", e => {
 document.querySelector("details.table").addEventListener("toggle", () => render());
 $("build").addEventListener("change", e => $("log").classList.toggle("with-build", e.target.checked));
 window.addEventListener("resize", () => render());
-// The tab in the address (#elements, #log), so it can be bookmarked.
+// A tab in the address (#elements, #network, #log) opens it.
 if (["#elements", "#network", "#log"].includes(location.hash))
 	showTab(location.hash.substring(1));
-for (const b of document.querySelectorAll("nav button"))
-	b.addEventListener("click", () => history.replaceState(null, "", b.dataset.tab === "performance" ? "#" : "#" + b.dataset.tab));
 poll();
 </script>
 </body>

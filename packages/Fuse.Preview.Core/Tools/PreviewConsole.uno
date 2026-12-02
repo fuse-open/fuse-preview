@@ -8,8 +8,6 @@ using Fuse.Scripting;
 
 namespace Outracks.Simulator.Client
 {
-	using Protocol;
-
 	// Runs JavaScript that 'fuse-preview js' sends, in the global scope, so variables it declares
 	// are there for the next run, as in a console; require() is made global for it, to reach
 	// FuseJS modules and the app's own files. Each run is a JavaScript element in a collapsed

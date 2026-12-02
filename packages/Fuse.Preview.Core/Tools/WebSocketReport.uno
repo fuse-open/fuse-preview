@@ -4,8 +4,6 @@ using Fuse.WebSocket;
 
 namespace Outracks.Simulator.Client
 {
-	using Protocol;
-
 	// Reports the app's WebSockets to the host while the dashboard is open (AppNetwork), as
 	// HttpReport does requests: each socket is one entry, and each message adds to it.
 	// Fuse.WebSockets calls it only in preview builds (WebSocketObserver); it is left out for a
@@ -40,22 +38,15 @@ namespace Outracks.Simulator.Client
 
 		public void Opened(WebSocketClient socket)
 		{
-			var s = Find(socket, false);
-			Send(s, ",\"status\":101,\"statusText\":\"open\"");
+			NetworkLog.Send(Find(socket, false).Id, ",\"status\":101,\"statusText\":\"open\"");
 		}
 
 		public void Message(WebSocketClient socket, bool outgoing, string text, byte[] data)
 		{
 			var s = Find(socket, false);
 			var size = text != null ? Uno.Text.Utf8.GetBytes(text).Length : data != null ? data.Length : 0;
-			string shown;
-			if (text == null)
-				shown = "(binary, " + size + " bytes)";
-			else if (text.Length > Limit)
-				shown = text.Substring(0, Limit) + "\n... (" + text.Length + " characters in all)";
-			else
-				shown = text;
-			Send(s, ",\"message\":{\"t\":" + Math.Floor(NetworkLog.Now - s.At)
+			var shown = text != null ? NetworkLog.Cut(text, Limit) : "(binary, " + size + " bytes)";
+			NetworkLog.Send(s.Id, ",\"message\":{\"t\":" + NetworkLog.Since(s.At)
 				+ ",\"out\":" + (outgoing ? "true" : "false")
 				+ ",\"binary\":" + (text == null ? "true" : "false")
 				+ ",\"size\":" + size
@@ -66,8 +57,8 @@ namespace Outracks.Simulator.Client
 		{
 			var s = Find(socket, false);
 			s.Failed = true;
-			Send(s, ",\"failed\":true,\"statusText\":" + AppQueries.Quote(string.IsNullOrEmpty(error) ? "failed" : error)
-				+ ",\"duration\":" + Math.Floor(NetworkLog.Now - s.At));
+			NetworkLog.Send(s.Id, ",\"failed\":true,\"statusText\":" + AppQueries.Quote(string.IsNullOrEmpty(error) ? "failed" : error)
+				+ ",\"duration\":" + NetworkLog.Since(s.At));
 		}
 
 		// A socket that failed is closed after; its error stays.
@@ -77,7 +68,7 @@ namespace Outracks.Simulator.Client
 			lock (_lock)
 				_sockets.Remove(socket);
 			if (!s.Failed)
-				Send(s, ",\"closed\":true,\"statusText\":\"closed\",\"duration\":" + Math.Floor(NetworkLog.Now - s.At));
+				NetworkLog.Send(s.Id, ",\"closed\":true,\"statusText\":\"closed\",\"duration\":" + NetworkLog.Since(s.At));
 		}
 
 		// The socket's entry; one seen first now, as it was opened before the dashboard was,
@@ -98,18 +89,12 @@ namespace Outracks.Simulator.Client
 			var protocols = "";
 			foreach (var p in socket.Protocols)
 				protocols += (protocols.Length > 0 ? ", " : "") + p;
-			Application.Instance.SendToHost(new AppNetwork("{\"id\":" + AppQueries.Quote(s.Id)
-				+ ",\"kind\":\"websocket\",\"method\":\"GET\""
+			NetworkLog.Send(s.Id, ",\"kind\":\"websocket\",\"method\":\"GET\""
 				+ ",\"url\":" + AppQueries.Quote(socket.Uri)
 				+ ",\"started\":" + Math.Floor(s.At)
 				+ ",\"requestHeaders\":" + (protocols.Length > 0 ? "{\"Sec-WebSocket-Protocol\":" + AppQueries.Quote(protocols) + "}" : "{}")
-				+ (connecting ? "" : ",\"status\":101,\"statusText\":\"open\",\"late\":true") + "}"));
+				+ (connecting ? "" : ",\"status\":101,\"statusText\":\"open\",\"late\":true"));
 			return s;
-		}
-
-		static void Send(Socket s, string fields)
-		{
-			Application.Instance.SendToHost(new AppNetwork("{\"id\":" + AppQueries.Quote(s.Id) + fields + "}"));
 		}
 	}
 }

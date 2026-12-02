@@ -35,9 +35,9 @@ namespace Fuse.Preview
 		readonly IDesignState _design;
 		readonly PreviewEvents _events;
 		readonly Action<AppSession, ElementSelected> _onSelected;
+		readonly Func<AppQuery, IBinaryMessage> _ask;
 		// What the app reports for the dashboard: AppMetrics and AppNetwork.
 		readonly Action<AppSession, IBinaryMessage> _onReport;
-		readonly Func<AppQuery, IBinaryMessage> _ask;
 
 		// Questions sent to the app (Ask), by id, until it answers or disconnects.
 		readonly ConcurrentDictionary<int, TaskCompletionSource<AppAnswer>> _questions = new ConcurrentDictionary<int, TaskCompletionSource<AppAnswer>>();
@@ -65,10 +65,6 @@ namespace Fuse.Preview
 			PreviewEvents events, Action<AppSession, ElementSelected> onSelected, Func<AppQuery, IBinaryMessage> ask,
 			Action<AppSession, IBinaryMessage> onReport)
 		{
-			_onReport = onReport;
-			_events = events;
-			_onSelected = onSelected;
-			_ask = ask;
 			_client = client;
 			_connection = connection;
 			_projectPath = projectPath;
@@ -78,6 +74,10 @@ namespace Fuse.Preview
 			_changes = changes;
 			_rebuilds = rebuilds;
 			_design = design;
+			_events = events;
+			_onSelected = onSelected;
+			_ask = ask;
+			_onReport = onReport;
 			_client.SendTimeout = SendTimeoutMilliseconds;
 		}
 

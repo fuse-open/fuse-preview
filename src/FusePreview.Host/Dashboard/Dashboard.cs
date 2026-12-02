@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -29,14 +30,15 @@ namespace Fuse.Preview
 		void Reveal(string file, int line);
 	}
 
-	// A page on this machine (http://127.0.0.1:<port>/) with two views of the apps:
+	// A page on this machine (http://127.0.0.1:<port>/) with views of the apps:
 	// - Performance: what each connected app sends while the page is open (AppMetrics: memory,
-	//   frame rate, slow frames, elements), with what the preview printed: reloads, rebuilds and
-	//   errors as marks on the charts, and the log. The apps measure only while someone looks:
-	//   the first request turns the metrics on, and they go off a while after the last.
+	//   frame rate, slow frames, elements), with reloads, rebuilds and errors the preview printed
+	//   as marks on the charts. The apps measure only while someone looks: the first request
+	//   turns the metrics on, and they go off a while after the last.
 	// - Elements: an app's element tree and one element's properties, as a browser's inspector;
 	//   an element tapped in design mode is selected, and one selected is outlined in the apps.
 	// - Network: the apps' HTTP requests and WebSockets while the page is open (AppNetwork).
+	// - Log: what the preview printed.
 	// Requests that change something are POSTs with an X-Fuse-Preview header, which a page from
 	// elsewhere cannot send; and only requests addressed to this host are answered.
 	public sealed class Dashboard : IDisposable
@@ -52,7 +54,7 @@ namespace Fuse.Preview
 		readonly TcpListener _listener;
 		readonly IDashboardHost _host;
 		readonly string _title;
-		readonly JsonObject[] _missingHooks;
+		readonly JsonArray _missingHooks;
 		readonly Stopwatch _clock = Stopwatch.StartNew();
 		readonly object _lock = new object();
 		readonly Dictionary<object, App> _apps = new Dictionary<object, App>();
@@ -81,21 +83,13 @@ namespace Fuse.Preview
 			public int Id;
 			public string Device = "";
 			public bool Connected = true;
+			// Its connect event is shown once, at its first metrics.
+			public bool Announced;
 			public readonly Queue<double[]> Samples = new Queue<double[]>();
+			public string Name => Device.Length > 0 ? Device : "An app";
 		}
 
-		readonly struct Event
-		{
-			public readonly double Time;
-			public readonly string Kind, Text;
-
-			public Event(double time, string kind, string text)
-			{
-				Time = time;
-				Kind = kind;
-				Text = text;
-			}
-		}
+		readonly record struct Event(double Time, string Kind, string Text);
 
 		// hooks: the LibraryHooks defines the apps are built with, so the Network tab can say what
 		// it cannot show; null for all.
@@ -103,8 +97,8 @@ namespace Fuse.Preview
 		{
 			_host = host;
 			_title = title;
-			_missingHooks = LibraryHooks.All.Where(h => hooks != null && !hooks.Contains(h.Define))
-				.Select(h => new JsonObject { ["shows"] = h.Shows, ["needs"] = h.Needs }).ToArray();
+			_missingHooks = new JsonArray(LibraryHooks.All.Where(h => hooks != null && !hooks.Contains(h.Define))
+				.Select(h => (JsonNode)new JsonObject { ["shows"] = h.Shows, ["needs"] = h.Needs }).ToArray());
 			_listener = Listen(port);
 			Url = "http://127.0.0.1:" + ((IPEndPoint)_listener.LocalEndpoint).Port + "/";
 			new Thread(AcceptLoop) { IsBackground = true, Name = "fuse-preview dashboard" }.Start();
@@ -117,16 +111,19 @@ namespace Fuse.Preview
 		{
 			try
 			{
-				var listener = new TcpListener(IPAddress.Loopback, port);
-				listener.Start();
-				return listener;
+				return Started(port);
 			}
 			catch (SocketException)
 			{
-				var listener = new TcpListener(IPAddress.Loopback, 0);
-				listener.Start();
-				return listener;
+				return Started(0);
 			}
+		}
+
+		static TcpListener Started(int port)
+		{
+			var listener = new TcpListener(IPAddress.Loopback, port);
+			listener.Start();
+			return listener;
 		}
 
 		double Now => _clock.Elapsed.TotalSeconds;
@@ -143,7 +140,7 @@ namespace Fuse.Preview
 		}
 
 		// A request starting, or its end, merged into what came of it before.
-		public void AddRequest(object session, string json)
+		void AddRequest(object session, string json)
 		{
 			JsonObject report;
 			try
@@ -191,8 +188,9 @@ namespace Fuse.Preview
 			socket["size"] = ((long?)socket["size"] ?? 0) + ((long?)message["size"] ?? 0);
 		}
 
-		// {"cleared","change","missing":[{"shows","needs"}...],"reporting","requests":[...]}: the requests changed after change since, unless
-		// they were cleared since (cleared differs), then all.
+		// {"cleared","change","missing":[{"shows","needs"}...],"reporting","requests":[...]}: the
+		// requests changed after change since, unless they were cleared since (cleared differs),
+		// then all. missing is what the apps' libraries cannot report, reporting how many can.
 		internal string Requests(int since, int cleared)
 		{
 			lock (_lock)
@@ -201,8 +199,8 @@ namespace Fuse.Preview
 				return new JsonObject
 				{
 					["cleared"] = _cleared,
-					["missing"] = new JsonArray(_missingHooks.Select(h => (JsonNode)h.DeepClone()).ToArray()),
-					["reporting"] = LibraryHooks.All.Length - _missingHooks.Length,
+					["missing"] = _missingHooks.DeepClone(),
+					["reporting"] = LibraryHooks.All.Length - _missingHooks.Count,
 					["change"] = _requestChange,
 					["requests"] = new JsonArray(_requests.Where(r => all || (int)r["change"] > since).Select(r => r.DeepClone()).ToArray()),
 				}.ToJsonString();
@@ -223,9 +221,12 @@ namespace Fuse.Preview
 			lock (_lock)
 			{
 				var app = AppOf(session);
-				if (app.Device.Length == 0)
-					AddEvent("connect", (metrics.Device.Length > 0 ? metrics.Device : "An app") + " connected");
-				app.Device = metrics.Device;
+				app.Device = metrics.Device ?? "";
+				if (!app.Announced)
+				{
+					app.Announced = true;
+					AddEvent("connect", app.Name + " connected");
+				}
 				app.Samples.Enqueue(new[] { Now, metrics.Memory, metrics.Fps, metrics.Longest, metrics.Slow, metrics.Elements });
 				while (app.Samples.Count > KeptSamples)
 					app.Samples.Dequeue();
@@ -265,7 +266,7 @@ namespace Fuse.Preview
 				if (_apps.TryGetValue(session, out var app) && app.Connected)
 				{
 					app.Connected = false;
-					AddEvent("connect", (app.Device.Length > 0 ? app.Device : "An app") + " disconnected");
+					AddEvent("connect", app.Name + " disconnected");
 				}
 			}
 		}
@@ -359,7 +360,7 @@ namespace Fuse.Preview
 			}
 		}
 
-		// One GET a connection: the page, or its data.
+		// One request a connection.
 		void Serve(TcpClient client)
 		{
 			using (client)
@@ -390,37 +391,37 @@ namespace Fuse.Preview
 		}
 
 		const string Json = "application/json";
+		static readonly (string, string, string) NoContent = ("204 No Content", "text/plain", "");
+		static readonly (string, string, string) NotFound = ("404 Not Found", "text/plain", "Not found");
 
 		// The status, content type and body of the answer to a request.
 		(string, string, string) Answer(string method, string path, Dictionary<string, string> query, Dictionary<string, string> headers)
 		{
 			// A page elsewhere that made its name point here (DNS rebinding) sends its own name.
-			var authority = new Uri(Url).Authority;
-			if (!headers.TryGetValue("Host", out var host) || (host != authority && host != "localhost:" + new Uri(Url).Port))
+			var url = new Uri(Url);
+			if (!headers.TryGetValue("Host", out var host) || (host != url.Authority && host != "localhost:" + url.Port))
 				return ("421 Misdirected Request", "text/plain", "This dashboard answers " + Url + " only.");
 
 			if (method == "POST")
 			{
 				if (!headers.ContainsKey("X-Fuse-Preview"))
 					return ("403 Forbidden", "text/plain", "Changes come from the dashboard only.");
-				var file = query.TryGetValue("file", out var f) ? f : "";
-				var line = (int)Number(query, "line", 0);
 				switch (path)
 				{
 					case "/highlight":
-						_host.Highlight(file, line);
-						return ("204 No Content", "text/plain", "");
+						_host.Highlight(Text(query, "file"), (int)Number(query, "line", 0));
+						return NoContent;
 					case "/reveal":
-						_host.Reveal(file, line);
-						return ("204 No Content", "text/plain", "");
+						_host.Reveal(Text(query, "file"), (int)Number(query, "line", 0));
+						return NoContent;
 					case "/design":
-						_host.SetDesignMode(query.TryGetValue("on", out var on) && on == "true");
-						return ("204 No Content", "text/plain", "");
+						_host.SetDesignMode(Text(query, "on") == "true");
+						return NoContent;
 					case "/network/clear":
 						ClearRequests();
-						return ("204 No Content", "text/plain", "");
+						return NoContent;
 				}
-				return ("404 Not Found", "text/plain", "Not found");
+				return NotFound;
 			}
 			if (method != "GET")
 				return ("405 Method Not Allowed", "text/plain", "GET or POST only");
@@ -437,9 +438,9 @@ namespace Fuse.Preview
 				case "/tree":
 					return AskApp(query, AppQuery.Tree, "");
 				case "/inspect":
-					return AskApp(query, AppQuery.Inspect, query.TryGetValue("target", out var target) ? target : "");
+					return AskApp(query, AppQuery.Inspect, Text(query, "target"));
 			}
-			return ("404 Not Found", "text/plain", "Not found");
+			return NotFound;
 		}
 
 		// An app's answer as JSON, or {"error"} saying why there is none.
@@ -465,9 +466,11 @@ namespace Fuse.Preview
 			return query;
 		}
 
+		static string Text(Dictionary<string, string> query, string name) =>
+			query.TryGetValue(name, out var text) ? text : "";
+
 		static double Number(Dictionary<string, string> query, string name, double otherwise) =>
-			query.TryGetValue(name, out var text) && double.TryParse(text, System.Globalization.NumberStyles.Float,
-				System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : otherwise;
+			double.TryParse(Text(query, name), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : otherwise;
 
 		static void Respond(Stream stream, string status, string type, string body)
 		{
