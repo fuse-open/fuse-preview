@@ -7,12 +7,14 @@ import { tree, showLabel } from "./elements.js";
 import { editor } from "./editors.js";
 
 // What the app works out itself, which cannot be set.
-const READ_ONLY = new Set(["ActualSize", "ActualPosition", "IsVisible"]);
+const READ_ONLY = new Set(["IsVisible"]);
+
+// Shown in the box model rather than as rows.
+const IN_BOX = new Set(["ActualSize", "ActualPosition"]);
 
 // The inspector's sections, and the properties in each; others go last.
 const SECTIONS = [
-	["Layout", ["ActualSize", "ActualPosition", "Width", "Height", "MinWidth", "MinHeight", "MaxWidth", "MaxHeight",
-		"Margin", "Padding", "Alignment", "Layer"]],
+	["Layout", ["Width", "Height", "MinWidth", "MinHeight", "MaxWidth", "MaxHeight", "Margin", "Padding", "Alignment", "Layer"]],
 	["Text", ["Value", "FontSize", "TextWrapping", "TextAlignment"]],
 	["Appearance", ["Color", "CornerRadius", "Opacity", "Visibility", "IsVisible", "ClipToBounds"]],
 	["Interaction", ["IsEnabled", "HitTestMode"]],
@@ -119,7 +121,7 @@ function refresh(node, answer) {
 // change sets it in the app (until it reloads) and shows the element again; Escape puts the
 // values back.
 function properties(node, answer) {
-	const all = answer.properties || [];
+	const all = (answer.properties || []).filter(([name]) => !IN_BOX.has(name));
 	const wrapper = make("div", "properties");
 	const placed = new Set();
 	const sections = SECTIONS.map(([title, names]) => {
@@ -137,10 +139,55 @@ function properties(node, answer) {
 		const body = table.createTBody();
 		for (const [name, value] of rows)
 			property(body.insertRow(), node, answer, name, value);
-		wrapper.append(make("h4", null, title), table);
+		wrapper.append(make("h4", null, title));
+		if (title === "Layout")
+			wrapper.append(boxModel(answer));
+		wrapper.append(table);
 	}
 	wrapper.append(make("p", "hint", "Changes apply to the running app until it reloads (bindings and animations may set them again); save them to keep them."));
 	return wrapper;
+}
+
+// Where the element is and the space around it, as a browser's inspector draws it: its
+// position in its parent, its margin, its padding and its size. A number in the margin or the
+// padding goes to its field below.
+function boxModel(answer) {
+	const values = new Map(answer.properties || []);
+	const size = values.get("ActualSize");
+	if (!size)
+		return make("div");
+	const sides = name => (values.get(name) || "0, 0, 0, 0").split(",").map(n => n.trim());
+	const [x, y] = (values.get("ActualPosition") || "").split(",").map(n => n.trim());
+
+	// A layer: its name, a value on each side ([left, top, right, bottom]), and what is inside.
+	const layer = (name, [left, top, right, bottom], inside, field) => {
+		const box = make("div", "layer " + name);
+		box.append(make("span", "name", name));
+		for (const [side, value] of [["top", top], ["left", left], ["right", right], ["bottom", bottom]]) {
+			const shown = value == null || value === "" || Number(value) === 0 ? "–" : value;
+			const cell = make("span", "side " + side, shown);
+			if (field) {
+				cell.classList.add("editable");
+				cell.title = `${field} ${side}: ${value}`;
+				cell.addEventListener("click", () => {
+					const input = $("details").querySelector(`[aria-label="${field} ${side}"]`);
+					input?.focus();
+					input?.select();
+				});
+			}
+			box.append(cell);
+		}
+		box.append(inside);
+		return box;
+	};
+	const content = make("div", "content", size);
+	const padding = layer("padding", sides("Padding"), content, "Padding");
+	const margin = layer("margin", sides("Margin"), padding, "Margin");
+	const position = layer("position", [x, y, null, null], margin);
+	position.title = "Where it is in its parent, in points";
+	const model = make("div", "box-model");
+	model.append(position);
+	return model;
 }
 
 function property(row, node, answer, name, value) {

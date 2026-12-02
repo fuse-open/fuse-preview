@@ -24,6 +24,26 @@
 .changes .problem { flex-basis: 100%; color: var(--critical); }
 .properties tr.changed td:first-child::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--s1); margin: 0 6px 1px -12px; }
 
+/* The box model: position, margin, padding and size, one inside the other, each layer as
+   wide on every side so they nest evenly whatever the numbers */
+.box-model { --side: 46px; --edge: 22px; display: flex; justify-content: center; margin: 6px 0 10px; font: 11.5px var(--mono); color: var(--ink); }
+.box-model .layer { position: relative; display: grid; grid-template: ". top ." var(--edge) "left inner right" 1fr ". bottom ." var(--edge) / var(--side) 1fr var(--side);
+	align-items: center; justify-items: center; border-radius: 4px; }
+.box-model .layer > .name { position: absolute; top: 3px; left: 7px; font: 10.5px system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink-2); }
+.box-model .layer > .side { max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 1px 3px; border-radius: 3px; white-space: nowrap; }
+.box-model .layer > .top { grid-area: top; }
+.box-model .layer > .left { grid-area: left; }
+.box-model .layer > .right { grid-area: right; }
+.box-model .layer > .bottom { grid-area: bottom; }
+.box-model .layer > .layer { grid-area: inner; justify-self: stretch; align-self: stretch; }
+.box-model .editable { cursor: pointer; }
+.box-model .editable:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.box-model .position { border: 1px dashed var(--axis); width: 100%; max-width: 380px; }
+.box-model .margin { background: color-mix(in srgb, var(--s4) 22%, var(--surface)); border: 1px dashed color-mix(in srgb, var(--s4) 70%, transparent); }
+.box-model .padding { background: color-mix(in srgb, var(--s3) 20%, var(--surface)); border: 1px dashed color-mix(in srgb, var(--s3) 60%, transparent); }
+.box-model .content { grid-area: inner; justify-self: stretch; padding: 7px 6px; text-align: center; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+	background: color-mix(in srgb, var(--s1) 22%, var(--surface)); border: 1px solid color-mix(in srgb, var(--s1) 55%, transparent); }
+
 /* Properties */
 .properties table { table-layout: fixed; }
 .properties td { padding: 2px 0; vertical-align: middle; height: 26px; }
