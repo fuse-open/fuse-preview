@@ -15,7 +15,7 @@ JavaScript modules, with no build step; an edit shows after `dotnet build` and a
 | `js/dom.js` | Helpers for making elements and talking to the host (`getJson`, `post`). |
 | `js/performance.js` | Tiles, charts and the table of samples. |
 | `js/elements.js` | The element tree, design mode, selecting an element. |
-| `js/inspector.js` | The selected element's properties by section, and its data. |
+| `js/inspector.js` | The selected element's properties by section, its data, and saving changes to its UX file (`/save`, `Ux/UxAttributes.cs`). |
 | `js/editors.js` | An editor for each kind of property. |
 | `js/network.js` | Requests and WebSockets, and the one selected. |
 | `js/log.js` | The log. |

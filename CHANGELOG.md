@@ -23,6 +23,9 @@
   per side for margins, padding and corners, and a unit for sizes. Changes last until the
   app reloads, and colors show as UX writes them (`#22aa66`). Buttons and text inputs show their text in the tree, and icon-font
   glyphs show as "icon U+EDFC".
+- What was changed in the inspector can be saved to the element's tag in its UX file
+  (**Save to** `file.ux:line`), keeping the rest of the file as it is, or undone in the
+  app. Values set by bindings are left to the file.
 
 ## 1.0.0 (2026-11-28)
 

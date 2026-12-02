@@ -266,6 +266,14 @@ design mode on (there, with `d`, or from the app's menu) and tap an element in t
 the tab opens with it selected. Select one in the tree, or move with the arrow keys, and
 the apps outline it; **Open in editor** shows its line in your editor.
 
+Its properties can be changed there to try values out: sizes, margins, alignment, colors,
+text and more, each with an editor that suits it, and the app shows the change at once.
+**Save to** writes the changes into the element's tag in its UX file (only that tag
+changes, and an `auto` size removes the attribute), and the app reloads with them; **Undo**
+sets them back in the app. A value set by a binding (`Value="{title}"`) or text written
+between the tags is left to you, with a message saying so. A component's inner element
+is saved in the component's file, so it changes every use of it.
+
 The **Network** tab lists the requests the apps make with Fuse's HTTP client while the
 page is open: the JavaScript's `fetch` and `XMLHttpRequest`, and what Fuse loads
 itself, such as an `<Image Url>`. It shows status, method, address, type, size and

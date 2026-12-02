@@ -11,6 +11,19 @@
 .tree .where { color: var(--muted); margin-left: auto; padding-left: 16px; }
 .tree .hidden .tag, .tree .hidden .name, .tree .hidden .label { color: var(--muted); }
 
+/* Changes made in the app, to save to the UX file or undo */
+.changes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 4px 0 6px; padding: 7px 10px; border-radius: 8px; font-size: 12px;
+	background: color-mix(in srgb, var(--s1) 9%, var(--surface)); border: 1px solid color-mix(in srgb, var(--s1) 25%, transparent);
+	position: sticky; top: 0; z-index: 2; box-shadow: 0 -12px 0 var(--surface); }
+.changes .actions { display: flex; gap: 6px; margin-left: auto; }
+.changes button { font-size: 12px; padding: 2px 10px; }
+.changes button.primary { background: var(--s1); border-color: var(--s1); color: #fff; }
+.changes button:disabled { opacity: 0.5; cursor: default; }
+.changes .saved { color: var(--ink-2); }
+.changes .saved::before { content: "✓ "; color: var(--s3); }
+.changes .problem { flex-basis: 100%; color: var(--critical); }
+.properties tr.changed td:first-child::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--s1); margin: 0 6px 1px -12px; }
+
 /* Properties */
 .properties table { table-layout: fixed; }
 .properties td { padding: 2px 0; vertical-align: middle; height: 26px; }

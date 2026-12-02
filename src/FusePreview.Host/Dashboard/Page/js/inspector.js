@@ -1,5 +1,6 @@
 // The inspector: the element selected in the tree, its properties by section, each with an
-// editor that sets it in the running app, and the data its bindings see.
+// editor that sets it in the running app, and the data its bindings see. What was changed in
+// the app can be saved to the element's UX file, or undone.
 
 import { $, make, none, iconName, post, getJson } from "./dom.js";
 import { tree, showLabel } from "./elements.js";
@@ -17,6 +18,10 @@ const SECTIONS = [
 	["Interaction", ["IsEnabled", "HitTestMode"]],
 ];
 
+// The changes made in the app to the element shown (by app and path): name → { from, to }.
+// saved: the file and line they were last saved to, which the bar says until another change.
+const changes = { key: null, list: new Map(), saved: null, error: null };
+
 export async function inspect(node) {
 	const answer = await getJson(`/inspect?app=${tree.app}&target=${encodeURIComponent(node.path)}`);
 	if (tree.selected === node)
@@ -24,6 +29,9 @@ export async function inspect(node) {
 }
 
 function showInspected(node, answer) {
+	const key = tree.app + "/" + node.path;
+	if (changes.key !== key)
+		Object.assign(changes, { key, list: new Map(), saved: null, error: null });
 	const details = $("details");
 	if (answer.error) {
 		details.replaceChildren(none(answer.error));
@@ -43,12 +51,68 @@ function showInspected(node, answer) {
 	const path = make("span", "path", "path " + (answer.path || "(root)"));
 	path.title = path.textContent;
 	where.append(path);
-	details.replaceChildren(head, where, properties(node, answer), make("h4", null, "Data"));
+	details.replaceChildren(head, where, changeBar(node, answer), properties(node, answer), make("h4", null, "Data"));
 	const data = answer.data || [];
 	if (!data.length)
 		details.append(none("No data context."));
 	for (const context of data)
 		details.append(make("div", "where", "from " + context.from), make("pre", null, context.value));
+}
+
+// What was changed in the app, to save to the element's line or undo; or that it was saved.
+function changeBar(node, answer) {
+	const bar = make("div", "changes");
+	const names = [...changes.list.keys()];
+	if (!names.length) {
+		bar.hidden = !changes.saved;
+		bar.append(make("span", "saved", `Saved to ${changes.saved}; the app reloads with it.`));
+		return bar;
+	}
+	bar.append(make("span", null, `Changed in the app: ${names.join(", ")}`));
+	const save = make("button", "primary", answer.file ? "Save to " + answer.file + ":" + answer.line : "Save");
+	save.disabled = !answer.file;
+	save.title = answer.file ? "Writes these values into the element's tag in the UX file" : "This element was not made from a UX file of the project.";
+	save.addEventListener("click", async () => {
+		save.disabled = true;
+		// UX has no "auto" size: the attribute goes, and the size is worked out again.
+		const list = [...changes.list].map(([name, c]) => [name, c.to === "auto" ? null : c.to]);
+		const result = await (await post(`/save?file=${encodeURIComponent(answer.file)}&line=${answer.line}`
+			+ `&changes=${encodeURIComponent(JSON.stringify(list))}`)).json();
+		if (result.error)
+			changes.error = result.error;
+		else
+			Object.assign(changes, { list: new Map(), saved: answer.file + ":" + answer.line, error: null });
+		refresh(node, answer);
+	});
+	const undo = make("button", null, "Undo");
+	undo.title = "Sets the values back in the app";
+	undo.addEventListener("click", async () => {
+		undo.disabled = true;
+		let last = answer;
+		for (const [name, c] of changes.list) {
+			const result = await (await post(`/set?app=${tree.app}&target=${encodeURIComponent(answer.path || "")}`
+				+ `&name=${encodeURIComponent(name)}&value=${encodeURIComponent(c.from)}`)).json();
+			if (!result.error)
+				last = result;
+		}
+		Object.assign(changes, { list: new Map(), error: null });
+		refresh(node, last);
+	});
+	bar.append(make("span", "actions"));
+	bar.lastChild.append(undo, save);
+	if (changes.error)
+		bar.append(make("div", "problem", changes.error));
+	return bar;
+}
+
+// Shows the element again where the reader was.
+function refresh(node, answer) {
+	if (tree.selected !== node)
+		return;
+	const details = $("details");
+	const scroll = details.scrollTop;
+	showInspected(node, answer);
+	details.scrollTop = scroll;
 }
 
 // The element's properties by section, each that can be set with an editor that suits it: a
@@ -75,12 +139,16 @@ function properties(node, answer) {
 			property(body.insertRow(), node, answer, name, value);
 		wrapper.append(make("h4", null, title), table);
 	}
-	wrapper.append(make("p", "hint", "Changes apply to the running app until it reloads; bindings and animations may set them again."));
+	wrapper.append(make("p", "hint", "Changes apply to the running app until it reloads (bindings and animations may set them again); save them to keep them."));
 	return wrapper;
 }
 
 function property(row, node, answer, name, value) {
 	row.insertCell().textContent = name;
+	if (changes.list.has(name)) {
+		row.className = "changed";
+		row.title = "Was " + changes.list.get(name).from;
+	}
 	const cell = row.insertCell();
 	const icon = iconName(value);
 	if (READ_ONLY.has(name) || icon) {
@@ -111,12 +179,11 @@ function property(row, node, answer, name, value) {
 		node.text = result.text;
 		node.placeholder = result.placeholder;
 		showLabel(node);
+		remember(name, value, wanted);
 		// What was being typed in or chosen keeps the focus in the new table.
 		const details = $("details");
 		const active = details.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null;
-		const scroll = details.scrollTop;
-		showInspected(node, result);
-		details.scrollTop = scroll;
+		refresh(node, result);
 		if (active)
 			details.querySelector(`[aria-label="${active}"]`)?.focus();
 	});
@@ -129,4 +196,14 @@ function property(row, node, answer, name, value) {
 		edit.box.classList.remove("invalid");
 	});
 	cell.append(edit.box, problem);
+}
+
+// A change made in the app, with the value it had before the first; one set back is no change.
+function remember(name, from, to) {
+	const first = changes.list.get(name)?.from ?? from;
+	if (to === first)
+		changes.list.delete(name);
+	else
+		changes.list.set(name, { from: first, to });
+	Object.assign(changes, { saved: null, error: null });
 }

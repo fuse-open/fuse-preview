@@ -28,6 +28,9 @@ namespace Fuse.Preview
 		void Highlight(string file, int line);
 		// Shows a UX line in the editors.
 		void Reveal(string file, int line);
+		// Sets attributes (a null value removes one) of the element whose tag starts on a UX
+		// line, in the file; null when it did, or why not.
+		string SetAttributes(string file, int line, IReadOnlyList<(string Name, string Value)> changes);
 	}
 
 	// A page on this machine (http://127.0.0.1:<port>/) with views of the apps:
@@ -420,6 +423,8 @@ namespace Fuse.Preview
 					case "/network/clear":
 						ClearRequests();
 						return NoContent;
+					case "/save":
+						return Save(query);
 					case "/set":
 						return AskApp(query, AppQuery.Set, Text(query, "target") + "\n" + Text(query, "name") + "\n" + Text(query, "value"));
 				}
@@ -443,6 +448,24 @@ namespace Fuse.Preview
 			return Files.Value.TryGetValue(path == "/" ? "index.html" : path.Substring(1), out var file)
 				? ("200 OK", file.Type, file.Text)
 				: NotFound;
+		}
+
+		// Saves what was tried in the app to the element's UX file: file, line, and changes, a JSON
+		// list of [name, value], with null for a value to remove. {} when saved, or {"error"}.
+		(string, string, string) Save(Dictionary<string, string> query)
+		{
+			List<(string, string)> changes;
+			try
+			{
+				changes = JsonNode.Parse(Text(query, "changes")).AsArray()
+					.Select(c => ((string)c[0], (string)c[1])).ToList();
+			}
+			catch (Exception e) when (e is JsonException || e is InvalidOperationException || e is NullReferenceException)
+			{
+				return ("400 Bad Request", "text/plain", "changes is not a list of [name, value].");
+			}
+			var error = _host.SetAttributes(Text(query, "file"), (int)Number(query, "line", 0), changes);
+			return ("200 OK", Json, error == null ? "{}" : JsonSerializer.Serialize(new { error }));
 		}
 
 		// An app's answer as JSON, or {"error"} saying why there is none.

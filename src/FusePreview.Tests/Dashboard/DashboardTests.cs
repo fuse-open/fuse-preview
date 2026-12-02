@@ -51,6 +51,13 @@ namespace FusePreview.Tests
 				lock (Calls)
 					Calls.Add("reveal " + file + ":" + line);
 			}
+
+			public string SetAttributes(string file, int line, IReadOnlyList<(string Name, string Value)> changes)
+			{
+				lock (Calls)
+					Calls.Add("save " + file + ":" + line + " " + string.Join(", ", changes.Select(c => c.Name + "=" + (c.Value ?? "(removed)"))));
+				return file == "Bound.ux" ? "Value is set by a binding." : null;
+			}
 		}
 
 		sealed class Session
@@ -91,6 +98,20 @@ namespace FusePreview.Tests
 		{
 			Assert.Contains("fuse-preview dashboard", Get(""));
 			Assert.Equal(System.Net.HttpStatusCode.NotFound, _http.GetAsync(_dashboard.Url + "nope").Result.StatusCode);
+		}
+
+		[Fact]
+		public void ChangesAreSavedToTheElementsFile()
+		{
+			var changes = Uri.EscapeDataString("[[\"Margin\",\"8, 0, 8, 0\"],[\"Width\",null]]");
+			var saved = Post("save?file=" + Uri.EscapeDataString("Pages/Home.ux") + "&line=12&changes=" + changes);
+			Assert.Equal("{}", saved.Content.ReadAsStringAsync().Result);
+			Assert.Contains("save Pages/Home.ux:12 Margin=8, 0, 8, 0, Width=(removed)", _host.Calls);
+
+			var bound = Post("save?file=Bound.ux&line=3&changes=" + Uri.EscapeDataString("[[\"Value\",\"x\"]]"));
+			Assert.Contains("binding", bound.Content.ReadAsStringAsync().Result);
+			Assert.Equal(System.Net.HttpStatusCode.BadRequest, Post("save?file=a.ux&line=1&changes=nope").StatusCode);
+			Assert.Equal(System.Net.HttpStatusCode.Forbidden, Post("save?file=a.ux&line=1&changes=[]", fromDashboard: false).StatusCode);
 		}
 
 		[Fact]

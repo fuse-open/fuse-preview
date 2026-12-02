@@ -199,6 +199,30 @@ namespace Fuse.Preview
 			return path.StartsWith(_projectDirectory + Path.DirectorySeparatorChar) && File.Exists(path) ? path : null;
 		}
 
+		string IDashboardHost.SetAttributes(string file, int line, IReadOnlyList<(string Name, string Value)> changes)
+		{
+			var path = UxFilePath(file);
+			if (path == null || !path.EndsWith(".ux", StringComparison.OrdinalIgnoreCase))
+				return file + " is not a UX file of this project, so it is not changed from here.";
+			try
+			{
+				// As it was written: with a byte order mark if it had one.
+				var bytes = File.ReadAllBytes(path);
+				var bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+				var text = new UTF8Encoding(false).GetString(bytes, bom ? 3 : 0, bytes.Length - (bom ? 3 : 0));
+				var changed = UxAttributes.Set(text, line, changes, out var error);
+				if (changed == null)
+					return file + ":" + line + ": " + error;
+				if (changed != text)
+					File.WriteAllText(path, changed, new UTF8Encoding(bom));
+				return null;
+			}
+			catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+			{
+				return "Could not change " + file + ": " + e.Message;
+			}
+		}
+
 		int IDashboardHost.SetMetrics(bool on) => SetTool(PreviewCommand.Metrics, on);
 
 		void IDashboardHost.Highlight(string file, int line) => Highlight(file, line);
