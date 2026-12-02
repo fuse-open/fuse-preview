@@ -271,7 +271,7 @@ namespace Outracks.Simulator.Client
 
 			string error;
 			shown = Find(text, out error) as Element;
-			return shown != null && shown.IsVisible && shown.ActualSize.X > 0 && AppInput.WhyNotShown(shown) == null;
+			return shown != null && shown.IsVisible && AppInput.HasArea(shown) && AppInput.WhyNotShown(shown) == null;
 		}
 
 		// The text an element shows: a Text's value, a Button's text, or an empty TextInput's
