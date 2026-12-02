@@ -14,8 +14,7 @@ namespace Outracks.Simulator.Client
 	// are there for the next run, as in a console; require() is made global for it, to reach
 	// FuseJS modules and the app's own files. Each run is a JavaScript element in a collapsed
 	// panel of the preview's root, outside the app's tree, so its exports never become data
-	// of the app. It answers through this native module, then is removed. The network log
-	// reports requests through it too (network).
+	// of the app. It answers through this native module, then is removed.
 	sealed class PreviewConsole : NativeModule
 	{
 		static PreviewConsole _instance;
@@ -25,7 +24,6 @@ namespace Outracks.Simulator.Client
 		{
 			Resource.SetGlobalKey(this, "FusePreview/Console");
 			AddMember(new NativeFunction("answer", (NativeCallback)OnAnswer));
-			AddMember(new NativeFunction("network", (NativeCallback)OnNetwork));
 		}
 
 		public static void Evaluate(int id, string code)
@@ -88,15 +86,6 @@ namespace Outracks.Simulator.Client
 			else if (!Fuse.Marshal.ToBool(args[1]))
 				Uno.Diagnostics.Log.Error("fuse-preview could not run its JavaScript: " + (args[2] as string));
 			UpdateManager.PostAction(new Removal(id).Run);
-			return null;
-		}
-
-		// On the JavaScript thread: a request starting or ending, as JSON, for the dashboard.
-		object OnNetwork(Fuse.Scripting.Context context, object[] args)
-		{
-			var json = args.Length > 0 ? args[0] as string : null;
-			if (json != null)
-				Application.Instance.SendToHost(new AppNetwork(json));
 			return null;
 		}
 

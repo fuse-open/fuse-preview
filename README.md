@@ -266,11 +266,14 @@ see. Turn design mode on (there, with `d`, or from the app's menu) and tap an el
 in the app: the tab opens with it selected. Select one in the tree, or move with the
 arrow keys, and the apps outline it; **Open in editor** shows its line in your editor.
 
-The **Network** tab lists the requests the apps' JavaScript makes (`fetch` and
-`XMLHttpRequest`) while the page is open: status, method, address, type, size and
-time, with a filter and the failed ones on their own. Select one for its headers and
-its request and response bodies, JSON laid out (bodies are cut at 64 KB). Requests
-made natively, such as an `<Image Url>` loading, do not show.
+The **Network** tab lists the requests the apps make with Fuse's HTTP client while the
+page is open: the JavaScript's `fetch` and `XMLHttpRequest`, and what Fuse loads
+itself, such as an `<Image Url>`. It shows status, method, address, type, size and
+time, with a filter and the failed ones on their own, and for each its headers and its
+request and response bodies, JSON laid out (bodies are cut at 64 KB). It needs a uno
+with `Uno.Net.Http.HttpObserver`, which preview builds only call. What does not use
+that client does not show: WebSockets, a WebView's own requests (Safari's Web
+Inspector and `chrome://inspect` show those), video and map tiles.
 
 ### Breakpoints in JavaScript and TypeScript (iOS)
 

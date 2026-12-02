@@ -441,88 +441,38 @@ namespace Outracks.Simulator.Client
 
 	// Logs the app's network requests ('fuse-preview network on'): fetch and XMLHttpRequest, as
 	// fetch is built on it. Each request is printed when it ends, with its status and time.
-	// The app's network requests (XMLHttpRequest, and fetch, which uses it), logged ('fuse-preview
-	// network on') and reported to the dashboard (AppNetwork) while it is open. XMLHttpRequest is
-	// patched once; what it does after is up to the flags.
+	// The app's network requests: logged ('fuse-preview network on'), for the JavaScript's
+	// XMLHttpRequest and fetch, by patching XMLHttpRequest once; and reported to the dashboard
+	// while it is open, for every request made with Uno.Net.Http (HttpReport).
 	static class NetworkLog
 	{
-		static bool _log;
-		static bool _report;
-
 		public static void Set(bool on)
 		{
-			_log = on;
-			Install();
+			PreviewConsole.Run(
+				"var g = (function() { return this; })();\n" +
+				"var X = g.XMLHttpRequest;\n" +
+				"if (X && !X.prototype.__fusePreviewSend) {\n" +
+				"  var open = X.prototype.open, send = X.prototype.send;\n" +
+				"  X.prototype.__fusePreviewSend = send;\n" +
+				"  X.prototype.open = function(method, url) { this.__fusePreview = { method: method, url: url }; return open.apply(this, arguments); };\n" +
+				"  X.prototype.send = function() {\n" +
+				"    var xhr = this, request = xhr.__fusePreview, started = Date.now();\n" +
+				"    if (g.__fusePreviewNetwork && request) {\n" +
+				"      (function wait() {\n" +
+				"        if (xhr.readyState !== 4) { setTimeout(wait, 50); return; }\n" +
+				"        console.log('Network: ' + request.method + ' ' + request.url + ' -> ' + (xhr.status || 'failed') + ' \\u00b7 ' + (Date.now() - started) + ' ms');\n" +
+				"      })();\n" +
+				"    }\n" +
+				"    return send.apply(this, arguments);\n" +
+				"  };\n" +
+				"}\n" +
+				"g.__fusePreviewNetwork = " + (on ? "true" : "false") + ";\n" +
+				"X ? undefined : console.log('Network: this app has no XMLHttpRequest to log');");
 		}
 
 		public static void Report(bool on)
 		{
-			_report = on;
-			Install();
+			HttpReport.Set(on);
 		}
-
-		static void Install()
-		{
-			PreviewConsole.Run(Patch + "g.__fusePreviewNetwork = { log: " + (_log ? "true" : "false")
-				+ ", report: " + (_report ? "true" : "false") + " };\n"
-				+ "X || !(" + (_log ? "true" : "false") + ") ? undefined : console.log('Network: this app has no XMLHttpRequest to log');");
-		}
-
-		// Each request has an id unique across reloads; bodies are cut at 64 KB.
-		const string Patch =
-			"var g = (function() { return this; })();\n" +
-			"var X = g.XMLHttpRequest;\n" +
-			"if (X && !X.prototype.__fusePreviewSend) {\n" +
-			"  var open = X.prototype.open, send = X.prototype.send, setHeader = X.prototype.setRequestHeader;\n" +
-			"  var preview = require('FusePreview/Console'), next = 1, limit = 65536, run = Date.now().toString(36);\n" +
-			"  var clip = function(s) { if (s == null) return null; s = String(s); return s.length > limit ? s.substring(0, limit) + '\\n... (' + s.length + ' characters in all)' : s; };\n" +
-			"  var flags = function() { return g.__fusePreviewNetwork || {}; };\n" +
-			// fetch reads every answer as an ArrayBuffer; text in one is decoded as UTF-8, without
-			// TextDecoder, which the app's JavaScript may not have.
-			"  var textual = /^\\s*(text\\/|application\\/(json|xml|javascript|x-www-form-urlencoded)|[^;]*\\+(json|xml))/i;\n" +
-			"  var decode = function(buffer) {\n" +
-			"    var bytes = new Uint8Array(buffer), n = Math.min(bytes.length, limit), s = '';\n" +
-			"    for (var i = 0; i < n; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + 8192, n)));\n" +
-			"    try { s = decodeURIComponent(escape(s)); } catch (e) {}\n" +
-			"    return bytes.length > limit ? s + '\\n... (' + bytes.length + ' bytes in all)' : s;\n" +
-			"  };\n" +
-			"  var typeOf = function(headers) { var m = /^content-type:\\s*(.*)$/im.exec(headers || ''); return m ? m[1] : ''; };\n" +
-			"  X.prototype.__fusePreviewSend = send;\n" +
-			"  X.prototype.open = function(method, url) {\n" +
-			"    this.__fusePreview = { id: run + '-' + next++, method: String(method).toUpperCase(), url: String(url), headers: {} };\n" +
-			"    return open.apply(this, arguments);\n" +
-			"  };\n" +
-			"  X.prototype.setRequestHeader = function(name, value) {\n" +
-			"    if (this.__fusePreview) this.__fusePreview.headers[name] = String(value);\n" +
-			"    return setHeader.apply(this, arguments);\n" +
-			"  };\n" +
-			"  X.prototype.send = function(body) {\n" +
-			"    var xhr = this, r = xhr.__fusePreview, on = flags();\n" +
-			"    if (r && (on.log || on.report)) {\n" +
-			"      r.started = Date.now();\n" +
-			"      if (on.report) preview.network(JSON.stringify({ id: r.id, method: r.method, url: r.url, started: r.started, requestHeaders: r.headers,\n" +
-			"        requestBody: body == null ? null : typeof body === 'string' ? clip(body) : '(' + ((body.constructor && body.constructor.name) || typeof body) + ')' }));\n" +
-			"      (function wait() {\n" +
-			"        if (xhr.readyState !== 4) { setTimeout(wait, 50); return; }\n" +
-			"        var ms = Date.now() - r.started, text = null, size = null, now = flags();\n" +
-			// Reading a failed request can throw on Android; whatever it holds, its end is reported.
-			"        var headers = '';\n" +
-			"        try {\n" +
-			"          headers = (xhr.getAllResponseHeaders && xhr.getAllResponseHeaders()) || '';\n" +
-			"          if (!xhr.responseType || xhr.responseType === 'text') { text = clip(xhr.responseText); size = xhr.responseText == null ? 0 : xhr.responseText.length; }\n" +
-			"          else if (xhr.responseType === 'json') { text = clip(JSON.stringify(xhr.response)); size = text ? text.length : 0; }\n" +
-			"          else if (xhr.response && xhr.response.byteLength != null) {\n" +
-			"            size = xhr.response.byteLength;\n" +
-			"            text = textual.test(typeOf(headers)) ? decode(xhr.response) : '(binary, ' + size + ' bytes)';\n" +
-			"          }\n" +
-			"        } catch (e) {}\n" +
-			"        if (now.log) console.log('Network: ' + r.method + ' ' + r.url + ' -> ' + (xhr.status || 'failed') + ' \\u00b7 ' + ms + ' ms');\n" +
-			"        if (now.report) preview.network(JSON.stringify({ id: r.id, status: xhr.status || 0, statusText: xhr.statusText || '', duration: ms,\n" +
-			"          responseHeaders: headers, responseBody: text, size: size, failed: !xhr.status }));\n" +
-			"      })();\n" +
-			"    }\n" +
-			"    return send.apply(this, arguments);\n" +
-			"  };\n" +
-			"}\n";
 	}
 }

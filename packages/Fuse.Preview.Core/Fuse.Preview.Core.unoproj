@@ -24,6 +24,7 @@
 		"Fuse.Nodes",
 		"Uno.Collections",
 		"Uno.Net.Sockets",
+		"Uno.Net.Http",
 		"Fuse.Gestures",
 		"Fuse.Android",
 		"Fuse.iOS",

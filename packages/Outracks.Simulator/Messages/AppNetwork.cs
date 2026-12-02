@@ -4,8 +4,8 @@ using Uno;
 
 namespace Outracks.Simulator.Protocol
 {
-	// From an app while the dashboard is open (PreviewCommand.Metrics): a network request the
-	// app's JavaScript made (XMLHttpRequest, and fetch through it), as JSON, twice: when it
+	// From an app while the dashboard is open (PreviewCommand.Metrics): a network request made
+	// with Uno.Net.Http (the JavaScript's fetch and XMLHttpRequest, images...), as JSON, twice: when it
 	// starts {"id","method","url","started","requestHeaders","requestBody"}, and when it ends
 	// {"id","status","statusText","duration","responseHeaders","responseBody","size","failed"}.
 	public sealed class AppNetwork : IBinaryMessage
