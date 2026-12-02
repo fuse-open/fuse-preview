@@ -9,18 +9,18 @@ namespace Outracks.Simulator.Client
 
 	// Reports every request made with Uno.Net.Http to the host while the dashboard is open
 	// (AppNetwork): the app's JavaScript (XMLHttpRequest, fetch) and what Fuse loads natively,
-	// such as an <Image Url>. Uno calls it only in preview builds (HttpObserver).
-	sealed class HttpReport : IHttpObserver
+	// such as an <Image Url>. Uno calls it only in preview builds (HttpObserver); it is left
+	// out for a uno without it (FUSE_PREVIEW_HTTP, which the host defines when the hook is there).
+	extern(FUSE_PREVIEW_HTTP) sealed class HttpReport : IHttpObserver
 	{
 		public static readonly HttpReport Instance = new HttpReport();
 
 		// Bodies are cut here.
 		const int Limit = 65536;
-		const long UnixEpochTicks = 621355968000000000;
 
 		readonly object _lock = new object();
 		readonly Dictionary<HttpMessageHandlerRequest, Started> _started = new Dictionary<HttpMessageHandlerRequest, Started>();
-		readonly string _run = ((long)Now % 1000000).ToString();
+		readonly string _run = ((long)NetworkLog.Now % 1000000).ToString();
 		int _next;
 
 		sealed class Started
@@ -34,12 +34,6 @@ namespace Outracks.Simulator.Client
 			HttpObserver.Current = on ? Instance : null;
 		}
 
-		// Milliseconds since 1970, as JavaScript's Date.now().
-		internal static double Now
-		{
-			get { return (DateTime.UtcNow.Ticks - UnixEpochTicks) / 10000.0; }
-		}
-
 		public void Sent(HttpMessageHandlerRequest request, string[] headers, byte[] body)
 		{
 			var started = new Started();
@@ -48,7 +42,7 @@ namespace Outracks.Simulator.Client
 				started.Id = _run + "-" + (++_next);
 				_started[request] = started;
 			}
-			started.At = Now;
+			started.At = NetworkLog.Now;
 
 			var json = "{\"id\":" + AppQueries.Quote(started.Id)
 				+ ",\"method\":" + AppQueries.Quote(request.Method)
@@ -90,7 +84,7 @@ namespace Outracks.Simulator.Client
 			var json = "{\"id\":" + AppQueries.Quote(started.Id)
 				+ ",\"status\":" + status
 				+ ",\"statusText\":" + AppQueries.Quote(done ? HttpStatusReasonPhrase.GetFromStatusCode(status) : Reason(state, error))
-				+ ",\"duration\":" + Math.Floor(Now - started.At)
+				+ ",\"duration\":" + Math.Floor(NetworkLog.Now - started.At)
 				+ ",\"responseHeaders\":" + AppQueries.Quote(done ? request.GetResponseHeaders() : "")
 				+ ",\"responseBody\":" + Quoted(body)
 				+ (size >= 0 ? ",\"size\":" + size : "")

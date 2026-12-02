@@ -8,8 +8,9 @@ namespace Outracks.Simulator.Client
 
 	// Reports the app's WebSockets to the host while the dashboard is open (AppNetwork), as
 	// HttpReport does requests: each socket is one entry, and each message adds to it.
-	// Fuse.WebSockets calls it only in preview builds (WebSocketObserver).
-	sealed class WebSocketReport : IWebSocketObserver
+	// Fuse.WebSockets calls it only in preview builds (WebSocketObserver); it is left out for a
+	// fuselibs without it (FUSE_PREVIEW_WEBSOCKETS, which the host defines when the hook is there).
+	extern(FUSE_PREVIEW_WEBSOCKETS) sealed class WebSocketReport : IWebSocketObserver
 	{
 		public static readonly WebSocketReport Instance = new WebSocketReport();
 
@@ -54,7 +55,7 @@ namespace Outracks.Simulator.Client
 				shown = text.Substring(0, Limit) + "\n... (" + text.Length + " characters in all)";
 			else
 				shown = text;
-			Send(s, ",\"message\":{\"t\":" + Math.Floor(HttpReport.Now - s.At)
+			Send(s, ",\"message\":{\"t\":" + Math.Floor(NetworkLog.Now - s.At)
 				+ ",\"out\":" + (outgoing ? "true" : "false")
 				+ ",\"binary\":" + (text == null ? "true" : "false")
 				+ ",\"size\":" + size
@@ -66,7 +67,7 @@ namespace Outracks.Simulator.Client
 			var s = Find(socket, false);
 			s.Failed = true;
 			Send(s, ",\"failed\":true,\"statusText\":" + AppQueries.Quote(string.IsNullOrEmpty(error) ? "failed" : error)
-				+ ",\"duration\":" + Math.Floor(HttpReport.Now - s.At));
+				+ ",\"duration\":" + Math.Floor(NetworkLog.Now - s.At));
 		}
 
 		// A socket that failed is closed after; its error stays.
@@ -76,7 +77,7 @@ namespace Outracks.Simulator.Client
 			lock (_lock)
 				_sockets.Remove(socket);
 			if (!s.Failed)
-				Send(s, ",\"closed\":true,\"statusText\":\"closed\",\"duration\":" + Math.Floor(HttpReport.Now - s.At));
+				Send(s, ",\"closed\":true,\"statusText\":\"closed\",\"duration\":" + Math.Floor(NetworkLog.Now - s.At));
 		}
 
 		// The socket's entry; one seen first now, as it was opened before the dashboard was,
@@ -90,7 +91,7 @@ namespace Outracks.Simulator.Client
 					return s;
 				s = new Socket();
 				s.Id = "ws-" + (++_next);
-				s.At = HttpReport.Now;
+				s.At = NetworkLog.Now;
 				_sockets[socket] = s;
 			}
 

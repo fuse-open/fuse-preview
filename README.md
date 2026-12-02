@@ -278,6 +278,10 @@ WebSockets (the JavaScript's `WebSocket`) show there too, one row each, with the
 them (each cut at 4 KB). A socket opened before the page is listed from its next
 message. This needs a fuselibs with `Fuse.WebSocket.WebSocketObserver`.
 
+With an older uno or fuselibs the app still previews: fuse-preview looks for these hooks
+in the libraries the app builds with and leaves out what it cannot report, and the tab
+and the log say which is missing.
+
 What uses neither does not show: a WebView's own requests (Safari's Web Inspector and
 `chrome://inspect` show those), video and map tiles.
 

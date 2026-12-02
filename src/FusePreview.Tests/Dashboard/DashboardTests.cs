@@ -223,6 +223,16 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void TheNetworkTabSaysWhatTheLibrariesCannotReport()
+		{
+			Assert.Empty(JsonNode.Parse(Get("network"))["missing"].AsArray());
+
+			using var older = new Dashboard(0, _host, null, new[] { "FUSE_PREVIEW_HTTP" });
+			var missing = JsonNode.Parse(_http.GetStringAsync(older.Url + "network").Result)["missing"].AsArray();
+			Assert.Equal("WebSockets", (string)Assert.Single(missing)["shows"]);
+		}
+
+		[Fact]
 		public void AWebSocketsMessagesAddUp()
 		{
 			var phone = new Session("phone");

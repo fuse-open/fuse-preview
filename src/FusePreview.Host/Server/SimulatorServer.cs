@@ -70,7 +70,8 @@ namespace Fuse.Preview
 			PreviewLog.Debug("Simulator host listening on " + connection.ListenAddress + ":" + connection.HostPort);
 			_hostFile = PreviewConnection.HostFileFor(projectPath);
 			WriteHostFile();
-			_dashboard = new Dashboard(connection.HostPort + 1, this, PreviewProject.Title(projectPath));
+			_dashboard = new Dashboard(connection.HostPort + 1, this, PreviewProject.Title(projectPath),
+				LibraryHooks.Find(Path.GetDirectoryName(Path.GetFullPath(projectPath))).Select(h => h.Define));
 
 			_builds.Start();
 		}

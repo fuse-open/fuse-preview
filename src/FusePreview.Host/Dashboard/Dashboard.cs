@@ -52,6 +52,7 @@ namespace Fuse.Preview
 		readonly TcpListener _listener;
 		readonly IDashboardHost _host;
 		readonly string _title;
+		readonly JsonObject[] _missingHooks;
 		readonly Stopwatch _clock = Stopwatch.StartNew();
 		readonly object _lock = new object();
 		readonly Dictionary<object, App> _apps = new Dictionary<object, App>();
@@ -96,10 +97,14 @@ namespace Fuse.Preview
 			}
 		}
 
-		public Dashboard(int port, IDashboardHost host, string title = null)
+		// hooks: the LibraryHooks defines the apps are built with, so the Network tab can say what
+		// it cannot show; null for all.
+		public Dashboard(int port, IDashboardHost host, string title = null, IEnumerable<string> hooks = null)
 		{
 			_host = host;
 			_title = title;
+			_missingHooks = LibraryHooks.All.Where(h => hooks != null && !hooks.Contains(h.Define))
+				.Select(h => new JsonObject { ["shows"] = h.Shows, ["needs"] = h.Needs }).ToArray();
 			_listener = Listen(port);
 			Url = "http://127.0.0.1:" + ((IPEndPoint)_listener.LocalEndpoint).Port + "/";
 			new Thread(AcceptLoop) { IsBackground = true, Name = "fuse-preview dashboard" }.Start();
@@ -186,7 +191,7 @@ namespace Fuse.Preview
 			socket["size"] = ((long?)socket["size"] ?? 0) + ((long?)message["size"] ?? 0);
 		}
 
-		// {"cleared","change","requests":[...]}: the requests changed after change since, unless
+		// {"cleared","change","missing":[{"shows","needs"}...],"reporting","requests":[...]}: the requests changed after change since, unless
 		// they were cleared since (cleared differs), then all.
 		internal string Requests(int since, int cleared)
 		{
@@ -196,6 +201,8 @@ namespace Fuse.Preview
 				return new JsonObject
 				{
 					["cleared"] = _cleared,
+					["missing"] = new JsonArray(_missingHooks.Select(h => (JsonNode)h.DeepClone()).ToArray()),
+					["reporting"] = LibraryHooks.All.Length - _missingHooks.Length,
 					["change"] = _requestChange,
 					["requests"] = new JsonArray(_requests.Where(r => all || (int)r["change"] > since).Select(r => r.DeepClone()).ToArray()),
 				}.ToJsonString();

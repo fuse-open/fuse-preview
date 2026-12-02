@@ -53,6 +53,8 @@ namespace Fuse.Preview
 				}
 				options.Defines.Add(define);
 			}
+			foreach (var hook in LibraryHooks.Find(projectDir))
+				options.Defines.Add(hook.Define);
 
 			return project;
 		}

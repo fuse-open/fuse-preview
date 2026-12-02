@@ -469,10 +469,21 @@ namespace Outracks.Simulator.Client
 				"X ? undefined : console.log('Network: this app has no XMLHttpRequest to log');");
 		}
 
+		// Reporters for the hooks the app's libraries have (LibraryHooks in the host).
 		public static void Report(bool on)
 		{
-			HttpReport.Set(on);
-			WebSocketReport.Set(on);
+			if defined(FUSE_PREVIEW_HTTP)
+				HttpReport.Set(on);
+			if defined(FUSE_PREVIEW_WEBSOCKETS)
+				WebSocketReport.Set(on);
+		}
+
+		const long UnixEpochTicks = 621355968000000000;
+
+		// Milliseconds since 1970, as JavaScript's Date.now().
+		public static double Now
+		{
+			get { return (DateTime.UtcNow.Ticks - UnixEpochTicks) / 10000.0; }
 		}
 	}
 }

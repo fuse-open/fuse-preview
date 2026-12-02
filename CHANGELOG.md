@@ -16,6 +16,8 @@
 - The dashboard shows the app's name in its header and tab.
 - WebSockets in the Network tab, each with the messages it sent and received. Needs a
   fuselibs with `Fuse.WebSocket.WebSocketObserver`.
+- Apps whose uno or fuselibs lack those hooks still preview; the Network tab and the log
+  say what cannot be shown.
 
 ## 1.0.0 (2026-11-28)
 
