@@ -1,5 +1,5 @@
 using Uno;
-using Uno.Collections;
+using Uno.Compiler.ExportTargetInterop;
 using Uno.Text;
 using Fuse;
 using Fuse.Controls;
@@ -9,9 +9,9 @@ namespace Outracks.Simulator.Client
 {
 	using Protocol;
 
-	// What is on screen, as an agent needs it (AppQuery.Tree "actionable"): the elements it can
-	// act on or read, and waiting for the app to settle after an action, or for an element to
-	// show (AppQuery.Wait).
+	// What is on screen, as an agent needs it: the elements it can act on or read (AppQuery.Tree
+	// "actionable"), waiting for the app to settle after an action or for an element to show
+	// (AppQuery.Wait), and screenshots (AppQuery.Screenshot).
 	static class AppScreen
 	{
 		const int MaxItems = 400;
@@ -47,7 +47,7 @@ namespace Outracks.Simulator.Client
 				return;
 
 			var element = node as Element;
-			var does = element != null && element.ActualSize.X > 0 && element.ActualSize.Y > 0 ? Does(element) : null;
+			var does = element != null && AppInput.HasArea(element) ? Does(element) : null;
 			if (does != null)
 			{
 				if (AppInput.WhyNotShown(element) != null)
@@ -154,7 +154,7 @@ namespace Outracks.Simulator.Client
 			if (name != null)
 				json.Append(",\"name\":" + AppQueries.Quote(name));
 			if (label != null)
-				json.Append(",\"label\":" + AppQueries.Quote(label.Length > 60 ? label.Substring(0, 60) + "…" : label));
+				json.Append(",\"label\":" + AppQueries.Quote(AppQueries.Shorten(label)));
 			var file = AppQueries.SourceFile(element);
 			if (file != null)
 				json.Append(",\"file\":" + AppQueries.Quote(file) + ",\"line\":" + element.SourceLineNumber);
@@ -217,7 +217,7 @@ namespace Outracks.Simulator.Client
 			}
 		}
 
-		internal static string Seconds(double seconds)
+		static string Seconds(double seconds)
 		{
 			return AppQueries.Number((float)seconds) + " s";
 		}
@@ -297,14 +297,126 @@ namespace Outracks.Simulator.Client
 			}
 		}
 
+		// Once the app has settled (at most 1 s), so what has changed but not been drawn yet shows.
+		public static void Screenshot(int id)
+		{
+			new Settle(new ScreenshotAnswer(id), 0.05, 1).Start();
+		}
+
+		sealed class ScreenshotAnswer : ISettled
+		{
+			readonly int _id;
+
+			public ScreenshotAnswer(int id)
+			{
+				_id = id;
+			}
+
+			public void Settled(string note)
+			{
+				if defined(Android)
+					ScreenshotAndroid(Done);
+				else if defined(iOS)
+					Done(ScreenshotIOS());
+				else
+					AppQueries.Send(_id, false, "Screenshots are taken on Android and iOS only.");
+			}
+
+			// Any thread.
+			public void Done(string png)
+			{
+				if (string.IsNullOrEmpty(png))
+					AppQueries.Send(_id, false, "The app could not take a screenshot.");
+				else
+					AppQueries.Send(_id, true, png);
+			}
+		}
+
+		// Fuse's root view, the one touches are measured in, one pixel a point.
+		[Foreign(Language.ObjC)]
+		static extern(iOS) string ScreenshotIOS()
+		@{
+			UIWindow* window = nil;
+			for (UIScene* scene in [UIApplication sharedApplication].connectedScenes)
+			{
+				if (![scene isKindOfClass:[UIWindowScene class]])
+					continue;
+				for (UIWindow* w in ((UIWindowScene*)scene).windows)
+					if (window == nil || w.isKeyWindow)
+						window = w;
+			}
+			UIView* view = window.rootViewController.view ?: window;
+			if (view == nil || view.bounds.size.width <= 0 || view.bounds.size.height <= 0)
+				return nil;
+
+			UIGraphicsImageRendererFormat* format = [UIGraphicsImageRendererFormat defaultFormat];
+			format.scale = 1;
+			// 8-bit sRGB: on wide-colour screens the default is 16 bits a channel, twice the size.
+			format.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
+			UIGraphicsImageRenderer* renderer = [[UIGraphicsImageRenderer alloc] initWithBounds:view.bounds format:format];
+			UIImage* image = [renderer imageWithActions:^(UIGraphicsImageRendererContext* context) {
+				[view drawViewHierarchyInRect:view.bounds afterScreenUpdates:YES];
+			}];
+			return [UIImagePNGRepresentation(image) base64EncodedStringWithOptions:0];
+		@}
+
+		// Copies the window's pixels where Fuse's root view is (PixelCopy sees native and GL
+		// views alike), then scales them to points. Before Android 8, draws the view instead.
+		[Foreign(Language.Java)]
+		static extern(Android) void ScreenshotAndroid(Action<string> done)
+		@{
+			final android.app.Activity activity = com.fuse.Activity.getRootActivity();
+			android.view.ViewGroup content = (android.view.ViewGroup)activity.findViewById(android.R.id.content);
+			final android.view.View view = content != null && content.getChildCount() > 0 ? content.getChildAt(0) : activity.getWindow().getDecorView();
+			final int width = view.getWidth();
+			final int height = view.getHeight();
+			if (width <= 0 || height <= 0)
+			{
+				done.run(null);
+				return;
+			}
+
+			final float density = activity.getResources().getDisplayMetrics().density;
+			final android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888);
+
+			final Runnable encode = new Runnable() {
+				public void run() {
+					int w = Math.max(1, Math.round(width / density));
+					int h = Math.max(1, Math.round(height / density));
+					android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(bitmap, w, h, true);
+					java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+					scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, png);
+					done.run(android.util.Base64.encodeToString(png.toByteArray(), android.util.Base64.NO_WRAP));
+				}
+			};
+
+			if (android.os.Build.VERSION.SDK_INT < 26)
+			{
+				view.draw(new android.graphics.Canvas(bitmap));
+				encode.run();
+				return;
+			}
+
+			int[] at = new int[2];
+			view.getLocationInWindow(at);
+			android.graphics.Rect area = new android.graphics.Rect(at[0], at[1], at[0] + width, at[1] + height);
+			android.view.PixelCopy.request(activity.getWindow(), area, bitmap, new android.view.PixelCopy.OnPixelCopyFinishedListener() {
+				public void onPixelCopyFinished(int result) {
+					if (result != android.view.PixelCopy.SUCCESS)
+						view.draw(new android.graphics.Canvas(bitmap));
+					encode.run();
+				}
+			}, new android.os.Handler(android.os.Looper.getMainLooper()));
+		@}
+
 		// A number that changes when anything on screen moves, resizes, fades, scrolls, shows or
 		// hides, or changes its text.
 		static long Signature()
 		{
 			var root = AppInput.RootVisual;
-			var count = 0;
 			if (root == null)
 				return 0;
+			var count = 0;
 			return Signature(root, 17, ref count);
 		}
 

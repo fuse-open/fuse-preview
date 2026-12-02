@@ -1,7 +1,9 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Text;
 
 namespace FusePreview.Cli
 {
@@ -58,18 +60,16 @@ namespace FusePreview.Cli
 
 		sealed class Image
 		{
-			readonly int _width, _height;
-			readonly byte[] _rgba;
-
-			public int Width => _width;
-			public int Height => _height;
-			public byte[] Pixels => _rgba;
+			public int Width { get; }
+			public int Height { get; }
+			// RGBA, a row at a time from the top.
+			public byte[] Pixels { get; }
 
 			public Image(int width, int height, byte[] rgba)
 			{
-				_width = width;
-				_height = height;
-				_rgba = rgba;
+				Width = width;
+				Height = height;
+				Pixels = rgba;
 			}
 
 			public static Image Read(byte[] png)
@@ -83,7 +83,7 @@ namespace FusePreview.Cli
 				while (at + 8 <= png.Length)
 				{
 					var length = BigEndian(png, at);
-					var type = System.Text.Encoding.ASCII.GetString(png, at + 4, 4);
+					var type = Encoding.ASCII.GetString(png, at + 4, 4);
 					var body = at + 8;
 					if (length < 0 || body + length > png.Length)
 						return null;
@@ -181,10 +181,10 @@ namespace FusePreview.Cli
 
 			public byte[] Write()
 			{
-				var stride = _width * 4;
-				var raw = new byte[_height * (stride + 1)];
-				for (var y = 0; y < _height; y++)
-					Array.Copy(_rgba, y * stride, raw, y * (stride + 1) + 1, stride);
+				var stride = Width * 4;
+				var raw = new byte[Height * (stride + 1)];
+				for (var y = 0; y < Height; y++)
+					Array.Copy(Pixels, y * stride, raw, y * (stride + 1) + 1, stride);
 
 				var compressed = new MemoryStream();
 				using (var deflate = new ZLibStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
@@ -193,8 +193,8 @@ namespace FusePreview.Cli
 				var png = new MemoryStream();
 				png.Write(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10 });
 				var header = new byte[13];
-				PutBigEndian(header, 0, _width);
-				PutBigEndian(header, 4, _height);
+				PutBigEndian(header, 0, Width);
+				PutBigEndian(header, 4, Height);
 				header[8] = 8;
 				header[9] = 6;
 				Chunk(png, "IHDR", header);
@@ -221,8 +221,8 @@ namespace FusePreview.Cli
 				// Two scaled pixels of padding around digits 3 wide with 1 between them, 5 high.
 				var badgeW = text.Length * 4 * Scale + 3 * Scale;
 				var badgeH = 5 * Scale + 4 * Scale;
-				var bx = Math.Clamp(mark.Right ? x1 + 1 - badgeW : x0, 0, Math.Max(0, _width - badgeW));
-				var by = Math.Clamp(y0, 0, Math.Max(0, _height - badgeH));
+				var bx = Math.Clamp(mark.Right ? x1 + 1 - badgeW : x0, 0, Math.Max(0, Width - badgeW));
+				var by = Math.Clamp(y0, 0, Math.Max(0, Height - badgeH));
 				Fill(bx, by, bx + badgeW - 1, by + badgeH - 1, color);
 				for (var i = 0; i < text.Length; i++)
 					DrawDigit(bx + Scale * 2 + i * 4 * Scale, by + Scale * 2, text[i] - '0');
@@ -241,35 +241,29 @@ namespace FusePreview.Cli
 			{
 				x0 = Math.Max(x0, 0);
 				y0 = Math.Max(y0, 0);
-				x1 = Math.Min(x1, _width - 1);
-				y1 = Math.Min(y1, _height - 1);
+				x1 = Math.Min(x1, Width - 1);
+				y1 = Math.Min(y1, Height - 1);
 				for (var y = y0; y <= y1; y++)
 					for (var x = x0; x <= x1; x++)
 					{
-						var o = (y * _width + x) * 4;
-						_rgba[o] = color[0];
-						_rgba[o + 1] = color[1];
-						_rgba[o + 2] = color[2];
-						_rgba[o + 3] = 255;
+						var o = (y * Width + x) * 4;
+						Pixels[o] = color[0];
+						Pixels[o + 1] = color[1];
+						Pixels[o + 2] = color[2];
+						Pixels[o + 3] = 255;
 					}
 			}
 		}
 
-		static int BigEndian(byte[] b, int at) => (b[at] << 24) | (b[at + 1] << 16) | (b[at + 2] << 8) | b[at + 3];
+		static int BigEndian(byte[] b, int at) => BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(at));
 
-		static void PutBigEndian(byte[] b, int at, int value)
-		{
-			b[at] = (byte)(value >> 24);
-			b[at + 1] = (byte)(value >> 16);
-			b[at + 2] = (byte)(value >> 8);
-			b[at + 3] = (byte)value;
-		}
+		static void PutBigEndian(byte[] b, int at, int value) => BinaryPrimitives.WriteInt32BigEndian(b.AsSpan(at), value);
 
 		static void Chunk(Stream png, string type, byte[] data)
 		{
 			var header = new byte[8];
 			PutBigEndian(header, 0, data.Length);
-			System.Text.Encoding.ASCII.GetBytes(type, 0, 4, header, 4);
+			Encoding.ASCII.GetBytes(type, 0, 4, header, 4);
 			png.Write(header, 0, 8);
 			png.Write(data, 0, data.Length);
 			var crc = Crc(header, 4, 4, 0xFFFFFFFFu);

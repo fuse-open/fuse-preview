@@ -1,6 +1,5 @@
 using Uno;
 using Uno.Collections;
-using Uno.Compiler.ExportTargetInterop;
 using Fuse;
 using Fuse.Controls;
 using Fuse.Elements;
@@ -10,7 +9,7 @@ namespace Outracks.Simulator.Client
 {
 	using Protocol;
 
-	// Taps, swipes, scrolling, typing and screenshots, for tools that drive the app (AppQuery),
+	// Taps, swipes, scrolling and typing, for tools that drive the app (AppQuery),
 	// such as 'fuse-preview mcp'. Taps and swipes go through Fuse's pointer events as a finger's
 	// do; native widgets that handle touches themselves (a TextInput's field, a native ScrollView)
 	// do not see them, so scrolling and typing set the position and the value instead.
@@ -419,7 +418,7 @@ namespace Outracks.Simulator.Client
 				error = AppQueries.Describe(node) + " is not an element on screen, so it cannot be touched.";
 				return false;
 			}
-			if (!element.IsVisible || element.ActualSize.X <= 0 || element.ActualSize.Y <= 0)
+			if (!element.IsVisible || !HasArea(element))
 			{
 				error = AppQueries.Describe(element) + " is not on screen.";
 				return false;
@@ -455,6 +454,11 @@ namespace Outracks.Simulator.Client
 					return "scrolled out of view in " + AppQueries.Describe(scrollView);
 			}
 			return null;
+		}
+
+		internal static bool HasArea(Element element)
+		{
+			return element.ActualSize.X > 0 && element.ActualSize.Y > 0;
 		}
 
 		// From an element's coordinates to the app's, through each parent.
@@ -509,117 +513,5 @@ namespace Outracks.Simulator.Client
 		{
 			return AppQueries.Number(point.X) + "," + AppQueries.Number(point.Y);
 		}
-
-		// Once the app has settled (at most 1 s), so what has changed but not been drawn yet shows.
-		public static void Screenshot(int id)
-		{
-			new AppScreen.Settle(new ScreenshotAnswer(id), 0.05, 1).Start();
-		}
-
-		sealed class ScreenshotAnswer : AppScreen.ISettled
-		{
-			readonly int _id;
-
-			public ScreenshotAnswer(int id)
-			{
-				_id = id;
-			}
-
-			public void Settled(string note)
-			{
-				if defined(Android)
-					ScreenshotAndroid(Done);
-				else if defined(iOS)
-					Done(ScreenshotIOS());
-				else
-					AppQueries.Send(_id, false, "Screenshots are taken on Android and iOS only.");
-			}
-
-			// Any thread.
-			public void Done(string png)
-			{
-				if (string.IsNullOrEmpty(png))
-					AppQueries.Send(_id, false, "The app could not take a screenshot.");
-				else
-					AppQueries.Send(_id, true, png);
-			}
-		}
-
-		// Fuse's root view, the one touches are measured in, one pixel a point.
-		[Foreign(Language.ObjC)]
-		static extern(iOS) string ScreenshotIOS()
-		@{
-			UIWindow* window = nil;
-			for (UIScene* scene in [UIApplication sharedApplication].connectedScenes)
-			{
-				if (![scene isKindOfClass:[UIWindowScene class]])
-					continue;
-				for (UIWindow* w in ((UIWindowScene*)scene).windows)
-					if (window == nil || w.isKeyWindow)
-						window = w;
-			}
-			UIView* view = window.rootViewController.view ?: window;
-			if (view == nil || view.bounds.size.width <= 0 || view.bounds.size.height <= 0)
-				return nil;
-
-			UIGraphicsImageRendererFormat* format = [UIGraphicsImageRendererFormat defaultFormat];
-			format.scale = 1;
-			// 8-bit sRGB: on wide-colour screens the default is 16 bits a channel, twice the size.
-			format.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
-			UIGraphicsImageRenderer* renderer = [[UIGraphicsImageRenderer alloc] initWithBounds:view.bounds format:format];
-			UIImage* image = [renderer imageWithActions:^(UIGraphicsImageRendererContext* context) {
-				[view drawViewHierarchyInRect:view.bounds afterScreenUpdates:YES];
-			}];
-			return [UIImagePNGRepresentation(image) base64EncodedStringWithOptions:0];
-		@}
-
-		// Copies the window's pixels where Fuse's root view is (PixelCopy sees native and GL
-		// views alike), then scales them to points. Before Android 8, draws the view instead.
-		[Foreign(Language.Java)]
-		static extern(Android) void ScreenshotAndroid(Action<string> done)
-		@{
-			final android.app.Activity activity = com.fuse.Activity.getRootActivity();
-			android.view.ViewGroup content = (android.view.ViewGroup)activity.findViewById(android.R.id.content);
-			final android.view.View view = content != null && content.getChildCount() > 0 ? content.getChildAt(0) : activity.getWindow().getDecorView();
-			final int width = view.getWidth();
-			final int height = view.getHeight();
-			if (width <= 0 || height <= 0)
-			{
-				done.run(null);
-				return;
-			}
-
-			final float density = activity.getResources().getDisplayMetrics().density;
-			final android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888);
-
-			final Runnable encode = new Runnable() {
-				public void run() {
-					int w = Math.max(1, Math.round(width / density));
-					int h = Math.max(1, Math.round(height / density));
-					android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(bitmap, w, h, true);
-					java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
-					scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, png);
-					done.run(android.util.Base64.encodeToString(png.toByteArray(), android.util.Base64.NO_WRAP));
-				}
-			};
-
-			if (android.os.Build.VERSION.SDK_INT < 26)
-			{
-				view.draw(new android.graphics.Canvas(bitmap));
-				encode.run();
-				return;
-			}
-
-			int[] at = new int[2];
-			view.getLocationInWindow(at);
-			android.graphics.Rect area = new android.graphics.Rect(at[0], at[1], at[0] + width, at[1] + height);
-			android.view.PixelCopy.request(activity.getWindow(), area, bitmap, new android.view.PixelCopy.OnPixelCopyFinishedListener() {
-				public void onPixelCopyFinished(int result) {
-					if (result != android.view.PixelCopy.SUCCESS)
-						view.draw(new android.graphics.Canvas(bitmap));
-					encode.run();
-				}
-			}, new android.os.Handler(android.os.Looper.getMainLooper()));
-		@}
 	}
 }

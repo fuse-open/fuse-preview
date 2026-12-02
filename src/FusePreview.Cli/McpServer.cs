@@ -445,17 +445,12 @@ namespace FusePreview.Cli
 			var (lines, next) = ParseLog(reply.Message);
 			_nextLogLine = next;
 
+			var shown = lines.Where(line => !IsBuildNoise(line)).ToList();
 			var text = new StringBuilder();
-			var shown = 0;
-			foreach (var line in lines)
-			{
-				if (IsBuildNoise(line))
-					continue;
+			foreach (var line in shown)
 				text.Append(line).Append('\n');
-				shown++;
-			}
-			if (shown < lines.Count)
-				text.Append("(" + (lines.Count - shown) + " lines of build progress and compiler warnings left out)\n");
+			if (shown.Count < lines.Count)
+				text.Append("(" + (lines.Count - shown.Count) + " lines of build progress and compiler warnings left out)\n");
 			if (lines.Count == 0)
 				text.Append("(nothing new)\n");
 			text.Append("[next: " + next + "]");
@@ -557,13 +552,14 @@ namespace FusePreview.Cli
 		internal string ScreenText(string json, out List<ScreenshotMarks.Mark> marks)
 		{
 			var screen = JsonNode.Parse(json);
+			var items = screen["items"].AsArray();
 			marks = new List<ScreenshotMarks.Mark>();
 			_marks.Clear();
 
 			var text = new StringBuilder();
 			text.Append("Screen " + Num(screen["w"]) + "×" + Num(screen["h"]) + " points. [n] is a mark: pass it as mark to tap, "
 				+ "type_text, scroll or swipe.\n");
-			foreach (var item in screen["items"].AsArray())
+			foreach (var item in items)
 			{
 				var does = (string)item["does"];
 				var number = 0;
@@ -589,7 +585,7 @@ namespace FusePreview.Cli
 			var hidden = (int)screen["hidden"];
 			if (hidden > 0)
 				text.Append(hidden + " more scrolled out of view; scroll to reach them.\n");
-			if (screen["items"].AsArray().Count == 0)
+			if (items.Count == 0)
 				text.Append("Nothing to act on or read is on screen.\n");
 			return text.ToString().TrimEnd('\n');
 		}

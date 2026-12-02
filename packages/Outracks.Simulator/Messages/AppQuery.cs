@@ -4,10 +4,11 @@ using Uno;
 
 namespace Outracks.Simulator.Protocol
 {
-	// A question about the running app, for debugging: its element tree (Tree), one element
-	// (Inspect) or the result of some JavaScript (JavaScript). A control tool sends it to the
-	// host, which passes it to the app that connected first, with an Id of its own; the app
-	// answers with an AppAnswer of that Id. Apps that do not know a kind answer that they cannot.
+	// A question about the running app, or something to do in it, of one of the kinds below:
+	// its element tree (Tree), one element (Inspect), the result of some JavaScript, a tap...
+	// A control tool sends it to the host, which passes it to the app that connected first,
+	// with an Id of its own; the app answers with an AppAnswer of that Id. Apps that do not
+	// know a kind answer that they cannot.
 	public sealed class AppQuery : IBinaryMessage
 	{
 		public static readonly string MessageType = "AppQuery";
@@ -86,8 +87,9 @@ namespace Outracks.Simulator.Protocol
 		}
 	}
 
-	// An app's answer to the AppQuery with the same Id: JSON for Tree and Inspect, the result
-	// as text for JavaScript, or, when it did not succeed, why.
+	// An app's answer to the AppQuery with the same Id: JSON for Tree, Inspect and Stats, the
+	// result as text for JavaScript, a PNG in base64 for Screenshot, what was done for the
+	// rest, or, when it did not succeed, why.
 	public sealed class AppAnswer : IBinaryMessage
 	{
 		public static readonly string MessageType = "AppAnswer";

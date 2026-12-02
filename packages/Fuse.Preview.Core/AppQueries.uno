@@ -10,9 +10,10 @@ namespace Outracks.Simulator.Client
 {
 	using Protocol;
 
-	// Answers what fuse-preview asks about the running app, for debugging (AppQuery): its element
-	// tree, one element's properties and the data its bindings see, and JavaScript (PreviewConsole). Nodes
-	// are named by their path: the index of each among its parent's children, e.g. "0/2/1".
+	// Answers what fuse-preview asks about the running app (AppQuery): its element tree, one
+	// element's properties and the data its bindings see, and JavaScript (PreviewConsole); taps,
+	// swipes, scrolling and typing go to AppInput, and what is on screen to AppScreen. Nodes are
+	// named by their path: the index of each among its parent's children, e.g. "0/2/1".
 	static class AppQueries
 	{
 		const int MaxNodes = 5000;
@@ -46,7 +47,7 @@ namespace Outracks.Simulator.Client
 				else if (query.Kind == AppQuery.TypeText)
 					AppInput.TypeText(query.Id, query.Argument);
 				else if (query.Kind == AppQuery.Screenshot)
-					AppInput.Screenshot(query.Id);
+					AppScreen.Screenshot(query.Id);
 				else
 					Send(query.Id, false, "This app cannot answer '" + query.Kind + "'; it was built by an older fuse-preview.");
 			}
@@ -185,7 +186,7 @@ namespace Outracks.Simulator.Client
 				Field(json, "placeholder", Shorten(input.PlaceholderText), true);
 		}
 
-		static string Shorten(string text)
+		internal static string Shorten(string text)
 		{
 			return text.Length > 60 ? text.Substring(0, 60) + "…" : text;
 		}
@@ -231,7 +232,7 @@ namespace Outracks.Simulator.Client
 			var text = argument.Trim();
 			if (text.Length > 1 && text[0] == '#')
 			{
-				var named = FindNamed(Root, "", text.Substring(1), out path);
+				var named = FindFirst(Root, "", text.Substring(1), null, 0, out path);
 				if (named == null)
 					error = "No element has ux:Name=\"" + text.Substring(1) + "\".";
 				return named;
@@ -273,27 +274,6 @@ namespace Outracks.Simulator.Client
 			return shown != null && shown.IsVisible && shown.ActualSize.X > 0 && AppInput.WhyNotShown(shown) == null;
 		}
 
-		static Node FindNamed(Node node, string path, string name, out string found)
-		{
-			found = null;
-			if (NameOf(node) == name)
-			{
-				found = path;
-				return node;
-			}
-			var visual = node as Visual;
-			if (visual == null)
-				return null;
-			var index = 0;
-			for (var child = visual.FirstChild<Node>(); child != null; child = child.NextSibling<Node>(), index++)
-			{
-				var match = FindNamed(child, Join(path, index), name, out found);
-				if (match != null)
-					return match;
-			}
-			return null;
-		}
-
 		// The text an element shows: a Text's value, a Button's text, or an empty TextInput's
 		// placeholder. Null for the rest.
 		internal static string LabelOf(Node node)
@@ -326,18 +306,7 @@ namespace Outracks.Simulator.Client
 			path = null;
 			error = null;
 			var matches = LabelMatches(label);
-			Match only = matches.Count == 1 ? matches[0] : null;
-			if (only == null)
-				foreach (var match in matches)
-					if (AppInput.WhyNotShown(match.Element) == null)
-					{
-						if (only != null)
-						{
-							only = null;
-							break;
-						}
-						only = match;
-					}
+			var only = matches.Count == 1 ? matches[0] : OnlyReachable(matches);
 			if (only != null)
 			{
 				path = only.Path;
@@ -362,6 +331,19 @@ namespace Outracks.Simulator.Client
 			return null;
 		}
 
+		static Match OnlyReachable(List<Match> matches)
+		{
+			Match only = null;
+			foreach (var match in matches)
+				if (AppInput.WhyNotShown(match.Element) == null)
+				{
+					if (only != null)
+						return null;
+					only = match;
+				}
+			return only;
+		}
+
 		// The visible elements that show exactly label (ignoring case and the spaces around it),
 		// else those whose text contains it. An element's own text counts before its children's,
 		// so a Button and the Text inside it are one match.
@@ -382,7 +364,7 @@ namespace Outracks.Simulator.Client
 				return;
 
 			var element = node as Element;
-			var label = element != null && element.ActualSize.X > 0 && element.ActualSize.Y > 0 ? LabelOf(node) : null;
+			var label = element != null && AppInput.HasArea(element) ? LabelOf(node) : null;
 			if (label != null)
 			{
 				var shown = label.Trim().ToLower();
@@ -411,7 +393,7 @@ namespace Outracks.Simulator.Client
 			{
 				var file = argument.Substring(0, colon).Replace('\\', '/');
 				var line = int.Parse(argument.Substring(colon + 1));
-				return FindSource(Root, "", file, line, out path);
+				return FindFirst(Root, "", null, file, line, out path);
 			}
 
 			var node = Root;
@@ -438,10 +420,13 @@ namespace Outracks.Simulator.Client
 			return node;
 		}
 
-		static Node FindSource(Node node, string path, string file, int line, out string found)
+		// The first node, depth first, with the ux:Name name, or, when name is null, made from file
+		// and line.
+		static Node FindFirst(Node node, string path, string name, string file, int line, out string found)
 		{
 			found = null;
-			if (node.SourceLineNumber == line && SourceFile(node) == file)
+			var isIt = name != null ? NameOf(node) == name : node.SourceLineNumber == line && SourceFile(node) == file;
+			if (isIt)
 			{
 				found = path;
 				return node;
@@ -452,7 +437,7 @@ namespace Outracks.Simulator.Client
 			var index = 0;
 			for (var child = visual.FirstChild<Node>(); child != null; child = child.NextSibling<Node>(), index++)
 			{
-				var match = FindSource(child, Join(path, index), file, line, out found);
+				var match = FindFirst(child, Join(path, index), name, file, line, out found);
 				if (match != null)
 					return match;
 			}
@@ -809,7 +794,8 @@ namespace Outracks.Simulator.Client
 					quoted.Append("\\r");
 				else if (c == '\t')
 					quoted.Append("\\t");
-				else if (c < ' ' || c == ' ' || c == ' ')
+				// Control characters, and the line and paragraph separators JavaScript reads as line ends.
+				else if (c < ' ' || c == '\u2028' || c == '\u2029')
 					quoted.Append("\\u" + Hex((int)c));
 				else
 					quoted.Append(c);
