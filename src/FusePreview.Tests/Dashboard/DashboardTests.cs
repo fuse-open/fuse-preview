@@ -52,7 +52,13 @@ namespace FusePreview.Tests
 					Calls.Add("reveal " + file + ":" + line);
 			}
 
-			public string SetAttributes(string file, int line, IReadOnlyList<(string Name, string Value)> changes)
+			public void Outline(object app, string path, string file, int line)
+			{
+				lock (Calls)
+					Calls.Add("outline " + app + " " + path + " " + file + ":" + line);
+			}
+
+			public string SetAttributes(string file, int line, string tag, IReadOnlyList<(string Name, string Value)> changes)
 			{
 				lock (Calls)
 					Calls.Add("save " + file + ":" + line + " " + string.Join(", ", changes.Select(c => c.Name + "=" + (c.Value ?? "(removed)"))));
@@ -210,10 +216,10 @@ namespace FusePreview.Tests
 			Assert.Null(JsonNode.Parse(Get("data"))["selected"]);
 			var phone = new Session("phone");
 			_dashboard.Add(phone, new AppMetrics("Phone", 1, 60, 16, 0, 1));
-			_dashboard.Selected(phone, "Pages/Home.ux", 12);
+			_dashboard.Selected(phone, "Pages/Home.ux", 12, "1/4");
 
 			var selected = JsonNode.Parse(Get("data"))["selected"];
-			Assert.Equal((1, 1, "Pages/Home.ux", 12), ((int)selected["n"], (int)selected["app"], (string)selected["file"], (int)selected["line"]));
+			Assert.Equal((1, 1, "Pages/Home.ux", 12, "1/4"), ((int)selected["n"], (int)selected["app"], (string)selected["file"], (int)selected["line"], (string)selected["path"]));
 		}
 
 		[Fact]
@@ -222,7 +228,9 @@ namespace FusePreview.Tests
 			Assert.Equal(System.Net.HttpStatusCode.NoContent, Post("highlight?file=" + Uri.EscapeDataString("Pages/Home.ux") + "&line=12").StatusCode);
 			Post("reveal?file=MainView.ux&line=3");
 			Post("design?on=true");
-			Assert.Equal(new[] { "highlight Pages/Home.ux:12", "reveal MainView.ux:3", "design True" }, _host.Calls);
+			// An element selected in the tree is outlined alone, by its path, in its app.
+			Post("highlight?app=0&path=" + Uri.EscapeDataString("5/2/0") + "&file=" + Uri.EscapeDataString("Pages/Home.ux") + "&line=9");
+			Assert.Equal(new[] { "highlight Pages/Home.ux:12", "reveal MainView.ux:3", "design True", "outline  5/2/0 Pages/Home.ux:9" }, _host.Calls);
 			Assert.True((bool)JsonNode.Parse(Get("data"))["design"]);
 		}
 

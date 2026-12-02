@@ -36,6 +36,12 @@ namespace Outracks.Simulator.Client
 					new StatsSampler(query.Id).Start();
 				else if (query.Kind == AppQuery.Set)
 					AppEdits.Answer(query);
+				else if (query.Kind == AppQuery.Outline)
+				{
+					var parts = query.Argument.Split('\n');
+					Application.Instance.SetHighlightPath(parts[0], parts.Length > 1 ? parts[1] : null, parts.Length > 2 ? int.Parse(parts[2]) : 0);
+					Send(query.Id, true, "{}");
+				}
 				else
 					Send(query.Id, false, "This app cannot answer '" + query.Kind + "'; it was built by an older fuse-preview.");
 			}
@@ -215,6 +221,24 @@ namespace Outracks.Simulator.Client
 			WriteData(json, node);
 			json.Append("}");
 			return json.ToString();
+		}
+
+		// Where a node is in the tree, as Find takes it; null if it is not in the app's tree.
+		internal static string PathOf(Node node)
+		{
+			var path = "";
+			while (node != Root)
+			{
+				var parent = node == null ? null : node.Parent;
+				if (parent == null)
+					return null;
+				var index = 0;
+				for (var child = parent.FirstChild<Node>(); child != null && child != node; child = child.NextSibling<Node>())
+					index++;
+				path = path.Length == 0 ? index.ToString() : index + "/" + path;
+				node = parent;
+			}
+			return path;
 		}
 
 		// A path ("0/2/1"), or a UX file and line ("Pages/Home.ux:12"), the first element made from it.

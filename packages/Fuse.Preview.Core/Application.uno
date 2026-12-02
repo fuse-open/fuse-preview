@@ -246,11 +246,12 @@ namespace Outracks.Simulator.Client
 			return Children.Contains(_developerMenu) ? 1 : 0;
 		}
 
-		// A tap in design mode: the host outlines the element in every app (sending this app a
-		// Highlight too) and has the editors show its line.
-		void OnElementSelected(string file, int line)
+		// A tap in design mode, outlined here already: the host outlines its line in the other
+		// apps, has the editors show the line and the dashboard select the element.
+		void OnElementSelected(Fuse.Elements.Element element)
 		{
-			SendToHost(new Protocol.ElementSelected(file, line));
+			SendToHost(new Protocol.ElementSelected(element.SourceFileName, element.SourceLineNumber,
+				Outracks.Simulator.Client.AppQueries.PathOf(element) ?? ""));
 		}
 
 		// Dropped when the app is not connected. Any thread: sending only queues the message.
@@ -266,6 +267,11 @@ namespace Outracks.Simulator.Client
 		public void SetHighlight(string file, int line, string name, int classEndLine)
 		{
 			_designOverlay.SetHighlight(file, line, name, classEndLine);
+		}
+
+		public void SetHighlightPath(string path, string file, int line)
+		{
+			_designOverlay.SetHighlightPath(path, file, line);
 		}
 
 		// Called again whenever the app is replaced or reloaded. Turning hit testing off on the

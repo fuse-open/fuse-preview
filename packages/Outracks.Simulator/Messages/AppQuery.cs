@@ -24,6 +24,11 @@ namespace Outracks.Simulator.Protocol
 		// Argument: an element's path, a property's name and its new value, one per line. The
 		// answer is the element as Inspect describes it.
 		public const string Set = "set";
+		// Argument: an element's path, and the UX file and line it was made from, a line each.
+		// Outlines that element alone in design mode, as the dashboard's tree or a tap selects
+		// one, where a Highlight outlines all a UX line made; nothing while the element at the
+		// path is not from that line (the app is loading, or its tree changed).
+		public const string Outline = "outline";
 
 		public string Type { get { return MessageType; } }
 

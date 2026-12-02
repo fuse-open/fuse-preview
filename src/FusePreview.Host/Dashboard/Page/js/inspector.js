@@ -78,7 +78,7 @@ function changeBar(node, answer) {
 		save.disabled = true;
 		// UX has no "auto" size: the attribute goes, and the size is worked out again.
 		const list = [...changes.list].map(([name, c]) => [name, c.to === "auto" ? null : c.to]);
-		const result = await (await post(`/save?file=${encodeURIComponent(answer.file)}&line=${answer.line}`
+		const result = await (await post(`/save?file=${encodeURIComponent(answer.file)}&line=${answer.line}&tag=${encodeURIComponent(answer.type)}`
 			+ `&changes=${encodeURIComponent(JSON.stringify(list))}`)).json();
 		if (result.error)
 			changes.error = result.error;

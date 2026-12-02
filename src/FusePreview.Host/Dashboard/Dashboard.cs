@@ -26,11 +26,14 @@ namespace Fuse.Preview
 		int SetDesignMode(bool on);
 		// Outlines in the apps, in design mode, what a UX line made (file relative to the project).
 		void Highlight(string file, int line);
+		// Outlines in one app, in design mode, the element at a path of its tree alone; in an app
+		// too old for that, what its UX line made.
+		void Outline(object app, string path, string file, int line);
 		// Shows a UX line in the editors.
 		void Reveal(string file, int line);
-		// Sets attributes (a null value removes one) of the element whose tag starts on a UX
-		// line, in the file; null when it did, or why not.
-		string SetAttributes(string file, int line, IReadOnlyList<(string Name, string Value)> changes);
+		// Sets attributes (a null value removes one) of the element of type tag whose tag starts
+		// on a UX line, in the file; null when it did, or why not.
+		string SetAttributes(string file, int line, string tag, IReadOnlyList<(string Name, string Value)> changes);
 	}
 
 	// A page on this machine (http://127.0.0.1:<port>/) with views of the apps:
@@ -77,6 +80,7 @@ namespace Fuse.Preview
 		int _selectedApp;
 		string _selectedFile;
 		int _selectedLine;
+		string _selectedPath = "";
 		volatile bool _running = true;
 
 		public string Url { get; }
@@ -236,8 +240,9 @@ namespace Fuse.Preview
 			}
 		}
 
-		// An element tapped in design mode, which the Elements view selects.
-		public void Selected(object session, string file, int line)
+		// An element tapped in design mode, which the Elements view selects: by its path when the
+		// app sends one, as a line can make several (an Each's items, a page kept twice).
+		public void Selected(object session, string file, int line, string path = "")
 		{
 			lock (_lock)
 			{
@@ -245,6 +250,7 @@ namespace Fuse.Preview
 				_selectedApp = AppOf(session).Id;
 				_selectedFile = file;
 				_selectedLine = line;
+				_selectedPath = path ?? "";
 			}
 		}
 
@@ -295,7 +301,7 @@ namespace Fuse.Preview
 				_events.Dequeue();
 		}
 
-		// {"title","now","design","selected":{"n","app","file","line"},"apps":[{"id","device","connected",
+		// {"title","now","design","selected":{"n","app","file","line","path"},"apps":[{"id","device","connected",
 		// "samples":[[t,memory,fps,longest,slow,elements]...]}],"events":[[t,kind,text]...],
 		// "log":{"next","lines"}}: what came after since (seconds), and the log from line log on.
 		internal string Data(double since, long log)
@@ -308,7 +314,7 @@ namespace Fuse.Preview
 					title = _title,
 					now = Now,
 					design = _host.DesignMode,
-					selected = _selection == 0 ? null : new { n = _selection, app = _selectedApp, file = _selectedFile, line = _selectedLine },
+					selected = _selection == 0 ? null : new { n = _selection, app = _selectedApp, file = _selectedFile, line = _selectedLine, path = _selectedPath },
 					apps = _apps.Values.Where(a => a.Device.Length > 0 || a.Samples.Count > 0).Select(a => new
 					{
 						id = a.Id,
@@ -412,7 +418,10 @@ namespace Fuse.Preview
 				switch (path)
 				{
 					case "/highlight":
-						_host.Highlight(Text(query, "file"), (int)Number(query, "line", 0));
+						if (query.ContainsKey("path"))
+							_host.Outline(SessionOf((int)Number(query, "app", 0)), Text(query, "path"), Text(query, "file"), (int)Number(query, "line", 0));
+						else
+							_host.Highlight(Text(query, "file"), (int)Number(query, "line", 0));
 						return NoContent;
 					case "/reveal":
 						_host.Reveal(Text(query, "file"), (int)Number(query, "line", 0));
@@ -450,7 +459,8 @@ namespace Fuse.Preview
 				: NotFound;
 		}
 
-		// Saves what was tried in the app to the element's UX file: file, line, and changes, a JSON
+		// Saves what was tried in the app to the element's UX file: file, line, tag (the element's
+		// type, which picks it among the tags on its line), and changes, a JSON
 		// list of [name, value], with null for a value to remove. {} when saved, or {"error"}.
 		(string, string, string) Save(Dictionary<string, string> query)
 		{
@@ -464,7 +474,8 @@ namespace Fuse.Preview
 			{
 				return ("400 Bad Request", "text/plain", "changes is not a list of [name, value].");
 			}
-			var error = _host.SetAttributes(Text(query, "file"), (int)Number(query, "line", 0), changes);
+			var tag = Text(query, "tag");
+			var error = _host.SetAttributes(Text(query, "file"), (int)Number(query, "line", 0), tag.Length > 0 ? tag : null, changes);
 			return ("200 OK", Json, error == null ? "{}" : JsonSerializer.Serialize(new { error }));
 		}
 

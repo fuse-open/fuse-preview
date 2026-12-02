@@ -10,7 +10,7 @@ using Outracks.Simulator.Client;
 namespace Outracks.Simulator
 {
 	// Outlines every element on screen that was made from the highlighted UX line, e.g. each
-	// item of an Each, or each use of a ux:Class. The elements are found anew every frame, so
+	// item of an Each, or each use of a ux:Class; or one element, by its path in the tree. The elements are found anew every frame, so
 	// the outlines follow layout and animation, and survive the app reloading its UX. Nodes
 	// that are not elements (triggers, JavaScript...) outline the element they are in.
 	public partial class DesignOverlay
@@ -25,6 +25,12 @@ namespace Outracks.Simulator
 		int _line;
 		string _name;
 		int _classEndLine;
+		// The one element to outline, by its path (AppQueries.Find), instead of a line, and the
+		// UX line it was made from: while the app loads, or after a reload, the path may lead
+		// elsewhere, which is not outlined.
+		string _path;
+		string _pathFile;
+		int _pathLine;
 		bool _updating;
 
 		// The elements to outline, and for each whether it is the highlighted element itself,
@@ -42,13 +48,27 @@ namespace Outracks.Simulator
 			_line = line;
 			_name = string.IsNullOrEmpty(name) ? null : name;
 			_classEndLine = classEndLine;
+			_path = null;
 			if (_file == null)
 				HideOutlinesFrom(0);
 			UpdateListening();
 		}
 
-		// Called with the SourceFileName and line of the element tapped.
-		public Action<string, int> Selected;
+		// Outlines the element at path alone, found again each frame, so it is followed across a
+		// reload while the tree keeps its shape.
+		public void SetHighlightPath(string path, string file, int line)
+		{
+			_file = null;
+			_path = path;
+			_pathFile = string.IsNullOrEmpty(file) ? null : file.Replace('\\', '/');
+			_pathLine = line;
+			if (_path == null)
+				HideOutlinesFrom(0);
+			UpdateListening();
+		}
+
+		// Called with the element tapped, which is outlined alone.
+		public Action<Element> Selected;
 
 		protected override void OnRooted()
 		{
@@ -69,7 +89,7 @@ namespace Outracks.Simulator
 		// Rooting is only completed after OnRooted returns, so this checks that it has started.
 		void UpdateListening()
 		{
-			if (IsRootingStarted && _file != null)
+			if (IsRootingStarted && (_file != null || _path != null))
 			{
 				if (!_updating)
 				{
@@ -94,7 +114,9 @@ namespace Outracks.Simulator
 		{
 			_found.Clear();
 			_named.Clear();
-			if (Context.App != null)
+			if (Context.App != null && _path != null)
+				FoundAt(_path);
+			else if (Context.App != null)
 				Collect(Context.App);
 
 			var shown = 0;
@@ -129,7 +151,10 @@ namespace Outracks.Simulator
 			var smallestArea = 0.0f;
 			ElementAt(Context.App, windowPoint, ref smallest, ref smallestArea);
 			if (smallest != null)
-				Selected(smallest.SourceFileName, smallest.SourceLineNumber);
+			{
+				SetHighlightPath(AppQueries.PathOf(smallest), smallest.SourceFileName, smallest.SourceLineNumber);
+				Selected(smallest);
+			}
 			return smallest;
 		}
 
@@ -183,6 +208,26 @@ namespace Outracks.Simulator
 
 			for (var child = visual.FirstChild<Node>(); child != null; child = child.NextSibling<Node>())
 				Collect(child);
+		}
+
+		void FoundAt(string path)
+		{
+			string found;
+			Node node = null;
+			try { node = AppQueries.Find(path, out found); }
+			catch (Exception) { return; }
+			if (node == null || (_pathFile != null && (node.SourceLineNumber != _pathLine || !IsSameFile(node.SourceFileName, _pathFile))))
+				return;
+			var visual = node as Visual;
+			if (visual != null && visual.IsVisible)
+				Found(node as Element ?? NearestElement(visual.Parent), false);
+			else if (node != null && !(node is Visual))
+				Found(NearestElement(node.Parent), false);
+		}
+
+		static bool IsSameFile(string sourceFile, string file)
+		{
+			return sourceFile != null && sourceFile.Replace('\\', '/') == file;
 		}
 
 		void Found(Element element, bool named)

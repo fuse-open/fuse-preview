@@ -146,12 +146,15 @@ function select(node, highlight) {
 		expand(p, true);
 	node.row.classList.add("selected");
 	node.row.scrollIntoView({ block: "nearest" });
-	if (highlight && node.file)
-		post(`/highlight?file=${encodeURIComponent(node.file)}&line=${node.line}`);
+	// The app outlines this element alone, not all its line made (each item of an Each, or a
+	// page the app keeps twice).
+	if (highlight)
+		post(`/highlight?app=${tree.app}&path=${encodeURIComponent(node.path)}&file=${encodeURIComponent(node.file || "")}&line=${node.line || 0}`);
 	inspect(node);
 }
 
-// The element tapped in the app: the first made from that UX line.
+// The element tapped in the app: at the path it sent, or (from an older app) the first made
+// from its UX line.
 export async function reveal(selected, reload = true) {
 	if (state.tab !== "elements")
 		showTab("elements");
@@ -161,7 +164,8 @@ export async function reveal(selected, reload = true) {
 		await loadTree(false);
 		return;
 	}
-	const node = find(n => n.file === selected.file && n.line === selected.line);
+	const node = (selected.path && find(n => n.path === selected.path))
+		|| find(n => n.file === selected.file && n.line === selected.line);
 	if (node)
 		select(node, false);
 }

@@ -68,6 +68,17 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void ElementSelectedKeepsThePathAndReadsOlderAppsWithout()
+		{
+			var parsed = RoundTrip(new ElementSelected("Pages/Home.ux", 9, "5/2/0").WriteDataTo, ElementSelected.ReadDataFrom);
+			Assert.Equal(("Pages/Home.ux", 9, "5/2/0"), (parsed.File, parsed.Line, parsed.Path));
+
+			// As apps before the path wrote it.
+			var older = RoundTrip(w => { w.Write("Pages/Home.ux"); w.Write(9); }, ElementSelected.ReadDataFrom);
+			Assert.Equal(("Pages/Home.ux", 9, ""), (older.File, older.Line, older.Path));
+		}
+
+		[Fact]
 		public void AppRebuildKeepsItsStateAndLines()
 		{
 			var lines = new[] { "Native/Vibrate.uno:12: error: ';' expected" };

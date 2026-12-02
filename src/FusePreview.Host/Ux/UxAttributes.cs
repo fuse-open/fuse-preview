@@ -20,16 +20,23 @@ namespace Fuse.Preview
 			public char Quote;
 		}
 
-		// The text with each (name, value) set on the element at line (from 1); a null value
-		// removes the attribute. Null, with why, when it cannot be done: there is no tag on the
-		// line, an attribute is bound ({...}) or a text is written between the tags.
-		public static string Set(string text, int line, IEnumerable<(string Name, string Value)> changes, out string error)
+		// The text with each (name, value) set on the element of type tag (its class's name, as
+		// the inspector shows it; null for any) whose tag starts on line (from 1); a null value
+		// removes the attribute. Null, with why, when it cannot be done: the line has no such tag
+		// (or several tags and none of that name), an attribute is bound ({...}) or a text is
+		// written between the tags.
+		public static string Set(string text, int line, string tag, IEnumerable<(string Name, string Value)> changes, out string error)
 		{
 			error = null;
-			var start = TagStart(text, line);
+			var starts = TagStarts(text, line);
+			var start = starts.FirstOrDefault(s => tag == null || Named(text, s, tag), -1);
+			if (start < 0 && starts.Count == 1)
+				start = starts[0];
 			if (start < 0)
 			{
-				error = "There is no element on line " + line + ".";
+				error = starts.Count == 0
+					? "There is no element on line " + line + "."
+					: "Line " + line + " has several tags and none is <" + tag + ">; change it in the file.";
 				return null;
 			}
 			var attributes = Read(text, start, out var end, out var empty);
@@ -82,15 +89,16 @@ namespace Fuse.Preview
 			return result.ToString();
 		}
 
-		// Where the first start tag on the line begins; -1 if it has none.
-		static int TagStart(string text, int line)
+		// Where each start tag on the line begins.
+		static List<int> TagStarts(string text, int line)
 		{
+			var starts = new List<int>();
 			var at = 0;
 			for (var l = 1; l < line; l++)
 			{
 				at = text.IndexOf('\n', at);
 				if (at < 0)
-					return -1;
+					return starts;
 				at++;
 			}
 			var lineEnd = text.IndexOf('\n', at);
@@ -98,8 +106,15 @@ namespace Fuse.Preview
 				lineEnd = text.Length;
 			for (var i = at; i < lineEnd - 1; i++)
 				if (text[i] == '<' && (char.IsLetter(text[i + 1]) || text[i + 1] == '_'))
-					return i;
-			return -1;
+					starts.Add(i);
+			return starts;
+		}
+
+		// Whether the tag at start is tag, also written with a namespace (Fuse.Controls.Text).
+		static bool Named(string text, int start, string tag)
+		{
+			var name = text.Substring(start + 1, NameEnd(text, start) - start - 1);
+			return name == tag || name.EndsWith("." + tag) || name.EndsWith(":" + tag);
 		}
 
 		static int NameEnd(string text, int start)

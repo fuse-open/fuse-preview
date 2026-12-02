@@ -20,7 +20,7 @@ namespace FusePreview.Tests
 
 		static string Set(int line, params (string, string)[] changes)
 		{
-			var text = UxAttributes.Set(MainView, line, changes, out var error);
+			var text = UxAttributes.Set(MainView, line, null, changes, out var error);
 			Assert.Null(error);
 			return text;
 		}
@@ -52,13 +52,25 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void OfSeveralTagsOnALineTheOneOfTheElementsTypeIsSet()
+		{
+			const string each = "<App>\n\t<Each Count=\"3\"><Text Value=\"row\" /></Each>\n</App>\n";
+			Assert.Equal("\t<Each Count=\"3\"><Text Value=\"row\" FontSize=\"22\" /></Each>",
+				Line(UxAttributes.Set(each, 2, "Text", new[] { ("FontSize", "22") }, out _), 2));
+			Assert.Null(UxAttributes.Set(each, 2, "Rectangle", new[] { ("Width", "1") }, out var none));
+			Assert.Contains("none is <Rectangle>", none);
+			// One tag on the line is that element's, whatever its type is called (a ux:Class).
+			Assert.Equal("\t\t<Rectangle Height=\"10\"", Line(UxAttributes.Set(MainView, 4, "MyBox", new[] { ("Height", "10") }, out _), 4));
+		}
+
+		[Fact]
 		public void BindingsAndTextBetweenTheTagsAreLeftToTheFile()
 		{
-			Assert.Null(UxAttributes.Set(MainView, 6, new[] { ("Value", "x") }, out var bound));
+			Assert.Null(UxAttributes.Set(MainView, 6, null, new[] { ("Value", "x") }, out var bound));
 			Assert.Contains("binding", bound);
-			Assert.Null(UxAttributes.Set(MainView, 7, new[] { ("Value", "x") }, out var inside));
+			Assert.Null(UxAttributes.Set(MainView, 7, null, new[] { ("Value", "x") }, out var inside));
 			Assert.Contains("between the tags", inside);
-			Assert.Null(UxAttributes.Set(MainView, 9, new[] { ("Value", "x") }, out var none));
+			Assert.Null(UxAttributes.Set(MainView, 9, null, new[] { ("Value", "x") }, out var none));
 			Assert.Contains("no element", none);
 		}
 	}

@@ -41,6 +41,10 @@ namespace Fuse.Preview
 		// The debugging aids that are on.
 		readonly HashSet<string> _tools = new HashSet<string>();
 		Highlight _highlight = new Highlight("", 0);
+		// The element last outlined alone, by a tap or the dashboard (an AppQuery.Outline
+		// argument), which apps get instead of _highlight when they join or design mode turns on;
+		// null while the highlight is a line's.
+		string _outline;
 
 		/// <param name="onBuilt">Called with each target and the app built for it.</param>
 		/// <param name="rebuild">Whether to rebuild the app when its code changes.</param>
@@ -110,7 +114,13 @@ namespace Fuse.Preview
 				_designMode = on;
 				var apps = Broadcast(new PreviewCommand(on ? PreviewCommand.DesignOn : PreviewCommand.DesignOff));
 				if (on)
-					Broadcast(_highlight);
+				{
+					AppSession[] sessions;
+					lock (_sessions)
+						sessions = _sessions.ToArray();
+					foreach (var session in sessions)
+						SendHighlight(session);
+				}
 				return apps;
 			}
 		}
@@ -149,38 +159,70 @@ namespace Fuse.Preview
 		}
 
 		// The apps keep the highlight and show it again after a reload; out of design mode they
-		// get it when design mode turns on.
+		// get it when design mode turns on. A highlight of the line of the element outlined alone
+		// leaves that outline: an editor following the preview sends the line its cursor was
+		// moved to when the element was tapped (Reveal), which would outline all the line made.
 		public int SetHighlight(Highlight highlight)
+		{
+			lock (_designLock)
+				if (_outline != null && !highlight.IsClear && _outline.EndsWith("\n" + highlight.File + "\n" + highlight.Line))
+					lock (_sessions)
+						return _sessions.Count;
+			return SetHighlight(highlight, null);
+		}
+
+		// What design mode outlines, for an app that joins or turns it on: the element outlined
+		// alone, if there is one (its answer is not waited for), or the line's highlight.
+		void SendHighlight(AppSession session)
+		{
+			if (_outline == null)
+				session.Send(_highlight);
+			else
+			{
+				session.Send(new Highlight("", 0));
+				session.Send(new AppQuery(Interlocked.Increment(ref _lastQueryId), AppQuery.Outline, _outline));
+			}
+		}
+
+		int SetHighlight(Highlight highlight, AppSession except)
 		{
 			lock (_designLock)
 			{
 				_highlight = highlight;
+				_outline = null;
 				if (_designMode)
-					return Broadcast(highlight);
+					return Broadcast(highlight, except);
 				lock (_sessions)
 					return _sessions.Count;
 			}
 		}
 
-		// An element tapped in an app in design mode: every app outlines it, and the editors
-		// that subscribed show its line. file is its SourceFileName.
+		// An element tapped in an app in design mode: the other apps outline its line, and the
+		// editors that subscribed show it. An app that sends the element's path has outlined the
+		// element itself, which a line's highlight would replace with all the line made (e.g.
+		// the same element in a page kept behind); an older one gets the line too. file is its
+		// SourceFileName.
 		void ShowElement(AppSession app, ElementSelected selected)
 		{
-			var element = Highlight(selected.File, selected.Line);
+			var hasPath = !string.IsNullOrEmpty(selected.Path);
+			var element = Highlight(selected.File, selected.Line, hasPath ? app : null);
+			if (hasPath)
+				lock (_designLock)
+					_outline = OutlineArgument(selected.Path, selected.File, selected.Line);
 			PreviewLog.Info("Tapped " + selected.File + ":" + selected.Line + (element != null ? " (" + element.Name + ")" : ""));
 			Reveal(selected.File, selected.Line);
-			Dashboard.Selected(app, selected.File, selected.Line);
+			Dashboard.Selected(app, selected.File, selected.Line, selected.Path);
 		}
 
 		// Outlines in the apps (in design mode) what the UX line made; file as the elements name
 		// it, relative to the project. The element of that line, if the file is there.
-		UxElement Highlight(string file, int line)
+		UxElement Highlight(string file, int line, AppSession except = null)
 		{
 			var path = UxFilePath(file);
 			var element = path != null ? UxElement.At(path, line) : null;
 			SetHighlight(element != null
 				? new Highlight(file, element.Line, element.Name, element.ClassEndLine)
-				: new Highlight(file, line));
+				: new Highlight(file, line), except);
 			return element;
 		}
 
@@ -199,7 +241,7 @@ namespace Fuse.Preview
 			return path.StartsWith(_projectDirectory + Path.DirectorySeparatorChar) && File.Exists(path) ? path : null;
 		}
 
-		string IDashboardHost.SetAttributes(string file, int line, IReadOnlyList<(string Name, string Value)> changes)
+		string IDashboardHost.SetAttributes(string file, int line, string tag, IReadOnlyList<(string Name, string Value)> changes)
 		{
 			var path = UxFilePath(file);
 			if (path == null || !path.EndsWith(".ux", StringComparison.OrdinalIgnoreCase))
@@ -210,7 +252,7 @@ namespace Fuse.Preview
 				var bytes = File.ReadAllBytes(path);
 				var bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
 				var text = new UTF8Encoding(false).GetString(bytes, bom ? 3 : 0, bytes.Length - (bom ? 3 : 0));
-				var changed = UxAttributes.Set(text, line, changes, out var error);
+				var changed = UxAttributes.Set(text, line, tag, changes, out var error);
 				if (changed == null)
 					return file + ":" + line + ": " + error;
 				if (changed != text)
@@ -228,6 +270,21 @@ namespace Fuse.Preview
 		void IDashboardHost.Highlight(string file, int line) => Highlight(file, line);
 
 		void IDashboardHost.Reveal(string file, int line) => Reveal(file, line);
+
+		// The line's highlight goes from every app (and from what design mode shows when it turns
+		// on), then the app outlines the element alone.
+		void IDashboardHost.Outline(object app, string path, string file, int line)
+		{
+			SetHighlight(new Highlight("", 0));
+			var argument = OutlineArgument(path, file, line);
+			lock (_designLock)
+				_outline = argument;
+			var answer = Ask(new AppQuery(0, AppQuery.Outline, argument), app as AppSession);
+			if (!answer.TryParse(DebugLog.MessageType, DebugLog.ReadDataFrom).HasValue && !string.IsNullOrEmpty(file))
+				Highlight(file, line);
+		}
+
+		static string OutlineArgument(string path, string file, int line) => path + "\n" + (file ?? "") + "\n" + line;
 
 		(bool Succeeded, string Text) IDashboardHost.Ask(object app, string kind, string argument)
 		{
@@ -293,7 +350,7 @@ namespace Fuse.Preview
 				if (_designMode)
 				{
 					session.Send(new PreviewCommand(PreviewCommand.DesignOn));
-					session.Send(_highlight);
+					SendHighlight(session);
 				}
 				foreach (var tool in _tools)
 					session.Send(new PreviewCommand(tool + PreviewCommand.OnSuffix));
@@ -301,14 +358,17 @@ namespace Fuse.Preview
 		}
 
 		// Sends a message to every connected app; returns how many there are.
-		public int Broadcast(IBinaryMessage message)
+		public int Broadcast(IBinaryMessage message) => Broadcast(message, null);
+
+		int Broadcast(IBinaryMessage message, AppSession except)
 		{
 			AppSession[] sessions;
 			lock (_sessions)
 				sessions = _sessions.ToArray();
 
 			foreach (var session in sessions)
-				session.Send(message);
+				if (session != except)
+					session.Send(message);
 
 			return sessions.Length;
 		}

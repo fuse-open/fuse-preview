@@ -38,6 +38,7 @@ namespace System.IO
 		public char ReadChar() { return _reader.ReadChar(); }
 		public bool ReadBoolean() { return _reader.ReadBoolean(); }
 		public byte[] ReadBytes(int length) { return _reader.ReadBytes(length); }
+		public Uno.IO.Stream BaseStream { get { return _reader.BaseStream; } }
 		public BinaryReader(Uno.IO.Stream stream) { _reader = new Uno.IO.BinaryReader(stream); }
 
 		public void Dispose() { _reader.Dispose(); }
