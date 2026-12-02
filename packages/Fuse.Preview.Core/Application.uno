@@ -127,6 +127,12 @@ namespace Outracks.Simulator.Client
 		bool _designMode;
 		Outracks.Simulator.DesignOverlay _designOverlay;
 
+		// In design mode, selects the element at a point as a tap does; null if none is there.
+		public Element SelectInDesignMode(float2 windowPoint)
+		{
+			return _designOverlay != null ? _designOverlay.SelectAt(windowPoint) : null;
+		}
+
 		// The app whose hit testing design mode turned off, and what to set it back to.
 		FakeApp _frozenApp;
 		Fuse.Elements.HitTestMode _frozenAppHitTestMode;

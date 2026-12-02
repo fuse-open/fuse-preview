@@ -116,14 +116,21 @@ namespace Outracks.Simulator
 
 		void OnTapped(object sender, TappedArgs args)
 		{
+			SelectAt(args.WindowPoint);
+		}
+
+		// Selects the element at a point, as a tap does; the element, or null if none is there.
+		public Element SelectAt(float2 windowPoint)
+		{
 			if (Context.App == null || Selected == null)
-				return;
+				return null;
 
 			Element smallest = null;
 			var smallestArea = 0.0f;
-			ElementAt(Context.App, args.WindowPoint, ref smallest, ref smallestArea);
+			ElementAt(Context.App, windowPoint, ref smallest, ref smallestArea);
 			if (smallest != null)
 				Selected(smallest.SourceFileName, smallest.SourceLineNumber);
+			return smallest;
 		}
 
 		// The smallest element under the point that was made from the UX; of those as small, the

@@ -12,11 +12,30 @@ using Outracks.Simulator.Protocol;
 
 namespace Fuse.Preview
 {
-	// A page on this machine (http://127.0.0.1:<port>/) that charts what each connected app
-	// sends while it is open (AppMetrics: memory, frame rate, slow frames, elements), with what
-	// the preview printed: reloads, rebuilds and errors as marks on the charts, and the log.
-	// The apps measure only while someone looks: the first request turns the metrics on, and
-	// they go off a while after the last.
+	// What the dashboard asks of the preview (SimulatorServer).
+	public interface IDashboardHost
+	{
+		// Turns the apps' metrics on or off; returns how many apps there are.
+		int SetMetrics(bool on);
+		// An app's answer to an AppQuery, or why there is none.
+		(bool Succeeded, string Text) Ask(object app, string kind, string argument);
+		bool DesignMode { get; }
+		int SetDesignMode(bool on);
+		// Outlines in the apps, in design mode, what a UX line made (file relative to the project).
+		void Highlight(string file, int line);
+		// Shows a UX line in the editors.
+		void Reveal(string file, int line);
+	}
+
+	// A page on this machine (http://127.0.0.1:<port>/) with two views of the apps:
+	// - Performance: what each connected app sends while the page is open (AppMetrics: memory,
+	//   frame rate, slow frames, elements), with what the preview printed: reloads, rebuilds and
+	//   errors as marks on the charts, and the log. The apps measure only while someone looks:
+	//   the first request turns the metrics on, and they go off a while after the last.
+	// - Elements: an app's element tree and one element's properties, as a browser's inspector;
+	//   an element tapped in design mode is selected, and one selected is outlined in the apps.
+	// Requests that change something are POSTs with an X-Fuse-Preview header, which a page from
+	// elsewhere cannot send; and only requests addressed to this host are answered.
 	public sealed class Dashboard : IDisposable
 	{
 		// Enough for a quarter of an hour at one sample a second.
@@ -25,7 +44,7 @@ namespace Fuse.Preview
 		static readonly TimeSpan Idle = TimeSpan.FromSeconds(10);
 
 		readonly TcpListener _listener;
-		readonly Func<bool, int> _setMetrics;
+		readonly IDashboardHost _host;
 		readonly Stopwatch _clock = Stopwatch.StartNew();
 		readonly object _lock = new object();
 		readonly Dictionary<object, App> _apps = new Dictionary<object, App>();
@@ -34,6 +53,11 @@ namespace Fuse.Preview
 		DateTime _lastRequest = DateTime.MinValue;
 		bool _metricsOn;
 		int _lastAppId;
+		// The element last tapped in design mode: which app, and the UX line that made it.
+		int _selection;
+		int _selectedApp;
+		string _selectedFile;
+		int _selectedLine;
 		volatile bool _running = true;
 
 		public string Url { get; }
@@ -59,10 +83,9 @@ namespace Fuse.Preview
 			}
 		}
 
-		// setMetrics turns the metrics on or off in every app, and returns how many there are.
-		public Dashboard(int port, Func<bool, int> setMetrics)
+		public Dashboard(int port, IDashboardHost host)
 		{
-			_setMetrics = setMetrics;
+			_host = host;
 			_listener = Listen(port);
 			Url = "http://127.0.0.1:" + ((IPEndPoint)_listener.LocalEndpoint).Port + "/";
 			new Thread(AcceptLoop) { IsBackground = true, Name = "fuse-preview dashboard" }.Start();
@@ -93,16 +116,40 @@ namespace Fuse.Preview
 		{
 			lock (_lock)
 			{
-				if (!_apps.TryGetValue(session, out var app))
-				{
-					_apps[session] = app = new App { Id = ++_lastAppId };
+				var app = AppOf(session);
+				if (app.Device.Length == 0)
 					AddEvent("connect", (metrics.Device.Length > 0 ? metrics.Device : "An app") + " connected");
-				}
 				app.Device = metrics.Device;
 				app.Samples.Enqueue(new[] { Now, metrics.Memory, metrics.Fps, metrics.Longest, metrics.Slow, metrics.Elements });
 				while (app.Samples.Count > KeptSamples)
 					app.Samples.Dequeue();
 			}
+		}
+
+		// An element tapped in design mode, which the Elements view selects.
+		public void Selected(object session, string file, int line)
+		{
+			lock (_lock)
+			{
+				_selection++;
+				_selectedApp = AppOf(session).Id;
+				_selectedFile = file;
+				_selectedLine = line;
+			}
+		}
+
+		App AppOf(object session)
+		{
+			if (!_apps.TryGetValue(session, out var app))
+				_apps[session] = app = new App { Id = ++_lastAppId };
+			return app;
+		}
+
+		object SessionOf(int id)
+		{
+			lock (_lock)
+				return _apps.FirstOrDefault(a => a.Value.Id == id && a.Value.Connected).Key
+					?? _apps.FirstOrDefault(a => a.Value.Connected).Key;
 		}
 
 		public void Disconnected(object session)
@@ -138,9 +185,9 @@ namespace Fuse.Preview
 				_events.Dequeue();
 		}
 
-		// {"now","apps":[{"id","device","connected","samples":[[t,memory,fps,longest,slow,elements]...]}],
-		// "events":[[t,kind,text]...],"log":{"next","lines"}}: what came after since (seconds), and
-		// the log from line log on.
+		// {"now","design","selected":{"n","app","file","line"},"apps":[{"id","device","connected",
+		// "samples":[[t,memory,fps,longest,slow,elements]...]}],"events":[[t,kind,text]...],
+		// "log":{"next","lines"}}: what came after since (seconds), and the log from line log on.
 		internal string Data(double since, long log)
 		{
 			StartMetrics();
@@ -149,7 +196,9 @@ namespace Fuse.Preview
 				return JsonSerializer.Serialize(new
 				{
 					now = Now,
-					apps = _apps.Values.Select(a => new
+					design = _host.DesignMode,
+					selected = _selection == 0 ? null : new { n = _selection, app = _selectedApp, file = _selectedFile, line = _selectedLine },
+					apps = _apps.Values.Where(a => a.Device.Length > 0 || a.Samples.Count > 0).Select(a => new
 					{
 						id = a.Id,
 						device = a.Device,
@@ -172,7 +221,7 @@ namespace Fuse.Preview
 					return;
 				_metricsOn = true;
 			}
-			_setMetrics(true);
+			_host.SetMetrics(true);
 		}
 
 		void StopMetricsWhenIdle()
@@ -183,7 +232,7 @@ namespace Fuse.Preview
 					return;
 				_metricsOn = false;
 			}
-			_setMetrics(false);
+			_host.SetMetrics(false);
 		}
 
 		void AcceptLoop()
@@ -212,27 +261,80 @@ namespace Fuse.Preview
 				{
 					var stream = client.GetStream();
 					var reader = new StreamReader(stream, Encoding.ASCII);
-					var request = reader.ReadLine() ?? "";
-					// The headers, read so closing does not reset the connection before the answer.
-					while (!string.IsNullOrEmpty(reader.ReadLine())) { }
-					var parts = request.Split(' ');
-					var target = parts.Length > 1 ? parts[1] : "/";
-					var path = target.Split('?')[0];
-					var query = Query(target);
+					var request = (reader.ReadLine() ?? "").Split(' ');
+					// The headers, read all so closing does not reset the connection before the answer.
+					var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+					string header;
+					while (!string.IsNullOrEmpty(header = reader.ReadLine()))
+					{
+						var colon = header.IndexOf(':');
+						if (colon > 0)
+							headers[header.Substring(0, colon).Trim()] = header.Substring(colon + 1).Trim();
+					}
 
-					if (parts[0] != "GET")
-						Respond(stream, "405 Method Not Allowed", "text/plain", "GET only");
-					else if (path == "/")
-						Respond(stream, "200 OK", "text/html; charset=utf-8", Page.Value);
-					else if (path == "/data")
-						Respond(stream, "200 OK", "application/json",
-							Data(Number(query, "since", -1), (long)Number(query, "log", 0)));
-					else
-						Respond(stream, "404 Not Found", "text/plain", "Not found");
+					var method = request[0];
+					var target = request.Length > 1 ? request[1] : "/";
+					var (status, type, body) = Answer(method, target.Split('?')[0], Query(target), headers);
+					Respond(stream, status, type, body);
 				}
 				catch (IOException) { }
 				catch (SocketException) { }
 			}
+		}
+
+		const string Json = "application/json";
+
+		// The status, content type and body of the answer to a request.
+		(string, string, string) Answer(string method, string path, Dictionary<string, string> query, Dictionary<string, string> headers)
+		{
+			// A page elsewhere that made its name point here (DNS rebinding) sends its own name.
+			var authority = new Uri(Url).Authority;
+			if (!headers.TryGetValue("Host", out var host) || (host != authority && host != "localhost:" + new Uri(Url).Port))
+				return ("421 Misdirected Request", "text/plain", "This dashboard answers " + Url + " only.");
+
+			if (method == "POST")
+			{
+				if (!headers.ContainsKey("X-Fuse-Preview"))
+					return ("403 Forbidden", "text/plain", "Changes come from the dashboard only.");
+				var file = query.TryGetValue("file", out var f) ? f : "";
+				var line = (int)Number(query, "line", 0);
+				switch (path)
+				{
+					case "/highlight":
+						_host.Highlight(file, line);
+						return ("204 No Content", "text/plain", "");
+					case "/reveal":
+						_host.Reveal(file, line);
+						return ("204 No Content", "text/plain", "");
+					case "/design":
+						_host.SetDesignMode(query.TryGetValue("on", out var on) && on == "true");
+						return ("204 No Content", "text/plain", "");
+				}
+				return ("404 Not Found", "text/plain", "Not found");
+			}
+			if (method != "GET")
+				return ("405 Method Not Allowed", "text/plain", "GET or POST only");
+
+			switch (path)
+			{
+				case "/":
+					return ("200 OK", "text/html; charset=utf-8", Page.Value);
+				case "/data":
+					return ("200 OK", Json, Data(Number(query, "since", -1), (long)Number(query, "log", 0)));
+				case "/tree":
+					return AskApp(query, AppQuery.Tree, "");
+				case "/inspect":
+					return AskApp(query, AppQuery.Inspect, query.TryGetValue("target", out var target) ? target : "");
+			}
+			return ("404 Not Found", "text/plain", "Not found");
+		}
+
+		// An app's answer as JSON, or {"error"} saying why there is none.
+		(string, string, string) AskApp(Dictionary<string, string> query, string kind, string argument)
+		{
+			// An app the dashboard has not heard from yet is asked as the first one.
+			var (succeeded, text) = _host.Ask(SessionOf((int)Number(query, "app", 0)), kind, argument);
+			return ("200 OK", Json, succeeded ? text : JsonSerializer.Serialize(new { error = text }));
 		}
 
 		static Dictionary<string, string> Query(string target)

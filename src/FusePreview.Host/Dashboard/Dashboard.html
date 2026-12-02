@@ -84,6 +84,37 @@
 	.tooltip .row span { color: var(--ink-2); }
 	.tooltip .ev { color: var(--ink-2); }
 	.tooltip .ev.error { color: var(--critical); }
+	nav { display: flex; gap: 4px; }
+	nav button { border-color: transparent; background: none; color: var(--ink-2); }
+	nav button[aria-selected="true"] { background: var(--surface); border-color: var(--border); color: var(--ink); font-weight: 600; }
+	[hidden] { display: none !important; }
+	.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+	.toolbar .hint { color: var(--ink-2); font-size: 13px; }
+	.inspector { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: 12px; }
+	.pane { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 0; height: calc(100vh - 170px); min-height: 320px; overflow: auto; }
+	.tree { font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; outline: none; }
+	.tree ul { list-style: none; margin: 0; padding: 0; }
+	.tree .row { display: flex; align-items: baseline; gap: 6px; padding: 0 10px 0 calc(10px + var(--depth) * 14px); cursor: default; white-space: nowrap; }
+	.tree .row:hover { background: var(--grid); }
+	.tree .row.selected { background: color-mix(in srgb, var(--s1) 22%, transparent); }
+	.tree .twisty { width: 12px; flex: none; color: var(--muted); cursor: pointer; text-align: center; }
+	.tree .tag { color: var(--ink); }
+	.tree .name { color: var(--ink-2); }
+	.tree .label { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; max-width: 28ch; }
+	.tree .where { color: var(--muted); margin-left: auto; padding-left: 16px; }
+	.tree .hidden .tag, .tree .hidden .name, .tree .hidden .label { color: var(--muted); }
+	.details { padding: 4px 16px 16px; }
+	.details h2 { font: 600 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 2px; }
+	.details .where { color: var(--ink-2); font-size: 12px; margin-bottom: 10px; display: flex; gap: 10px; align-items: center; }
+	.details a { color: var(--s1); cursor: pointer; text-decoration: underline; }
+	.details h4 { font-size: 12px; color: var(--ink-2); margin: 14px 0 4px; font-weight: 600; }
+	.details table { margin-top: 0; width: 100%; }
+	.details td { text-align: left; font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+	.details td:first-child { color: var(--ink-2); width: 40%; }
+	.details pre { max-height: none; background: var(--page); border-radius: 6px; padding: 8px; }
+	.details .none { color: var(--muted); font-size: 13px; }
+	.box { display: grid; grid-template-columns: repeat(4, auto); gap: 2px 14px; font-size: 12px; justify-content: start; }
+	.box span:nth-child(odd) { color: var(--muted); }
 	section.log, details.table { margin-top: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
 	section.log h3 { font-size: 13px; margin: 0 0 8px; display: flex; align-items: center; gap: 12px; }
 	section.log label { font-size: 12px; font-weight: 400; color: var(--ink-2); }
@@ -104,7 +135,12 @@
 	<header>
 		<h1>fuse-preview dashboard</h1>
 		<span class="status" id="status">Connecting…</span>
-		<div class="controls">
+		<nav role="tablist">
+			<button role="tab" data-tab="performance" aria-selected="true">Performance</button>
+			<button role="tab" data-tab="elements" aria-selected="false">Elements</button>
+			<button role="tab" data-tab="log" aria-selected="false">Log</button>
+		</nav>
+		<div class="controls" id="performance-controls">
 			<select id="window" aria-label="Time range">
 				<option value="60">Last minute</option>
 				<option value="300" selected>Last 5 minutes</option>
@@ -113,11 +149,25 @@
 			<button id="pause" aria-pressed="false">Pause</button>
 		</div>
 	</header>
-	<div id="empty" class="empty">Waiting for an app. Start one with fuse-preview; its measurements show here once it connects.</div>
-	<div class="tiles" id="tiles"></div>
-	<div class="charts" id="charts"></div>
-	<details class="table"><summary>Latest measurements as a table</summary><div id="table"></div></details>
-	<section class="log">
+	<div id="empty" class="empty">Waiting for an app. Start one with fuse-preview; it shows here once it connects.</div>
+	<section id="performance">
+		<div class="tiles" id="tiles"></div>
+		<div class="charts" id="charts"></div>
+		<details class="table"><summary>Latest measurements as a table</summary><div id="table"></div></details>
+	</section>
+	<section id="elements" hidden>
+		<div class="toolbar">
+			<select id="app" aria-label="App" hidden></select>
+			<button id="design" aria-pressed="false">Design mode</button>
+			<button id="refresh">Refresh</button>
+			<span class="hint" id="hint">Turn design mode on and tap an element in the app to find it here; select one here to outline it there.</span>
+		</div>
+		<div class="inspector">
+			<div class="pane"><div class="tree" id="tree" tabindex="0" role="tree" aria-label="Elements"></div></div>
+			<div class="pane"><div class="details" id="details"><p class="none">Select an element.</p></div></div>
+		</div>
+	</section>
+	<section class="log" id="log-tab" hidden>
 		<h3>Log <label><input type="checkbox" id="build"> Build output</label></h3>
 		<pre id="log"></pre>
 	</section>
@@ -141,7 +191,8 @@ const GLYPHS = { reload: "↻", rebuild: "⚒", error: "!", connect: "•" };
 // text can wrap onto the next line).
 const BUILD_NOISE = /^Building \d+\/\d+: |: warning: |^ld: warning: |^warning: |\[-W[\w-]+\]$|^\s+at Uno\.Build/;
 
-const state = { apps: new Map(), events: [], since: -1, log: 0, now: 0, paused: false, window: 300 };
+const state = { apps: new Map(), events: [], since: -1, log: 0, now: 0, paused: false, window: 300,
+	tab: "performance", design: false, selected: null, first: true };
 const $ = id => document.getElementById(id);
 
 function color(app) { return `var(--s${(app.slot % SLOTS) + 1})`; }
@@ -160,6 +211,17 @@ async function poll() {
 
 function merge(data) {
 	state.now = data.now;
+	setDesign(data.design);
+	// A tap in design mode: find it in the tree. One from before the page opened only shows
+	// if the Elements tab is open; a new one opens it.
+	if (data.selected && (!state.selected || data.selected.n !== state.selected.n)) {
+		state.selected = data.selected;
+		if (!state.first || state.tab === "elements")
+			reveal(data.selected);
+	}
+	if (data.events.some(e => e[1] === "reload") && !state.first && state.tab === "elements")
+		loadTree(true);
+	state.first = false;
 	state.since = data.now;
 	for (const a of data.apps) {
 		let app = state.apps.get(a.id);
@@ -210,7 +272,10 @@ function appendLog(lines) {
 
 function render() {
 	const apps = [...state.apps.values()];
-	$("empty").hidden = apps.length > 0;
+	$("empty").hidden = apps.length > 0 || state.tab !== "performance";
+	renderAppChoice(apps);
+	if (state.tab !== "performance")
+		return;
 	renderTiles(apps);
 	renderCharts(apps);
 	renderTable(apps);
@@ -472,6 +537,302 @@ function renderTable(apps) {
 	holder.append(table);
 }
 
+// ---- Tabs
+
+function showTab(tab) {
+	state.tab = tab;
+	for (const b of document.querySelectorAll("nav button"))
+		b.setAttribute("aria-selected", b.dataset.tab === tab);
+	$("performance").hidden = tab !== "performance";
+	$("performance-controls").hidden = tab !== "performance";
+	$("elements").hidden = tab !== "elements";
+	$("log-tab").hidden = tab !== "log";
+	if (tab === "elements" && !tree.root)
+		loadTree(false);
+	render();
+}
+for (const b of document.querySelectorAll("nav button"))
+	b.addEventListener("click", () => showTab(b.dataset.tab));
+
+// ---- Elements: the tree of the app chosen, and the element selected in it
+
+const tree = { app: 0, root: null, selected: null, rows: new Map() };
+
+function post(path) {
+	return fetch(path, { method: "POST", headers: { "X-Fuse-Preview": "1" } });
+}
+
+function setDesign(on) {
+	state.design = on;
+	const button = $("design");
+	button.setAttribute("aria-pressed", on);
+	button.textContent = on ? "Design mode on" : "Design mode";
+}
+$("design").addEventListener("click", () => { post("/design?on=" + !state.design); setDesign(!state.design); });
+$("refresh").addEventListener("click", () => loadTree(true));
+
+function renderAppChoice(apps) {
+	const select = $("app");
+	const connected = apps.filter(a => a.connected);
+	select.hidden = connected.length < 2;
+	const ids = connected.map(a => a.id).join();
+	if (select.dataset.ids !== ids) {
+		select.dataset.ids = ids;
+		select.textContent = "";
+		for (const app of connected) {
+			const option = document.createElement("option");
+			option.value = app.id;
+			option.textContent = app.device;
+			select.append(option);
+		}
+	}
+	if (!connected.some(a => a.id === tree.app) && connected.length)
+		tree.app = connected[0].id;
+	select.value = tree.app;
+}
+$("app").addEventListener("change", e => { tree.app = +e.target.value; loadTree(false); });
+
+async function loadTree(keepSelection) {
+	const keep = keepSelection && tree.selected ? tree.selected.path : null;
+	const answer = await (await fetch("/tree?app=" + tree.app, { cache: "no-store" })).json();
+	const holder = $("tree");
+	holder.textContent = "";
+	tree.rows.clear();
+	tree.root = null;
+	tree.selected = null;
+	if (answer.error) {
+		holder.innerHTML = "";
+		const p = document.createElement("p");
+		p.className = "none";
+		p.style.padding = "0 12px";
+		p.textContent = answer.error;
+		holder.append(p);
+		return;
+	}
+	tree.root = answer;
+	link(answer, null, 0);
+	const list = document.createElement("ul");
+	list.setAttribute("role", "group");
+	list.append(nodeItem(answer));
+	holder.append(list);
+	if (keep && find(n => n.path === keep))
+		select(find(n => n.path === keep), false);
+	else if (state.selected && state.selected.app === tree.app)
+		reveal(state.selected, false);
+}
+
+// Parents and depths, for revealing a node and moving through the tree.
+function link(node, parent, depth) {
+	node.parent = parent;
+	node.depth = depth;
+	for (const child of node.children || [])
+		link(child, node, depth + 1);
+}
+
+function find(test, node = tree.root) {
+	if (!node)
+		return null;
+	if (test(node))
+		return node;
+	for (const child of node.children || []) {
+		const found = find(test, child);
+		if (found)
+			return found;
+	}
+	return null;
+}
+
+function nodeItem(node) {
+	const item = document.createElement("li");
+	item.setAttribute("role", "treeitem");
+	const row = document.createElement("div");
+	row.className = "row" + (node.visible === false ? " hidden" : "");
+	row.style.setProperty("--depth", node.depth);
+	const twisty = document.createElement("span");
+	twisty.className = "twisty";
+	const tag = document.createElement("span");
+	tag.className = "tag";
+	tag.textContent = "<" + node.type;
+	row.append(twisty, tag);
+	if (node.name) {
+		const name = document.createElement("span");
+		name.className = "name";
+		name.textContent = "#" + node.name;
+		row.append(name);
+	}
+	const text = node.text || node.placeholder;
+	if (text) {
+		const label = document.createElement("span");
+		label.className = "label";
+		label.textContent = JSON.stringify(text);
+		row.append(label);
+	}
+	const close = document.createElement("span");
+	close.className = "tag";
+	close.textContent = ">";
+	row.append(close);
+	if (node.file) {
+		const where = document.createElement("span");
+		where.className = "where";
+		where.textContent = node.file + ":" + node.line;
+		row.append(where);
+	}
+	item.append(row);
+	node.item = item;
+	node.row = row;
+	tree.rows.set(row, node);
+
+	const hasChildren = (node.children || []).length > 0;
+	twisty.textContent = hasChildren ? "▸" : "";
+	if (hasChildren && node.depth < 3)
+		expand(node, true);
+	twisty.addEventListener("click", e => { e.stopPropagation(); expand(node, !node.open); });
+	row.addEventListener("click", () => select(node, true));
+	row.addEventListener("dblclick", () => expand(node, !node.open));
+	return item;
+}
+
+// Children are made when first shown, so a large tree opens quickly.
+function expand(node, open) {
+	if (!(node.children || []).length)
+		return;
+	node.open = open;
+	node.row.querySelector(".twisty").textContent = open ? "▾" : "▸";
+	node.item.setAttribute("aria-expanded", open);
+	if (open && !node.list) {
+		node.list = document.createElement("ul");
+		node.list.setAttribute("role", "group");
+		for (const child of node.children)
+			node.list.append(nodeItem(child));
+		node.item.append(node.list);
+	}
+	if (node.list)
+		node.list.hidden = !open;
+}
+
+function select(node, highlight) {
+	if (tree.selected && tree.selected.row)
+		tree.selected.row.classList.remove("selected");
+	tree.selected = node;
+	// Rows are made as their parents open, so the ancestors open from the root down.
+	const ancestors = [];
+	for (let p = node.parent; p; p = p.parent)
+		ancestors.unshift(p);
+	for (const p of ancestors)
+		expand(p, true);
+	node.row.classList.add("selected");
+	node.row.scrollIntoView({ block: "nearest" });
+	if (highlight && node.file)
+		post(`/highlight?file=${encodeURIComponent(node.file)}&line=${node.line}`);
+	inspect(node);
+}
+
+// The element tapped in the app: the first made from that UX line.
+async function reveal(selected, reload = true) {
+	if (state.tab !== "elements")
+		showTab("elements");
+	if (reload || tree.app !== selected.app) {
+		tree.app = selected.app;
+		$("app").value = selected.app;
+		await loadTree(false);
+		return;
+	}
+	const node = find(n => n.file === selected.file && n.line === selected.line);
+	if (node)
+		select(node, false);
+}
+
+async function inspect(node) {
+	const details = $("details");
+	const answer = await (await fetch(`/inspect?app=${tree.app}&target=${encodeURIComponent(node.path)}`, { cache: "no-store" })).json();
+	if (tree.selected !== node)
+		return;
+	details.textContent = "";
+	if (answer.error) {
+		const p = document.createElement("p");
+		p.className = "none";
+		p.textContent = answer.error;
+		details.append(p);
+		return;
+	}
+	const h = document.createElement("h2");
+	h.textContent = "<" + answer.type + (answer.name ? " #" + answer.name : "") + ">";
+	const where = document.createElement("div");
+	where.className = "where";
+	const path = document.createElement("span");
+	path.textContent = (answer.file ? answer.file + ":" + answer.line + "  ·  " : "") + "path " + (answer.path || "(root)");
+	where.append(path);
+	if (answer.file) {
+		const open = document.createElement("a");
+		open.textContent = "Open in editor";
+		open.title = "Shows this line in the editors connected to fuse-preview";
+		open.addEventListener("click", () => post(`/reveal?file=${encodeURIComponent(answer.file)}&line=${answer.line}`));
+		where.append(open);
+	}
+	details.append(h, where);
+
+	if (answer.w != null) {
+		const box = document.createElement("div");
+		box.className = "box";
+		for (const [k, v] of [["x", answer.x], ["y", answer.y], ["width", answer.w], ["height", answer.h]]) {
+			const key = document.createElement("span");
+			key.textContent = k;
+			const value = document.createElement("span");
+			value.textContent = format(v, 1);
+			box.append(key, value);
+		}
+		details.append(box);
+	}
+
+	const heading = text => { const h4 = document.createElement("h4"); h4.textContent = text; details.append(h4); };
+	heading("Properties");
+	const table = document.createElement("table");
+	const body = table.createTBody();
+	for (const [name, value] of answer.properties || []) {
+		const row = body.insertRow();
+		row.insertCell().textContent = name;
+		row.insertCell().textContent = value;
+	}
+	details.append(table);
+
+	heading("Data");
+	if (!(answer.data || []).length) {
+		const p = document.createElement("p");
+		p.className = "none";
+		p.textContent = "No data context.";
+		details.append(p);
+	}
+	for (const context of answer.data || []) {
+		const from = document.createElement("div");
+		from.className = "where";
+		from.textContent = "from " + context.from;
+		const pre = document.createElement("pre");
+		pre.textContent = context.value;
+		details.append(from, pre);
+	}
+}
+
+// Arrow keys move through the tree, as in a browser's inspector.
+$("tree").addEventListener("keydown", e => {
+	const node = tree.selected;
+	if (!node)
+		return;
+	const shown = [];
+	(function walk(n) { shown.push(n); if (n.open) for (const c of n.children || []) walk(c); })(tree.root);
+	const at = shown.indexOf(node);
+	if (e.key === "ArrowDown" && at < shown.length - 1)
+		select(shown[at + 1], true);
+	else if (e.key === "ArrowUp" && at > 0)
+		select(shown[at - 1], true);
+	else if (e.key === "ArrowRight")
+		node.open ? (node.children.length && select(node.children[0], true)) : expand(node, true);
+	else if (e.key === "ArrowLeft")
+		node.open ? expand(node, false) : (node.parent && select(node.parent, true));
+	else
+		return;
+	e.preventDefault();
+});
+
 $("window").addEventListener("change", e => { state.window = +e.target.value; render(); });
 $("pause").addEventListener("click", e => {
 	state.paused = !state.paused;
@@ -484,6 +845,11 @@ $("pause").addEventListener("click", e => {
 document.querySelector("details.table").addEventListener("toggle", () => render());
 $("build").addEventListener("change", e => $("log").classList.toggle("with-build", e.target.checked));
 window.addEventListener("resize", () => render());
+// The tab in the address (#elements, #log), so it can be bookmarked.
+if (["#elements", "#log"].includes(location.hash))
+	showTab(location.hash.substring(1));
+for (const b of document.querySelectorAll("nav button"))
+	b.addEventListener("click", () => history.replaceState(null, "", b.dataset.tab === "performance" ? "#" : "#" + b.dataset.tab));
 poll();
 </script>
 </body>

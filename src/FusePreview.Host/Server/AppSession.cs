@@ -34,7 +34,7 @@ namespace Fuse.Preview
 		readonly CodeRebuilds _rebuilds;
 		readonly IDesignState _design;
 		readonly PreviewEvents _events;
-		readonly Action<ElementSelected> _onSelected;
+		readonly Action<AppSession, ElementSelected> _onSelected;
 		readonly Action<AppSession, AppMetrics> _onMetrics;
 		readonly Func<AppQuery, IBinaryMessage> _ask;
 
@@ -61,7 +61,7 @@ namespace Fuse.Preview
 		public AppSession(TcpClient client, PreviewConnection connection, string projectPath,
 			TargetBuilds builds, UxCompiler compiler, AppOutput output,
 			IObservable<IList<string>> changes, CodeRebuilds rebuilds, IDesignState design,
-			PreviewEvents events, Action<ElementSelected> onSelected, Func<AppQuery, IBinaryMessage> ask,
+			PreviewEvents events, Action<AppSession, ElementSelected> onSelected, Func<AppQuery, IBinaryMessage> ask,
 			Action<AppSession, AppMetrics> onMetrics)
 		{
 			_onMetrics = onMetrics;
@@ -451,7 +451,7 @@ namespace Fuse.Preview
 				var selected = message.TryParse(ElementSelected.MessageType, ElementSelected.ReadDataFrom);
 				if (selected.HasValue)
 				{
-					_onSelected(selected.Value);
+					_onSelected(this, selected.Value);
 					continue;
 				}
 

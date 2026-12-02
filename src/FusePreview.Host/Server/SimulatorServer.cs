@@ -16,7 +16,7 @@ namespace Fuse.Preview
 	// preview app that connects (AppSession) the UX compiled against the first build that
 	// succeeds, over the simulator protocol (type, byte count, payload). Also keeps design mode
 	// and the highlight for every app, set from the terminal or by a control tool.
-	public class SimulatorServer : IDisposable, IDesignState
+	public class SimulatorServer : IDisposable, IDesignState, IDashboardHost
 	{
 		readonly TcpListener _listener;
 		readonly PreviewConnection _connection;
@@ -70,7 +70,7 @@ namespace Fuse.Preview
 			PreviewLog.Debug("Simulator host listening on " + connection.ListenAddress + ":" + connection.HostPort);
 			_hostFile = PreviewConnection.HostFileFor(projectPath);
 			WriteHostFile();
-			_dashboard = new Dashboard(connection.HostPort + 1, on => SetTool(PreviewCommand.Metrics, on));
+			_dashboard = new Dashboard(connection.HostPort + 1, this);
 
 			_builds.Start();
 		}
@@ -161,31 +161,74 @@ namespace Fuse.Preview
 
 		// An element tapped in an app in design mode: every app outlines it, and the editors
 		// that subscribed show its line. file is its SourceFileName.
-		void ShowElement(ElementSelected selected)
+		void ShowElement(AppSession app, ElementSelected selected)
 		{
-			var file = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(_projectPath), selected.File));
-			var element = File.Exists(file) ? UxElement.At(file, selected.Line) : null;
-			SetHighlight(element != null
-				? new Highlight(selected.File, element.Line, element.Name, element.ClassEndLine)
-				: new Highlight(selected.File, selected.Line));
+			var element = Highlight(selected.File, selected.Line);
+			PreviewLog.Info("Tapped " + selected.File + ":" + selected.Line + (element != null ? " (" + element.Name + ")" : ""));
+			Reveal(selected.File, selected.Line);
+			_dashboard.Selected(app, selected.File, selected.Line);
+		}
 
-			var where = selected.File + ":" + selected.Line + (element != null ? " (" + element.Name + ")" : "");
-			PreviewLog.Info("Tapped " + where);
-			if (File.Exists(file))
-				_events.ShowSource(file, selected.Line, element?.Name);
+		// Outlines in the apps (in design mode) what the UX line made; file as the elements name
+		// it, relative to the project. The element of that line, if the file is there.
+		UxElement Highlight(string file, int line)
+		{
+			var path = UxFilePath(file);
+			var element = path != null ? UxElement.At(path, line) : null;
+			SetHighlight(element != null
+				? new Highlight(file, element.Line, element.Name, element.ClassEndLine)
+				: new Highlight(file, line));
+			return element;
+		}
+
+		// Shows the UX line in the editors that subscribed.
+		void Reveal(string file, int line)
+		{
+			var path = UxFilePath(file);
+			if (path != null)
+				_events.ShowSource(path, line, (UxElement.At(path, line))?.Name);
+		}
+
+		// The full path of a file the elements name, if it is in the project.
+		string UxFilePath(string file)
+		{
+			var directory = Path.GetDirectoryName(Path.GetFullPath(_projectPath));
+			var path = Path.GetFullPath(Path.Combine(directory, file));
+			return path.StartsWith(directory + Path.DirectorySeparatorChar) && File.Exists(path) ? path : null;
+		}
+
+		int IDashboardHost.SetMetrics(bool on) => SetTool(PreviewCommand.Metrics, on);
+
+		void IDashboardHost.Highlight(string file, int line) => Highlight(file, line);
+
+		void IDashboardHost.Reveal(string file, int line) => Reveal(file, line);
+
+		(bool Succeeded, string Text) IDashboardHost.Ask(object app, string kind, string argument)
+		{
+			var answer = Ask(new AppQuery(0, kind, argument), app as AppSession);
+			var text = answer.TryParse(DebugLog.MessageType, DebugLog.ReadDataFrom);
+			if (text.HasValue)
+				return (true, text.Value.Message);
+			var error = answer.TryParse(Error.MessageType, Error.ReadDataFrom);
+			return (false, error.HasValue ? error.Value.Exception.Message : "The app gave no answer.");
 		}
 
 		int _lastQueryId;
 
-		// Passes a debugging tool's question to the app that connected first, and returns its
-		// answer as the tool gets it: a DebugLog with the text, or an Error saying why not.
-		IBinaryMessage Ask(AppQuery query)
+		IBinaryMessage Ask(AppQuery query) => Ask(query, null);
+
+		// Passes a debugging tool's question to an app (the one that connected first, unless one
+		// is named), and returns its answer as the tool gets it: a DebugLog with the text, or an
+		// Error saying why not.
+		IBinaryMessage Ask(AppQuery query, AppSession to)
 		{
 			AppSession app;
 			lock (_sessions)
-				app = _sessions.FirstOrDefault();
+				app = to == null ? _sessions.FirstOrDefault() : _sessions.Contains(to) ? to : null;
 			if (app == null)
-				return PreviewControl.Failed("No app is connected to this preview; start one, then try again.");
+				return PreviewControl.Failed(to == null
+					? "No app is connected to this preview; start one, then try again."
+					: "That app is no longer connected.");
 
 			query = query.WithId(Interlocked.Increment(ref _lastQueryId));
 			if (query.Kind == AppQuery.Inspect)

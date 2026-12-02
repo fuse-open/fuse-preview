@@ -12,13 +12,70 @@ namespace FusePreview.Tests
 	[Collection("Console")]
 	public class DashboardTests : IDisposable
 	{
-		readonly List<bool> _metrics = new List<bool>();
+		// Records what the dashboard asks; apps answer with what they were asked.
+		sealed class Host : IDashboardHost
+		{
+			public readonly List<bool> Metrics = new List<bool>();
+			public readonly List<string> Calls = new List<string>();
+			public bool DesignMode { get; set; }
+
+			public int SetMetrics(bool on)
+			{
+				lock (Metrics)
+					Metrics.Add(on);
+				return 1;
+			}
+
+			public (bool Succeeded, string Text) Ask(object app, string kind, string argument) =>
+				app == null ? (false, "No app is connected to this preview.") :
+				argument == "gone"
+					? (false, "There is no element at gone")
+					: (true, new JsonObject { ["app"] = app.ToString(), ["kind"] = kind, ["argument"] = argument }.ToJsonString());
+
+			public int SetDesignMode(bool on)
+			{
+				DesignMode = on;
+				lock (Calls)
+					Calls.Add("design " + on);
+				return 1;
+			}
+
+			public void Highlight(string file, int line)
+			{
+				lock (Calls)
+					Calls.Add("highlight " + file + ":" + line);
+			}
+
+			public void Reveal(string file, int line)
+			{
+				lock (Calls)
+					Calls.Add("reveal " + file + ":" + line);
+			}
+		}
+
+		sealed class Session
+		{
+			readonly string _name;
+			public Session(string name) { _name = name; }
+			public override string ToString() => _name;
+		}
+
+		readonly Host _host = new Host();
 		readonly Dashboard _dashboard;
 		readonly HttpClient _http = new HttpClient();
+		List<bool> _metrics => _host.Metrics;
 
 		public DashboardTests()
 		{
-			_dashboard = new Dashboard(0, on => { lock (_metrics) _metrics.Add(on); return 1; });
+			_dashboard = new Dashboard(0, _host);
+		}
+
+		HttpResponseMessage Post(string path, bool fromDashboard = true)
+		{
+			var request = new HttpRequestMessage(HttpMethod.Post, _dashboard.Url + path);
+			if (fromDashboard)
+				request.Headers.Add("X-Fuse-Preview", "1");
+			return _http.SendAsync(request).Result;
 		}
 
 		public void Dispose()
@@ -48,8 +105,8 @@ namespace FusePreview.Tests
 		[Fact]
 		public void EachAppHasItsSamples()
 		{
-			var phone = new object();
-			var tablet = new object();
+			var phone = new Session("phone");
+			var tablet = new Session("tablet");
 			_dashboard.Add(phone, new AppMetrics("Phone", 120.5, 59.9, 18.2, 0, 42));
 			_dashboard.Add(tablet, new AppMetrics("Tablet", -1, 30, 40, 3, 7));
 			_dashboard.Add(phone, new AppMetrics("Phone", 121, 60, 16.7, 0, 43));
@@ -70,6 +127,62 @@ namespace FusePreview.Tests
 			// Only what came after since.
 			var later = JsonNode.Parse(Get("data?since=" + ((double)data["now"]).ToString(System.Globalization.CultureInfo.InvariantCulture)));
 			Assert.All(later["apps"].AsArray(), a => Assert.Empty(a["samples"].AsArray()));
+		}
+
+		[Fact]
+		public void TheElementsViewAsksTheAppItShows()
+		{
+			// Before any app is known, the preview's first one is asked.
+			Assert.Equal("No app is connected to this preview.", (string)JsonNode.Parse(Get("tree"))["error"]);
+
+			var phone = new Session("phone");
+			var tablet = new Session("tablet");
+			_dashboard.Add(phone, new AppMetrics("Phone", 1, 60, 16, 0, 1));
+			_dashboard.Add(tablet, new AppMetrics("Tablet", 1, 60, 16, 0, 1));
+
+			var tree = JsonNode.Parse(Get("tree?app=2"));
+			Assert.Equal(("tablet", AppQuery.Tree), ((string)tree["app"], (string)tree["kind"]));
+			var inspected = JsonNode.Parse(Get("inspect?app=1&target=" + Uri.EscapeDataString("1/0/2")));
+			Assert.Equal(("phone", AppQuery.Inspect, "1/0/2"), ((string)inspected["app"], (string)inspected["kind"], (string)inspected["argument"]));
+
+			// No app named: the first; an app that cannot answer: why.
+			Assert.Equal("phone", (string)JsonNode.Parse(Get("tree"))["app"]);
+			Assert.Equal("There is no element at gone", (string)JsonNode.Parse(Get("inspect?app=1&target=gone"))["error"]);
+		}
+
+		[Fact]
+		public void ATapInDesignModeIsSelected()
+		{
+			Assert.Null(JsonNode.Parse(Get("data"))["selected"]);
+			var phone = new Session("phone");
+			_dashboard.Add(phone, new AppMetrics("Phone", 1, 60, 16, 0, 1));
+			_dashboard.Selected(phone, "Pages/Home.ux", 12);
+
+			var selected = JsonNode.Parse(Get("data"))["selected"];
+			Assert.Equal((1, 1, "Pages/Home.ux", 12), ((int)selected["n"], (int)selected["app"], (string)selected["file"], (int)selected["line"]));
+		}
+
+		[Fact]
+		public void TheDashboardHighlightsRevealsAndTurnsDesignMode()
+		{
+			Assert.Equal(System.Net.HttpStatusCode.NoContent, Post("highlight?file=" + Uri.EscapeDataString("Pages/Home.ux") + "&line=12").StatusCode);
+			Post("reveal?file=MainView.ux&line=3");
+			Post("design?on=true");
+			Assert.Equal(new[] { "highlight Pages/Home.ux:12", "reveal MainView.ux:3", "design True" }, _host.Calls);
+			Assert.True((bool)JsonNode.Parse(Get("data"))["design"]);
+		}
+
+		[Fact]
+		public void ChangesComeFromTheDashboardOnly()
+		{
+			// A form or page elsewhere cannot add the header.
+			Assert.Equal(System.Net.HttpStatusCode.Forbidden, Post("design?on=true", fromDashboard: false).StatusCode);
+
+			// A page whose name was pointed here sends its own name.
+			var rebound = new HttpRequestMessage(HttpMethod.Get, _dashboard.Url + "data");
+			rebound.Headers.Host = "evil.example:" + new Uri(_dashboard.Url).Port;
+			Assert.Equal((System.Net.HttpStatusCode)421, _http.SendAsync(rebound).Result.StatusCode);
+			Assert.Empty(_host.Calls);
 		}
 
 		[Fact]
