@@ -39,6 +39,8 @@ fuse X Studio.
   file and line), exceptions and JavaScript errors that stop the app (with
   where they happened, and Restart app), and errors the app reports while
   running. Saving a fix recovers without reconnecting.
+- `console.warn` and `console.error` lines start with `Warning: ` and `Error: `, and
+  errors are printed to stderr.
 - Apps only connect from this machine (simulators, and Android over
   `adb reverse`) unless the `ios` target or `--lan` needs the network, and must
   present a per-project token built into them. An app built by a different
