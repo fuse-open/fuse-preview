@@ -419,27 +419,42 @@ other.
 ### Project layout
 
 ```
-src/FusePreview.Cli/          the fuse-preview command and the language server
-src/FusePreview.Host/         the host
-                                PreviewRunner     starts the proxy and host, terminal keys
-                                SimulatorServer   accepts apps, broadcasts commands, design mode
-                                AppSession        one connected app: hello, UX, assets
-                                TargetBuilds      builds each target, starts installs
-                                CodeRebuilds      rebuilds and reinstalls when code changes
-                                UxCompiler        compiles the UX to bytecode
-                                PreviewControl    what control tools send
-                                UxCatalog, UxLanguage   UX types, completion and hover
-src/FusePreview.Host/Launch/  installing and starting the app (Android, iOS)
-src/FusePreview.Simulator/    the UX compiler: parser, UXIL, code generation
-src/FusePreview.Core/         the host side of the code shared with the app
-packages/Fuse.Preview.Core/   the preview client inside the app (Uno)
-packages/Outracks.Simulator/  bytecode, messages and the virtual machine (shared)
-src/FusePreview.Tests/        unit tests
-editors/                      the VS Code and Zed extensions
-bin/, lib/run.js              the npm launcher, which finds dotnet
-scripts/                      runtime and packaging scripts
-testapp/                      a small app for trying changes
+src/FusePreview.Cli/            the fuse-preview command
+  Program, CommandLine            options, and the control commands (highlight, design...)
+  AppViews                        tree, inspect, js and stats
+  LanguageServer/                 the language server for editors
+src/FusePreview.Host/           the host
+  PreviewRunner                   starts the proxy, host and dashboard; terminal keys
+  Server/                         accepts apps (SimulatorServer, AppSession), the proxy,
+                                  ports and addresses, the files sent to apps
+  Control/                        what control tools send and get back, editor events
+  Build/                          builds each target (TargetBuilds, UnoBuild), rebuilds
+                                  when code changes, the uno version check, transpiling
+  Project/                        the preview's project: app class, icon, watched files
+  Ux/                             compiles UX to bytecode; UX types, completion, hover
+  Launch/                         installing and starting the app (Android, iOS)
+  Dashboard/                      the dashboard page and what it serves
+  Terminal/                       what the terminal prints: the log, app output, QR code
+src/FusePreview.Simulator/      the UX compiler: parser, UXIL, code generation
+src/FusePreview.Core/           the host side of the code shared with the app
+src/FusePreview.Tests/          unit tests, in the folders of what they test
+packages/Fuse.Preview.Core/     the preview client inside the app (Uno)
+  Application, ApplicationStates  the app's states: connecting, loading, running
+  Connection/                     reaching the host: client, proxy, QR code, last address
+  Tools/                          answers to the control tools and agents, debugging aids,
+                                  metrics
+  UI/                             developer menu, overlays, dialogs
+  Platform/                       device info, shake, reflection
+  iOS/                            Objective-C for the QR scanner and shake
+packages/Outracks.Simulator/    bytecode, messages and the virtual machine (shared)
+editors/                        the VS Code and Zed extensions
+bin/, lib/run.js                the npm launcher, which finds dotnet
+scripts/                        runtime and packaging scripts
+testapp/                        a small app for trying changes
 ```
+
+Folders group files by what they do; namespaces are unchanged (`Fuse.Preview` for the
+host, `Outracks.Simulator.Client` for the app).
 
 ### Code shared between host and app
 
