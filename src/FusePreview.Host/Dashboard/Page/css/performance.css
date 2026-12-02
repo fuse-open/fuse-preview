@@ -1,0 +1,37 @@
+/* Performance: a tile per app, and a chart per measure with its tooltip. */
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.app { padding: 12px 14px; }
+.app h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.app h2 .key { width: 14px; height: 3px; border-radius: 2px; }
+.app h2 .off { color: var(--muted); font-weight: 400; }
+.app dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 16px; margin: 0; }
+.app dt { color: var(--muted); font-size: 12px; }
+.app dd { margin: 0; font-size: 18px; font-weight: 600; white-space: nowrap; }
+.app .delta { font-size: 12px; font-weight: 400; color: var(--ink-2); display: block; }
+.app .delta.up { color: var(--critical); }
+.app .delta.down { color: var(--good-text); }
+.charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 12px; }
+.card { padding: 12px 14px 8px; position: relative; }
+.card h3 { font-size: 13px; font-weight: 600; margin: 0; }
+.card .sub { color: var(--ink-2); font-size: 12px; margin: 0 0 6px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin-bottom: 4px; }
+.legend span::before { content: ""; display: inline-block; width: 14px; height: 2px; border-radius: 1px; background: var(--key); margin-right: 6px; vertical-align: 3px; }
+svg { display: block; width: 100%; overflow: visible; }
+svg text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.baseline { stroke: var(--axis); stroke-width: 1; }
+.line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.event { stroke: var(--axis); stroke-width: 1; }
+.event.error { stroke: var(--critical); }
+.glyph { font-size: 11px; text-anchor: middle; }
+.glyph.error { fill: var(--critical); }
+.crosshair { stroke: var(--muted); stroke-width: 1; }
+.tooltip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12); white-space: nowrap; z-index: 2; }
+.tooltip .when { color: var(--muted); margin-bottom: 2px; }
+.tooltip .row { display: flex; align-items: center; gap: 8px; }
+.tooltip .row b { font-weight: 600; }
+.tooltip .row i { width: 12px; height: 2px; border-radius: 1px; display: inline-block; }
+.tooltip .row span { color: var(--ink-2); }
+.tooltip .ev { color: var(--ink-2); }
+.tooltip .ev.error { color: var(--critical); }

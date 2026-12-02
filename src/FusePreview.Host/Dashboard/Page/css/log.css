@@ -1,0 +1,8 @@
+/* Log: the app's and the build's output; build lines show only when asked for. */
+
+section.log h3 { font-size: 13px; margin: 0 0 8px; display: flex; align-items: center; gap: 12px; }
+section.log label { font-size: 12px; font-weight: 400; color: var(--ink-2); }
+pre .build { display: none; }
+pre.with-build .build { display: inline; }
+pre .error { color: var(--ink); border-left: 3px solid var(--critical); padding-left: 6px; display: block; }
+pre .error::before { content: "error  "; color: var(--critical); font-weight: 600; }

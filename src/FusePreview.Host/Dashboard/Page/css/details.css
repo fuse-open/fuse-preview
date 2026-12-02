@@ -1,0 +1,16 @@
+/* The right pane of Elements and Network: what is selected, with tables of its values. */
+
+.details { padding: 4px 16px 16px; --fill: color-mix(in srgb, var(--ink) 4%, transparent); }
+.details .head { display: flex; align-items: baseline; gap: 12px; justify-content: space-between; }
+.details h2 { font: 600 14px var(--mono); margin: 6px 0 2px; }
+.details h4 { text-transform: uppercase; letter-spacing: 0.06em; font-size: 10.5px; font-weight: 600; color: var(--muted); margin: 16px 0 4px; }
+.details a { color: var(--s1); cursor: pointer; text-decoration: underline; }
+.details .head a { white-space: nowrap; font-size: 12px; }
+.details .where { color: var(--ink-2); font-size: 12px; margin-bottom: 10px; display: flex; gap: 8px; align-items: center; min-width: 0; }
+.details .where .file { white-space: nowrap; }
+.details .where .path { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.details table { margin-top: 0; width: 100%; }
+.details td { text-align: left; font: 12px var(--mono); }
+.details td:first-child { color: var(--ink-2); width: 40%; }
+.details pre { max-height: none; background: var(--page); border-radius: 6px; padding: 8px; }
+.details .none { color: var(--muted); font-size: 13px; }

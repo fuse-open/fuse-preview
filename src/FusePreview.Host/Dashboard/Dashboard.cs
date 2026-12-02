@@ -430,8 +430,6 @@ namespace Fuse.Preview
 
 			switch (path)
 			{
-				case "/":
-					return ("200 OK", "text/html; charset=utf-8", Page.Value);
 				case "/data":
 					return ("200 OK", Json, Data(Number(query, "since", -1), (long)Number(query, "log", 0)));
 				case "/network":
@@ -442,7 +440,9 @@ namespace Fuse.Preview
 				case "/inspect":
 					return AskApp(query, AppQuery.Inspect, Text(query, "target"));
 			}
-			return NotFound;
+			return Files.Value.TryGetValue(path == "/" ? "index.html" : path.Substring(1), out var file)
+				? ("200 OK", file.Type, file.Text)
+				: NotFound;
 		}
 
 		// An app's answer as JSON, or {"error"} saying why there is none.
@@ -483,12 +483,31 @@ namespace Fuse.Preview
 			stream.Write(content, 0, content.Length);
 		}
 
-		static readonly Lazy<string> Page = new Lazy<string>(() =>
+		// The page's files (Page/: index.html, css/, js/), by their path under it.
+		const string FilePrefix = "Fuse.Preview.Dashboard/";
+		static readonly Lazy<Dictionary<string, (string Type, string Text)>> Files = new Lazy<Dictionary<string, (string, string)>>(() =>
 		{
-			using (var page = typeof(Dashboard).Assembly.GetManifestResourceStream("Fuse.Preview.Dashboard.html"))
-			using (var reader = new StreamReader(page))
-				return reader.ReadToEnd();
+			var assembly = typeof(Dashboard).Assembly;
+			var files = new Dictionary<string, (string, string)>();
+			foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith(FilePrefix)))
+				using (var reader = new StreamReader(assembly.GetManifestResourceStream(name)))
+				{
+					var path = name.Substring(FilePrefix.Length).Replace('\\', '/');
+					files[path] = (TypeOf(path), reader.ReadToEnd());
+				}
+			return files;
 		});
+
+		static string TypeOf(string path)
+		{
+			switch (Path.GetExtension(path))
+			{
+				case ".html": return "text/html; charset=utf-8";
+				case ".css": return "text/css; charset=utf-8";
+				case ".js": return "text/javascript; charset=utf-8";
+				default: return "text/plain; charset=utf-8";
+			}
+		}
 
 		// Opens the page in the browser.
 		public void Open()

@@ -94,6 +94,32 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void ThePageLinksOnlyFilesThatAreServed()
+		{
+			var page = Get("");
+			var links = System.Text.RegularExpressions.Regex.Matches(page, "(?:href|src)=\"([^\"]+)\"").Select(m => m.Groups[1].Value).Where(l => !l.StartsWith("data:")).ToList();
+			Assert.Contains("js/main.js", links);
+			foreach (var link in links)
+			{
+				var response = _http.GetAsync(_dashboard.Url + link).Result;
+				Assert.True(response.IsSuccessStatusCode, link);
+				Assert.Equal(link.EndsWith(".js") ? "text/javascript" : "text/css", response.Content.Headers.ContentType.MediaType);
+			}
+			// The modules main.js imports, and those they import, are served too.
+			var modules = new Queue<string>(new[] { "js/main.js" });
+			var seen = new HashSet<string>();
+			while (modules.Count > 0)
+			{
+				var module = modules.Dequeue();
+				if (!seen.Add(module))
+					continue;
+				foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(Get(module), "from \"\\./([\\w.]+)\""))
+					modules.Enqueue("js/" + m.Groups[1].Value);
+			}
+			Assert.True(seen.Count >= 9, string.Join(", ", seen));
+		}
+
+		[Fact]
 		public void TheDataNamesTheApp()
 		{
 			using var named = new Dashboard(0, _host, "Sticky Headers");

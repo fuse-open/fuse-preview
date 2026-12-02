@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fuse-preview dashboard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/details.css">
+<link rel="stylesheet" href="css/performance.css">
+<link rel="stylesheet" href="css/elements.css">
+<link rel="stylesheet" href="css/network.css">
+<link rel="stylesheet" href="css/log.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<div class="viz-root">
+	<header>
+		<h1><span id="title"></span><span class="product" id="product">fuse-preview dashboard</span></h1>
+		<span class="status" id="status">Connecting…</span>
+		<nav role="tablist">
+			<button role="tab" data-tab="performance" aria-controls="performance" aria-selected="true">Performance</button>
+			<button role="tab" data-tab="elements" aria-controls="elements" aria-selected="false">Elements</button>
+			<button role="tab" data-tab="network" aria-controls="network" aria-selected="false">Network</button>
+			<button role="tab" data-tab="log" aria-controls="log-tab" aria-selected="false">Log</button>
+		</nav>
+		<div class="controls" id="performance-controls">
+			<select id="window" aria-label="Time range">
+				<option value="60">Last minute</option>
+				<option value="300" selected>Last 5 minutes</option>
+				<option value="900">Last 15 minutes</option>
+			</select>
+			<button id="pause" aria-pressed="false">Pause</button>
+		</div>
+	</header>
+	<div id="empty" class="empty">Waiting for an app. Start one with fuse-preview; it shows here once it connects.</div>
+	<section id="performance">
+		<div class="tiles" id="tiles"></div>
+		<div class="charts" id="charts"></div>
+		<details class="table"><summary>Latest measurements as a table</summary><div id="table"></div></details>
+	</section>
+	<section id="elements" hidden>
+		<div class="toolbar">
+			<select id="app" aria-label="App" hidden></select>
+			<button id="design" aria-pressed="false">Design mode</button>
+			<button id="refresh">Refresh</button>
+			<span class="hint">Turn design mode on and tap an element in the app to find it here; select one here to outline it there.</span>
+		</div>
+		<div class="inspector">
+			<div class="pane"><div class="tree" id="tree" tabindex="0" role="tree" aria-label="Elements"></div></div>
+			<div class="pane"><div class="details" id="details"><p class="none">Select an element.</p></div></div>
+		</div>
+	</section>
+	<section id="network" hidden>
+		<div class="toolbar">
+			<input type="search" id="filter" placeholder="Filter by address" aria-label="Filter by address">
+			<button id="failed-only" aria-pressed="false">Failed only</button>
+			<button id="clear">Clear</button>
+			<span class="summary" id="summary"></span>
+		</div>
+		<p class="notice" id="missing" hidden></p>
+		<div class="inspector">
+			<div class="pane requests" id="requests"></div>
+			<div class="pane"><div class="details" id="request"><p class="none">The app's requests (fetch, XMLHttpRequest, images) and WebSockets show here while this page is open. Select one to see its headers and body, or a WebSocket's messages.</p></div></div>
+		</div>
+	</section>
+	<section class="log" id="log-tab" hidden>
+		<h3>Log <label><input type="checkbox" id="build"> Build output</label></h3>
+		<pre id="log"></pre>
+	</section>
+</div>
+</body>
+</html>
