@@ -35,7 +35,8 @@ namespace Fuse.Preview
 		readonly IDesignState _design;
 		readonly PreviewEvents _events;
 		readonly Action<AppSession, ElementSelected> _onSelected;
-		readonly Action<AppSession, AppMetrics> _onMetrics;
+		// What the app reports for the dashboard: AppMetrics and AppNetwork.
+		readonly Action<AppSession, IBinaryMessage> _onReport;
 		readonly Func<AppQuery, IBinaryMessage> _ask;
 
 		// Questions sent to the app (Ask), by id, until it answers or disconnects.
@@ -62,9 +63,9 @@ namespace Fuse.Preview
 			TargetBuilds builds, UxCompiler compiler, AppOutput output,
 			IObservable<IList<string>> changes, CodeRebuilds rebuilds, IDesignState design,
 			PreviewEvents events, Action<AppSession, ElementSelected> onSelected, Func<AppQuery, IBinaryMessage> ask,
-			Action<AppSession, AppMetrics> onMetrics)
+			Action<AppSession, IBinaryMessage> onReport)
 		{
-			_onMetrics = onMetrics;
+			_onReport = onReport;
 			_events = events;
 			_onSelected = onSelected;
 			_ask = ask;
@@ -455,10 +456,9 @@ namespace Fuse.Preview
 					continue;
 				}
 
-				var metrics = message.TryParse(AppMetrics.MessageType, AppMetrics.ReadDataFrom);
-				if (metrics.HasValue)
+				if (message.Type == AppMetrics.MessageType || message.Type == AppNetwork.MessageType)
 				{
-					_onMetrics(this, metrics.Value);
+					_onReport(this, message);
 					continue;
 				}
 

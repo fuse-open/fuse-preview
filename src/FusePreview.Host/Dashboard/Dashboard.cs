@@ -7,7 +7,9 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
+using Outracks;
 using Outracks.Simulator.Protocol;
 
 namespace Fuse.Preview
@@ -34,6 +36,7 @@ namespace Fuse.Preview
 	//   the first request turns the metrics on, and they go off a while after the last.
 	// - Elements: an app's element tree and one element's properties, as a browser's inspector;
 	//   an element tapped in design mode is selected, and one selected is outlined in the apps.
+	// - Network: the requests the apps' JavaScript makes while the page is open (AppNetwork).
 	// Requests that change something are POSTs with an X-Fuse-Preview header, which a page from
 	// elsewhere cannot send; and only requests addressed to this host are answered.
 	public sealed class Dashboard : IDisposable
@@ -41,6 +44,7 @@ namespace Fuse.Preview
 		// Enough for a quarter of an hour at one sample a second.
 		const int KeptSamples = 900;
 		const int KeptEvents = 300;
+		const int KeptRequests = 500;
 		static readonly TimeSpan Idle = TimeSpan.FromSeconds(10);
 
 		readonly TcpListener _listener;
@@ -53,6 +57,12 @@ namespace Fuse.Preview
 		DateTime _lastRequest = DateTime.MinValue;
 		bool _metricsOn;
 		int _lastAppId;
+		// The network requests, oldest first, each as the app reported it, with the app's id and
+		// the number of the change that last touched it; cleared counts the clears.
+		readonly List<JsonObject> _requests = new List<JsonObject>();
+		int _requestChange;
+		int _cleared;
+
 		// The element last tapped in design mode: which app, and the UX line that made it.
 		int _selection;
 		int _selectedApp;
@@ -111,6 +121,75 @@ namespace Fuse.Preview
 		}
 
 		double Now => _clock.Elapsed.TotalSeconds;
+
+		// What an app reports (AppMetrics, AppNetwork).
+		public void Report(object session, IBinaryMessage message)
+		{
+			var metrics = message.TryParse(AppMetrics.MessageType, AppMetrics.ReadDataFrom);
+			if (metrics.HasValue)
+				Add(session, metrics.Value);
+			var request = message.TryParse(AppNetwork.MessageType, AppNetwork.ReadDataFrom);
+			if (request.HasValue)
+				AddRequest(session, request.Value.Json);
+		}
+
+		// A request starting, or its end, merged into what came of it before.
+		public void AddRequest(object session, string json)
+		{
+			JsonObject report;
+			try
+			{
+				report = JsonNode.Parse(json) as JsonObject;
+			}
+			catch (JsonException)
+			{
+				return;
+			}
+			var id = (string)report?["id"];
+			if (id == null)
+				return;
+
+			lock (_lock)
+			{
+				var app = AppOf(session).Id;
+				var request = _requests.FirstOrDefault(r => (int)r["app"] == app && (string)r["id"] == id);
+				if (request == null)
+				{
+					request = new JsonObject { ["app"] = app };
+					_requests.Add(request);
+					if (_requests.Count > KeptRequests)
+						_requests.RemoveAt(0);
+				}
+				foreach (var field in report.ToList())
+					request[field.Key] = field.Value?.DeepClone();
+				request["change"] = ++_requestChange;
+			}
+		}
+
+		// {"cleared","change","requests":[...]}: the requests changed after change since, unless
+		// they were cleared since (cleared differs), then all.
+		internal string Requests(int since, int cleared)
+		{
+			lock (_lock)
+			{
+				var all = cleared != _cleared;
+				return new JsonObject
+				{
+					["cleared"] = _cleared,
+					["change"] = _requestChange,
+					["requests"] = new JsonArray(_requests.Where(r => all || (int)r["change"] > since).Select(r => r.DeepClone()).ToArray()),
+				}.ToJsonString();
+			}
+		}
+
+		void ClearRequests()
+		{
+			lock (_lock)
+			{
+				_requests.Clear();
+				_cleared++;
+			}
+		}
 
 		public void Add(object session, AppMetrics metrics)
 		{
@@ -309,6 +388,9 @@ namespace Fuse.Preview
 					case "/design":
 						_host.SetDesignMode(query.TryGetValue("on", out var on) && on == "true");
 						return ("204 No Content", "text/plain", "");
+					case "/network/clear":
+						ClearRequests();
+						return ("204 No Content", "text/plain", "");
 				}
 				return ("404 Not Found", "text/plain", "Not found");
 			}
@@ -321,6 +403,9 @@ namespace Fuse.Preview
 					return ("200 OK", "text/html; charset=utf-8", Page.Value);
 				case "/data":
 					return ("200 OK", Json, Data(Number(query, "since", -1), (long)Number(query, "log", 0)));
+				case "/network":
+					StartMetrics();
+					return ("200 OK", Json, Requests((int)Number(query, "since", 0), (int)Number(query, "cleared", -1)));
 				case "/tree":
 					return AskApp(query, AppQuery.Tree, "");
 				case "/inspect":

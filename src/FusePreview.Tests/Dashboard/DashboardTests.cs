@@ -186,6 +186,36 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void ARequestsStartAndEndAreOneRequest()
+		{
+			var phone = new Session("phone");
+			_dashboard.Report(phone, new AppNetwork("{\"id\":\"a-1\",\"method\":\"GET\",\"url\":\"https://example.com/a\",\"started\":1000}"));
+			_dashboard.Report(phone, new AppNetwork("{\"id\":\"a-2\",\"method\":\"POST\",\"url\":\"https://example.com/b\",\"started\":1001}"));
+			_dashboard.Report(phone, new AppNetwork("{\"id\":\"a-1\",\"status\":200,\"duration\":52,\"responseBody\":\"{}\"}"));
+			_dashboard.Report(phone, new AppNetwork("not json"));
+
+			var all = JsonNode.Parse(Get("network"));
+			var requests = all["requests"].AsArray();
+			Assert.Equal(new[] { "a-1", "a-2" }, requests.Select(r => (string)r["id"]));
+			Assert.Equal(("GET", 200, 52), ((string)requests[0]["method"], (int)requests[0]["status"], (int)requests[0]["duration"]));
+			Assert.Null(requests[1]["status"]);
+			Assert.Equal(1, (int)requests[0]["app"]);
+
+			// Only what changed since, until the requests are cleared.
+			var change = (int)all["change"];
+			var cleared = (int)all["cleared"];
+			_dashboard.Report(phone, new AppNetwork("{\"id\":\"a-2\",\"status\":0,\"failed\":true}"));
+			var later = JsonNode.Parse(Get($"network?since={change}&cleared={cleared}"))["requests"].AsArray();
+			Assert.Equal("a-2", (string)Assert.Single(later)["id"]);
+			Assert.True((bool)later[0]["failed"]);
+
+			Post("network/clear");
+			var afterClear = JsonNode.Parse(Get($"network?since={change}&cleared={cleared}"));
+			Assert.Empty(afterClear["requests"].AsArray());
+			Assert.NotEqual(cleared, (int)afterClear["cleared"]);
+		}
+
+		[Fact]
 		public void ReloadsRebuildsAndErrorsAreMarked()
 		{
 			PreviewLog.Info("Preview updated");

@@ -6,10 +6,12 @@
 
 - A dashboard in the browser (press `w`): each connected app's memory, frame rate,
   longest frame and element count over time, with reloads, rebuilds and errors
-  marked, and the log. `stats` gives the memory too. Its Elements tab is an
-  inspector: the element tree, and the selected element's properties and data; an
-  element tapped in design mode is selected there, and one selected there is
-  outlined in the apps.
+  marked, and the log. `stats` gives the memory too. Its
+  Elements tab is an inspector: the element tree, and the selected element's
+  properties and data; an element tapped in design mode is selected there, and one
+  selected there is outlined in the apps.
+- The dashboard's Network tab: the requests the apps' JavaScript makes (`fetch`,
+  `XMLHttpRequest`), with status, timing and size, and each one's headers and bodies.
 
 ## 1.0.0 (2026-11-28)
 

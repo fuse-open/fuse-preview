@@ -115,6 +115,23 @@
 	.details .none { color: var(--muted); font-size: 13px; }
 	.box { display: grid; grid-template-columns: repeat(4, auto); gap: 2px 14px; font-size: 12px; justify-content: start; }
 	.box span:nth-child(odd) { color: var(--muted); }
+	.requests { font-size: 12px; }
+	.requests table { width: 100%; margin: 0; table-layout: fixed; }
+	.requests th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+	.requests th, .requests td { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 4px 10px; }
+	.requests td.num, .requests th.num { text-align: right; font-variant-numeric: tabular-nums; }
+	.requests tbody tr { cursor: default; }
+	.requests tbody tr:hover { background: var(--grid); }
+	.requests tbody tr.selected { background: color-mix(in srgb, var(--s1) 22%, transparent); }
+	.requests .host { color: var(--muted); margin-left: 6px; }
+	.requests .pending { color: var(--muted); }
+	.requests .failed::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--critical); margin-right: 6px; }
+	.requests .bar { height: 6px; border-radius: 3px; background: var(--s1); min-width: 2px; }
+	.summary { color: var(--ink-2); font-size: 12px; }
+	input[type=search] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; min-width: 240px; }
+	.subtabs { display: flex; gap: 4px; margin: 2px 0 10px; }
+	.subtabs button { font-size: 12px; padding: 2px 10px; }
+	.subtabs button[aria-selected="true"] { background: var(--grid); }
 	section.log, details.table { margin-top: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
 	section.log h3 { font-size: 13px; margin: 0 0 8px; display: flex; align-items: center; gap: 12px; }
 	section.log label { font-size: 12px; font-weight: 400; color: var(--ink-2); }
@@ -138,6 +155,7 @@
 		<nav role="tablist">
 			<button role="tab" data-tab="performance" aria-selected="true">Performance</button>
 			<button role="tab" data-tab="elements" aria-selected="false">Elements</button>
+			<button role="tab" data-tab="network" aria-selected="false">Network</button>
 			<button role="tab" data-tab="log" aria-selected="false">Log</button>
 		</nav>
 		<div class="controls" id="performance-controls">
@@ -165,6 +183,18 @@
 		<div class="inspector">
 			<div class="pane"><div class="tree" id="tree" tabindex="0" role="tree" aria-label="Elements"></div></div>
 			<div class="pane"><div class="details" id="details"><p class="none">Select an element.</p></div></div>
+		</div>
+	</section>
+	<section id="network" hidden>
+		<div class="toolbar">
+			<input type="search" id="filter" placeholder="Filter by address" aria-label="Filter by address">
+			<button id="failed-only" aria-pressed="false">Failed only</button>
+			<button id="clear">Clear</button>
+			<span class="summary" id="summary"></span>
+		</div>
+		<div class="inspector">
+			<div class="pane requests" id="requests"></div>
+			<div class="pane"><div class="details" id="request"><p class="none">Requests the app's JavaScript makes (fetch, XMLHttpRequest) while this page is open show here. Select one to see its headers and body.</p></div></div>
 		</div>
 	</section>
 	<section class="log" id="log-tab" hidden>
@@ -546,7 +576,10 @@ function showTab(tab) {
 	$("performance").hidden = tab !== "performance";
 	$("performance-controls").hidden = tab !== "performance";
 	$("elements").hidden = tab !== "elements";
+	$("network").hidden = tab !== "network";
 	$("log-tab").hidden = tab !== "log";
+	if (tab === "network")
+		pollNetwork();
 	if (tab === "elements" && !tree.root)
 		loadTree(false);
 	render();
@@ -833,6 +866,225 @@ $("tree").addEventListener("keydown", e => {
 	e.preventDefault();
 });
 
+// ---- Network: the requests the apps' JavaScript makes while the page is open
+
+const net = { requests: new Map(), change: 0, cleared: -1, selected: null, view: "headers", failedOnly: false, polling: false };
+
+async function pollNetwork() {
+	if (net.polling)
+		return;
+	net.polling = true;
+	try {
+		while (state.tab === "network") {
+			try {
+				const answer = await (await fetch(`/network?since=${net.change}&cleared=${net.cleared}`, { cache: "no-store" })).json();
+				if (answer.cleared !== net.cleared) {
+					net.requests.clear();
+					net.cleared = answer.cleared;
+				}
+				for (const r of answer.requests)
+					net.requests.set(r.app + "/" + r.id, r);
+				net.change = answer.change;
+				if (answer.requests.length || !$("requests").firstChild)
+					renderRequests();
+			} catch (e) { }
+			await new Promise(resolve => setTimeout(resolve, 1000));
+		}
+	} finally {
+		net.polling = false;
+	}
+}
+
+function bytes(n) {
+	if (n == null)
+		return "–";
+	if (n < 1024)
+		return n + " B";
+	if (n < 1048576)
+		return (n / 1024).toFixed(1) + " KB";
+	return (n / 1048576).toFixed(1) + " MB";
+}
+
+// Name: value lines, as getAllResponseHeaders gives them.
+function headerPairs(text) {
+	return (text || "").split(/\r?\n/).filter(l => l.includes(":")).map(l => [l.substring(0, l.indexOf(":")).trim(), l.substring(l.indexOf(":") + 1).trim()]);
+}
+
+function contentType(r) {
+	const type = headerPairs(r.responseHeaders).find(([k]) => k.toLowerCase() === "content-type");
+	if (!type)
+		return r.status == null ? "" : "–";
+	const t = type[1].split(";")[0];
+	return t.substring(t.indexOf("/") + 1);
+}
+
+function statusText(r) {
+	if (r.status == null)
+		return "pending";
+	return r.failed ? "failed" : String(r.status);
+}
+
+function shownRequests() {
+	const filter = $("filter").value.trim().toLowerCase();
+	return [...net.requests.values()]
+		.filter(r => !filter || r.url.toLowerCase().includes(filter))
+		.filter(r => !net.failedOnly || r.failed || r.status >= 400);
+}
+
+function renderRequests() {
+	const requests = shownRequests();
+	const apps = new Set(requests.map(r => r.app));
+	const longest = Math.max(1, ...requests.map(r => r.duration || 0));
+	const failed = requests.filter(r => r.failed || r.status >= 400).length;
+	$("summary").textContent = requests.length
+		? `${requests.length} request${requests.length === 1 ? "" : "s"} · ${bytes(requests.reduce((sum, r) => sum + (r.size || 0), 0))}${failed ? ` · ${failed} failed` : ""}`
+		: "";
+
+	const holder = $("requests");
+	const scroll = holder.scrollTop;
+	holder.textContent = "";
+	if (!requests.length) {
+		const p = document.createElement("p");
+		p.className = "none";
+		p.style.padding = "0 12px";
+		p.textContent = net.requests.size ? "No request matches." : "No requests yet. The app's fetch and XMLHttpRequest calls show here while this page is open.";
+		holder.append(p);
+		return;
+	}
+	const table = document.createElement("table");
+	const columns = [["Status", "7em"], ["Method", "5.5em"], ["Name", "auto"], ["Type", "6em"], ["Size", "6em", "num"], ["Time", "5.5em", "num"], ["", "18%"]];
+	if (apps.size > 1)
+		columns.splice(2, 0, ["App", "8em"]);
+	const colgroup = document.createElement("colgroup");
+	const head = table.createTHead().insertRow();
+	for (const [name, width, cls] of columns) {
+		const col = document.createElement("col");
+		col.style.width = width;
+		colgroup.append(col);
+		const th = document.createElement("th");
+		th.textContent = name;
+		if (cls)
+			th.className = cls;
+		head.append(th);
+	}
+	table.prepend(colgroup);
+	const body = table.createTBody();
+	for (const r of requests) {
+		const row = body.insertRow();
+		if (net.selected === r.app + "/" + r.id)
+			row.className = "selected";
+		const status = row.insertCell();
+		status.textContent = statusText(r);
+		status.className = r.status == null ? "pending" : r.failed || r.status >= 400 ? "failed" : "";
+		row.insertCell().textContent = r.method;
+		if (apps.size > 1)
+			row.insertCell().textContent = (state.apps.get(r.app) || {}).device || "App " + r.app;
+		const name = row.insertCell();
+		let url;
+		try { url = new URL(r.url); } catch (e) { url = null; }
+		name.textContent = url ? (url.pathname.split("/").filter(Boolean).pop() || "/") + url.search : r.url;
+		name.title = r.url;
+		if (url) {
+			const host = document.createElement("span");
+			host.className = "host";
+			host.textContent = url.host;
+			name.append(host);
+		}
+		row.insertCell().textContent = contentType(r);
+		const size = row.insertCell();
+		size.className = "num";
+		size.textContent = bytes(r.size);
+		const time = row.insertCell();
+		time.className = "num";
+		time.textContent = r.duration == null ? "…" : r.duration + " ms";
+		const bar = document.createElement("div");
+		bar.className = "bar";
+		bar.style.width = ((r.duration || 0) / longest * 100) + "%";
+		row.insertCell().append(bar);
+		row.addEventListener("click", () => { net.selected = r.app + "/" + r.id; renderRequests(); });
+	}
+	holder.append(table);
+	holder.scrollTop = scroll;
+	renderRequest();
+}
+
+function renderRequest() {
+	const r = net.requests.get(net.selected);
+	const details = $("request");
+	if (!r)
+		return;
+	details.textContent = "";
+	const h = document.createElement("h2");
+	h.textContent = r.method + " " + statusText(r);
+	const where = document.createElement("div");
+	where.className = "where";
+	where.textContent = r.url;
+	where.style.wordBreak = "break-all";
+	const tabs = document.createElement("div");
+	tabs.className = "subtabs";
+	for (const [view, label] of [["headers", "Headers"], ["request", "Request"], ["response", "Response"]]) {
+		const b = document.createElement("button");
+		b.textContent = label;
+		b.setAttribute("aria-selected", net.view === view);
+		b.addEventListener("click", () => { net.view = view; renderRequest(); });
+		tabs.append(b);
+	}
+	details.append(h, where, tabs);
+
+	const table = pairs => {
+		const t = document.createElement("table");
+		const body = t.createTBody();
+		for (const [k, v] of pairs) {
+			const row = body.insertRow();
+			row.insertCell().textContent = k;
+			row.insertCell().textContent = v;
+		}
+		details.append(t);
+	};
+	const heading = text => { const h4 = document.createElement("h4"); h4.textContent = text; details.append(h4); };
+	const text = (value, empty) => {
+		if (value == null || value === "") {
+			const p = document.createElement("p");
+			p.className = "none";
+			p.textContent = empty;
+			details.append(p);
+			return;
+		}
+		let shown = value;
+		try { shown = JSON.stringify(JSON.parse(value), null, 2); } catch (e) { }
+		const pre = document.createElement("pre");
+		pre.textContent = shown;
+		details.append(pre);
+	};
+
+	if (net.view === "headers") {
+		heading("General");
+		table([["Address", r.url], ["Method", r.method], ["Status", r.status == null ? "pending" : (r.failed ? "failed (no answer)" : r.status + " " + (r.statusText || ""))],
+			["Started", r.started ? new Date(r.started).toLocaleTimeString() : "–"], ["Time", r.duration == null ? "–" : r.duration + " ms"], ["Size", bytes(r.size)]]);
+		heading("Response headers");
+		const response = headerPairs(r.responseHeaders);
+		response.length ? table(response) : text(null, r.status == null ? "Not answered yet." : "None.");
+		heading("Request headers");
+		const request = Object.entries(r.requestHeaders || {});
+		request.length ? table(request) : text(null, "None set by the app.");
+	} else if (net.view === "request")
+		text(r.requestBody, "No body.");
+	else
+		text(r.responseBody, r.status == null ? "Not answered yet." : "No body.");
+}
+
+$("filter").addEventListener("input", () => renderRequests());
+$("failed-only").addEventListener("click", e => {
+	net.failedOnly = !net.failedOnly;
+	e.target.setAttribute("aria-pressed", net.failedOnly);
+	renderRequests();
+});
+$("clear").addEventListener("click", async () => {
+	await post("/network/clear");
+	net.selected = null;
+	$("request").innerHTML = '<p class="none">Cleared.</p>';
+});
+
 $("window").addEventListener("change", e => { state.window = +e.target.value; render(); });
 $("pause").addEventListener("click", e => {
 	state.paused = !state.paused;
@@ -846,7 +1098,7 @@ document.querySelector("details.table").addEventListener("toggle", () => render(
 $("build").addEventListener("change", e => $("log").classList.toggle("with-build", e.target.checked));
 window.addEventListener("resize", () => render());
 // The tab in the address (#elements, #log), so it can be bookmarked.
-if (["#elements", "#log"].includes(location.hash))
+if (["#elements", "#network", "#log"].includes(location.hash))
 	showTab(location.hash.substring(1));
 for (const b of document.querySelectorAll("nav button"))
 	b.addEventListener("click", () => history.replaceState(null, "", b.dataset.tab === "performance" ? "#" : "#" + b.dataset.tab));

@@ -306,7 +306,7 @@ namespace Fuse.Preview
 		void Serve(TcpClient client)
 		{
 			var session = new AppSession(client, _connection, _projectPath, _builds, _compiler, _output, _changes, _rebuilds, this,
-				_events, ShowElement, Ask, _dashboard.Add);
+				_events, ShowElement, Ask, _dashboard.Report);
 			try
 			{
 				session.Run(() => _running, () => Join(session));

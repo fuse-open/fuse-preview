@@ -221,6 +221,7 @@ namespace Outracks.Simulator.Client
 				_metrics = on ? new MetricsSampler() : null;
 				if (_metrics != null)
 					_metrics.Start();
+				NetworkLog.Report(on);
 			}
 			_developerMenu.Refresh();
 		}
