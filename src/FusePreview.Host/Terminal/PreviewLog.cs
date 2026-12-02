@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Fuse.Preview
 {
@@ -32,7 +33,7 @@ namespace Fuse.Preview
 				ClearLiveLine();
 				Console.WriteLine(message);
 				Keep(message);
-				Printed?.Invoke(message ?? "", false);
+				Printed?.Invoke(WithoutLinks(message ?? ""), false);
 			}
 		}
 
@@ -43,7 +44,7 @@ namespace Fuse.Preview
 				ClearLiveLine();
 				Console.Error.WriteLine(message);
 				Keep(message);
-				Printed?.Invoke(message ?? "", true);
+				Printed?.Invoke(WithoutLinks(message ?? ""), true);
 			}
 		}
 
@@ -55,7 +56,7 @@ namespace Fuse.Preview
 
 		static void Keep(string message)
 		{
-			foreach (var line in (message ?? "").Replace("\r\n", "\n").Split('\n'))
+			foreach (var line in WithoutLinks(message ?? "").Replace("\r\n", "\n").Split('\n'))
 			{
 				_kept.Enqueue(line);
 				_printed++;
@@ -84,6 +85,23 @@ namespace Fuse.Preview
 		// In a terminal, uno shows each build step on a line that counts the step's seconds
 		// until it is done, as 'uno build' does. Elsewhere its output is printed a line at a time.
 		public static bool IsTerminal => !Console.IsOutputRedirected;
+
+		// url as a link the terminal opens on a click (OSC 8), showing text (the url itself by
+		// default). Terminals that do not know these links ignore them; the log keeps the text.
+		public static string Link(string url, string text = null)
+		{
+			text = text ?? url;
+			return LinksWork ? "\u001b]8;;" + url + "\u001b\\" + text + "\u001b]8;;\u001b\\" : text;
+		}
+
+		// The old Windows console may print the codes, so there only in Windows Terminal.
+		static bool LinksWork =>
+			IsTerminal && Environment.GetEnvironmentVariable("TERM") != "dumb"
+			&& (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("WT_SESSION") != null);
+
+		static readonly Regex LinkCodes = new Regex(@"\u001b\]8;[^;\u001b]*;[^\u001b]*\u001b\\", RegexOptions.Compiled);
+
+		internal static string WithoutLinks(string text) => text.IndexOf('\u001b') < 0 ? text : LinkCodes.Replace(text, "");
 
 		// Where uno writes in a terminal. A message printed meanwhile, e.g. what an app logs
 		// during a rebuild, clears uno's unfinished line first, and uno redraws it below.

@@ -103,7 +103,7 @@ namespace Fuse.Preview
 							PrintQrCode(connection, projectPath, qrInvert);
 					});
 
-				PreviewLog.Info("Dashboard (memory, frame rate, log): " + server.Dashboard.Url);
+				PreviewLog.Info("Dashboard (memory, frame rate, log): " + PreviewLog.Link(server.Dashboard.Url));
 
 				if (!Console.IsInputRedirected)
 				{
@@ -266,7 +266,7 @@ namespace Fuse.Preview
 						ToggleTool(server, PreviewCommand.Network);
 						break;
 					case 'w':
-						PreviewLog.Info("Opening the dashboard: " + server.Dashboard.Url);
+						PreviewLog.Info("Opening the dashboard: " + PreviewLog.Link(server.Dashboard.Url));
 						server.Dashboard.Open();
 						break;
 					case 'h':
