@@ -113,14 +113,48 @@
 	.details h2 { font: 600 14px var(--mono); margin: 6px 0 2px; }
 	.details .where { color: var(--ink-2); font-size: 12px; margin-bottom: 10px; display: flex; gap: 10px; align-items: center; }
 	.details a { color: var(--s1); cursor: pointer; text-decoration: underline; }
-	.details h4 { font-size: 12px; color: var(--ink-2); margin: 14px 0 4px; font-weight: 600; }
 	.details table { margin-top: 0; width: 100%; }
 	.details td { text-align: left; font: 12px var(--mono); }
 	.details td:first-child { color: var(--ink-2); width: 40%; }
 	.details pre { max-height: none; background: var(--page); border-radius: 6px; padding: 8px; }
 	.details .none { color: var(--muted); font-size: 13px; }
-	.box { display: grid; grid-template-columns: repeat(4, auto); gap: 2px 14px; font-size: 12px; justify-content: start; }
-	.box span:nth-child(odd) { color: var(--muted); }
+	.details .head { display: flex; align-items: baseline; gap: 12px; justify-content: space-between; }
+	.details .head a { white-space: nowrap; font-size: 12px; }
+	.details .where { gap: 8px; min-width: 0; }
+	.details .where .file { white-space: nowrap; }
+	.details .where .path { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+	.details h4 { text-transform: uppercase; letter-spacing: 0.06em; font-size: 10.5px; font-weight: 600; color: var(--muted); margin: 16px 0 4px; }
+	.details { --fill: color-mix(in srgb, var(--ink) 4%, transparent); }
+	.details .properties table { table-layout: fixed; }
+	.details .properties td { padding: 2px 0; vertical-align: middle; height: 26px; }
+	.details .properties td:first-child { width: 36%; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+	.details .properties .fixed { display: block; padding: 0 7px; color: var(--ink-2); }
+	.details .editor { display: flex; gap: 4px; align-items: center; }
+	.details .editor .field, .details .editor select { display: flex; align-items: center; height: 24px; box-sizing: border-box; border: 1px solid transparent; border-radius: 5px; background-color: var(--fill); min-width: 0; }
+	.details .editor .field:hover, .details .editor select:hover { border-color: var(--border); }
+	.details .editor .field:focus-within, .details .editor select:focus { outline: none; border-color: var(--s1); background: var(--surface); }
+	.details .editor .field { flex: 1; padding: 0 6px; gap: 4px; cursor: text; }
+	.details .editor input { font: 12px var(--mono); color: var(--ink); background: none; border: none; outline: none; padding: 0; width: 100%; min-width: 0; -moz-appearance: textfield; appearance: textfield; }
+	.details .editor input::-webkit-inner-spin-button, .details .editor input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+	.details .editor .affix { font: 10.5px system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--muted); flex: none; user-select: none; }
+	.details .editor select { appearance: none; -webkit-appearance: none; font: 12px var(--mono); color: var(--ink); padding: 0 22px 0 6px; cursor: pointer;
+		flex: 1; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M.5.5 4 4 7.5.5' fill='none' stroke='%23898781' stroke-width='1.2'/%3E%3C/svg%3E");
+		background-repeat: no-repeat; background-position: right 8px center; }
+	.details .editor.four { display: grid; grid-template-columns: repeat(4, 1fr); }
+	.details .editor.four .field { padding: 0 5px; }
+	.details .editor.size select { flex: 0 0 72px; }
+	.details .editor.size .field { flex: 0 1 90px; }
+	.details .editor.color .swatch { position: relative; flex: none; width: 20px; height: 20px; margin: 0 3px 0 5px; border-radius: 5px; cursor: pointer; overflow: hidden;
+		background: linear-gradient(var(--shown), var(--shown)), repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 8px 8px; box-shadow: inset 0 0 0 1px var(--border); }
+	.details .editor.color .swatch { --shown: color-mix(in srgb, var(--color) calc(var(--alpha) * 100%), transparent); }
+	.details .editor.color .swatch::after { content: ""; position: absolute; inset: 0; border-radius: 5px; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.35); }
+	.details .editor.color .swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+	.details .editor.color .field { flex: 0 0 64px; }
+	.details .editor.color .field.hex { flex: 1; }
+	.details .editor.invalid .field, .details .editor.invalid select { border-color: var(--critical); }
+	.details .editor.busy { opacity: 0.6; pointer-events: none; }
+	.details .problem { color: var(--critical); font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; margin: 3px 0 4px 6px; }
+	.details .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
 	.requests { font-size: 12px; }
 	.requests table { width: 100%; margin: 0; table-layout: fixed; }
 	.requests th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
@@ -694,6 +728,13 @@ function find(test, node = tree.root) {
 	return null;
 }
 
+// What the element shows, after its type and name.
+function showLabel(node) {
+	const text = node.text || node.placeholder;
+	node.label.textContent = text ? iconName(text) || JSON.stringify(text) : "";
+	node.label.hidden = !text;
+}
+
 function group(nodes) {
 	const list = make("ul");
 	list.setAttribute("role", "group");
@@ -710,10 +751,9 @@ function nodeItem(node) {
 	row.append(twisty, make("span", "tag", "<" + node.type));
 	if (node.name)
 		row.append(make("span", "name", "#" + node.name));
-	const text = node.text || node.placeholder;
-	if (text)
-		row.append(make("span", "label", iconName(text) || JSON.stringify(text)));
-	row.append(make("span", "tag", ">"));
+	node.label = make("span", "label");
+	showLabel(node);
+	row.append(node.label, make("span", "tag", ">"));
 	if (node.file)
 		row.append(make("span", "where", node.file + ":" + node.line));
 	item.append(row);
@@ -779,37 +819,285 @@ async function reveal(selected, reload = true) {
 
 async function inspect(node) {
 	const answer = await getJson(`/inspect?app=${tree.app}&target=${encodeURIComponent(node.path)}`);
-	if (tree.selected !== node)
-		return;
+	if (tree.selected === node)
+		showInspected(node, answer);
+}
+
+function showInspected(node, answer) {
 	const details = $("details");
 	if (answer.error) {
 		details.replaceChildren(none(answer.error));
 		return;
 	}
-	const where = make("div", "where");
-	where.append(make("span", null, (answer.file ? answer.file + ":" + answer.line + "  ·  " : "") + "path " + (answer.path || "(root)")));
+	const head = make("div", "head");
+	head.append(make("h2", null, "<" + answer.type + (answer.name ? " #" + answer.name : "") + ">"));
 	if (answer.file) {
 		const open = make("a", null, "Open in editor");
 		open.title = "Shows this line in the editors connected to fuse-preview";
 		open.addEventListener("click", () => post(`/reveal?file=${encodeURIComponent(answer.file)}&line=${answer.line}`));
-		where.append(open);
+		head.append(open);
 	}
-	details.replaceChildren(make("h2", null, "<" + answer.type + (answer.name ? " #" + answer.name : "") + ">"), where);
-
-	if (answer.w != null) {
-		const box = make("div", "box");
-		for (const [k, v] of [["x", answer.x], ["y", answer.y], ["width", answer.w], ["height", answer.h]])
-			if (v != null)
-				box.append(make("span", null, k), make("span", null, format(v, 1)));
-		details.append(box);
-	}
-
-	details.append(make("h4", null, "Properties"), pairs((answer.properties || []).map(([name, value]) => [name, iconName(value) || value])), make("h4", null, "Data"));
+	const where = make("div", "where");
+	if (answer.file)
+		where.append(make("span", "file", answer.file + ":" + answer.line));
+	const path = make("span", "path", "path " + (answer.path || "(root)"));
+	path.title = path.textContent;
+	where.append(path);
+	details.replaceChildren(head, where, properties(node, answer), make("h4", null, "Data"));
 	const data = answer.data || [];
 	if (!data.length)
 		details.append(none("No data context."));
 	for (const context of data)
 		details.append(make("div", "where", "from " + context.from), make("pre", null, context.value));
+}
+
+// What the app works out itself, which cannot be set.
+const READ_ONLY = new Set(["ActualSize", "ActualPosition", "IsVisible"]);
+
+// The inspector's sections, and the properties in each; others go last.
+const SECTIONS = [
+	["Layout", ["ActualSize", "ActualPosition", "Width", "Height", "MinWidth", "MinHeight", "MaxWidth", "MaxHeight",
+		"Margin", "Padding", "Alignment", "Layer"]],
+	["Text", ["Value", "FontSize", "TextWrapping", "TextAlignment"]],
+	["Appearance", ["Color", "CornerRadius", "Opacity", "Visibility", "IsVisible", "ClipToBounds"]],
+	["Interaction", ["IsEnabled", "HitTestMode"]],
+];
+
+// Properties with a few values, chosen from a list.
+const CHOICES = {
+	Alignment: ["Default", "Left", "HorizontalCenter", "Right", "Top", "VerticalCenter", "Bottom", "TopLeft", "TopCenter",
+		"TopRight", "CenterLeft", "Center", "CenterRight", "BottomLeft", "BottomCenter", "BottomRight"],
+	Visibility: ["Visible", "Hidden", "Collapsed"],
+	HitTestMode: ["None", "LocalVisual", "LocalBounds", "Children", "LocalVisualAndChildren", "LocalBoundsAndChildren"],
+	Layer: ["Layout", "Background", "Overlay", "Underlay"],
+	TextWrapping: ["Wrap", "NoWrap"],
+	TextAlignment: ["Left", "Center", "Right"],
+	ClipToBounds: ["true", "false"],
+	IsEnabled: ["true", "false"],
+};
+
+// Properties of four numbers: what each is, and its short name.
+const SIDES = {
+	Margin: [["left", "L"], ["top", "T"], ["right", "R"], ["bottom", "B"]],
+	Padding: [["left", "L"], ["top", "T"], ["right", "R"], ["bottom", "B"]],
+	CornerRadius: [["top left", "TL"], ["top right", "TR"], ["bottom right", "BR"], ["bottom left", "BL"]],
+};
+
+const SIZES = new Set(["Width", "Height", "MinWidth", "MinHeight", "MaxWidth", "MaxHeight"]);
+const NUMBERS = { Opacity: { min: 0, max: 1, step: 0.1 }, FontSize: { min: 1, step: 1 } };
+
+function field(type, label, value) {
+	const input = make("input");
+	input.type = type;
+	input.value = input.defaultValue = value;
+	input.spellcheck = false;
+	input.autocomplete = "off";
+	input.setAttribute("aria-label", label);
+	if (type === "number")
+		input.step = "any";
+	return input;
+}
+
+function choice(label, options, value) {
+	const select = make("select");
+	select.setAttribute("aria-label", label);
+	for (const option of options.includes(value) ? options : [value, ...options])
+		select.append(new Option(option, option, false, option === value));
+	return select;
+}
+
+// A field with a short name or unit beside it, in one box.
+function affixed(input, before, after) {
+	const part = make("label", "field");
+	if (before)
+		part.append(make("span", "affix", before));
+	part.append(input);
+	if (after)
+		part.append(make("span", "affix", after));
+	return part;
+}
+
+const numbers = value => value.split(",").map(n => n.trim());
+const hexByte = n => Math.round(Math.min(1, Math.max(0, n)) * 255).toString(16).padStart(2, "0");
+
+// An editor for a property: its element, and read() for the value as UX writes it (null while
+// it is not one). Each change calls commit.
+function editor(name, value, commit) {
+	const box = make("div", "editor");
+	const done = input => {
+		// A number field left with no number (or none it could read) shows its value again.
+		if (input.type === "number")
+			input.addEventListener("blur", () => { if (input.value === "") input.value = input.defaultValue; });
+		input.addEventListener("change", commit);
+		input.addEventListener("keydown", e => { if (e.key === "Enter") commit(); });
+		return input;
+	};
+
+	if (CHOICES[name]) {
+		const select = done(choice(name, CHOICES[name], value));
+		box.append(select);
+		return { box, read: () => select.value };
+	}
+
+	if (SIDES[name]) {
+		const parts = numbers(value);
+		const inputs = SIDES[name].map(([side, short], i) => {
+			const input = done(field("number", name + " " + side, parts[i] ?? "0"));
+			const part = affixed(input, short);
+			part.title = side;
+			box.append(part);
+			return input;
+		});
+		box.classList.add("four");
+		return { box, read: () => inputs.some(i => i.value === "") ? null : inputs.map(i => i.value).join(", ") };
+	}
+
+	if (SIZES.has(name)) {
+		// auto shows alone; another unit shows the size before it.
+		const match = /^(-?[\d.]+)(%|px)?$/.exec(value);
+		const unit = done(choice(name + " unit", ["auto", "pt", "%", "px"], match ? match[2] || "pt" : "auto"));
+		const amount = done(field("number", name, match ? match[1] : ""));
+		const amountPart = affixed(amount);
+		const showUnit = () => {
+			amountPart.hidden = unit.value === "auto";
+			if (amountPart.hidden)
+				amount.value = "";
+		};
+		unit.addEventListener("change", () => { showUnit(); if (!amountPart.hidden && amount.value === "") amount.focus(); }, { capture: true });
+		showUnit();
+		box.append(amountPart, unit);
+		box.classList.add("size");
+		return { box, read: () => unit.value === "auto" ? "auto"
+			: amount.value === "" ? null : amount.value + (unit.value === "pt" ? "" : unit.value) };
+	}
+
+	if (name === "Color") {
+		// "#rrggbb" or "#rrggbbaa", as the app shows colors; older apps show "r, g, b, a".
+		if (value.includes(","))
+			value = "#" + numbers(value).map((n, i) => i < 3 || Number(n) < 1 ? hexByte(Number(n)) : "").join("");
+		const m = /^#([\da-f]{6})([\da-f]{2})?$/i.exec(value);
+		const rgb = "#" + (m ? m[1] : "000000").toLowerCase();
+		const percent = m && m[2] ? Math.round(parseInt(m[2], 16) / 255 * 100) : 100;
+		const picker = done(field("color", name, rgb));
+		const text = done(field("text", name + " hex", rgb));
+		const alpha = done(field("number", name + " alpha", String(percent)));
+		Object.assign(alpha, { min: 0, max: 100, step: 1, title: "alpha" });
+		const swatch = make("label", "swatch");
+		const show = () => {
+			swatch.style.setProperty("--color", picker.value);
+			swatch.style.setProperty("--alpha", Math.min(100, Math.max(0, Number(alpha.value) || 0)) / 100);
+		};
+		picker.addEventListener("input", () => { text.value = picker.value; show(); });
+		text.addEventListener("input", () => { if (/^#[\da-f]{6}$/i.test(text.value)) { picker.value = text.value; show(); } });
+		alpha.addEventListener("input", show);
+		show();
+		swatch.append(picker);
+		const hexPart = affixed(text);
+		hexPart.classList.add("hex");
+		box.append(swatch, hexPart, affixed(alpha, null, "%"));
+		box.classList.add("color");
+		return { box, read: () => {
+			const c = /^#?([\da-f]{6})$/i.exec(text.value.trim());
+			if (!c || alpha.value === "")
+				return null;
+			const a = Math.min(100, Math.max(0, Number(alpha.value))) / 100;
+			return "#" + c[1].toLowerCase() + (a < 1 ? hexByte(a) : "");
+		} };
+	}
+
+	const input = done(field(NUMBERS[name] ? "number" : "text", name, value));
+	Object.assign(input, NUMBERS[name] || {});
+	box.append(affixed(input, null, name === "FontSize" ? "pt" : null));
+	const range = NUMBERS[name];
+	return { box, read: () => {
+		if (!range)
+			return input.value;
+		if (input.value === "")
+			return null;
+		// Kept in its range: an opacity of 3 is 1.
+		const n = Math.min(range.max ?? Infinity, Math.max(range.min ?? -Infinity, Number(input.value)));
+		return String(n);
+	} };
+}
+
+// The element's properties by section, each that can be set with an editor that suits it: a
+// change sets it in the app (until it reloads) and shows the element again; Escape puts the
+// values back.
+function properties(node, answer) {
+	const all = answer.properties || [];
+	const wrapper = make("div", "properties");
+	const placed = new Set();
+	const sections = SECTIONS.map(([title, names]) => {
+		const rows = all.filter(([name]) => names.includes(name));
+		rows.sort((a, b) => names.indexOf(a[0]) - names.indexOf(b[0]));
+		rows.forEach(r => placed.add(r));
+		return [title, rows];
+	});
+	sections.push(["Other", all.filter(r => !placed.has(r))]);
+
+	for (const [title, rows] of sections) {
+		if (!rows.length)
+			continue;
+		const table = make("table");
+		const body = table.createTBody();
+		for (const [name, value] of rows)
+			property(body.insertRow(), node, answer, name, value);
+		wrapper.append(make("h4", null, title), table);
+	}
+	wrapper.append(make("p", "hint", "Changes apply to the running app until it reloads; bindings and animations may set them again."));
+	return wrapper;
+}
+
+function property(row, node, answer, name, value) {
+	row.insertCell().textContent = name;
+	const cell = row.insertCell();
+	const icon = iconName(value);
+	if (READ_ONLY.has(name) || icon) {
+		cell.append(make("span", "fixed", icon || value));
+		return;
+	}
+	const problem = make("div", "problem");
+	problem.hidden = true;
+	let busy = false;
+	const edit = editor(name, value, async () => {
+		const wanted = edit.read();
+		if (wanted == null || wanted === value || busy)
+			return;
+		busy = true;
+		edit.box.classList.add("busy");
+		const result = await (await post(`/set?app=${tree.app}&target=${encodeURIComponent(answer.path || "")}`
+			+ `&name=${encodeURIComponent(name)}&value=${encodeURIComponent(wanted)}`)).json();
+		busy = false;
+		edit.box.classList.remove("busy");
+		if (tree.selected !== node)
+			return;
+		if (result.error) {
+			problem.textContent = result.error;
+			problem.hidden = false;
+			edit.box.classList.add("invalid");
+			return;
+		}
+		node.text = result.text;
+		node.placeholder = result.placeholder;
+		showLabel(node);
+		// What was being typed in or chosen keeps the focus in the new table.
+		const details = $("details");
+		const active = details.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null;
+		const scroll = details.scrollTop;
+		showInspected(node, result);
+		details.scrollTop = scroll;
+		if (active)
+			details.querySelector(`[aria-label="${active}"]`)?.focus();
+	});
+	edit.box.addEventListener("keydown", e => {
+		if (e.key === "Escape")
+			showInspected(node, answer);
+	});
+	edit.box.addEventListener("input", () => {
+		problem.hidden = true;
+		edit.box.classList.remove("invalid");
+	});
+	cell.append(edit.box, problem);
 }
 
 // Arrow keys move through the tree, as in a browser's inspector.

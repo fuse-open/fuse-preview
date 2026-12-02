@@ -5,9 +5,10 @@ using Uno;
 namespace Outracks.Simulator.Protocol
 {
 	// A question about the running app, for debugging: its element tree (Tree), one element
-	// (Inspect) or the result of some JavaScript (JavaScript). A control tool sends it to the
-	// host, which passes it to the app that connected first, with an Id of its own; the app
-	// answers with an AppAnswer of that Id. Apps that do not know a kind answer that they cannot.
+	// (Inspect), the result of some JavaScript (JavaScript) or a change to an element (Set). A
+	// control tool sends it to the host, which passes it to the app that connected first, with an
+	// Id of its own; the app answers with an AppAnswer of that Id. Apps that do not know a kind
+	// answer that they cannot.
 	public sealed class AppQuery : IBinaryMessage
 	{
 		public static readonly string MessageType = "AppQuery";
@@ -20,6 +21,9 @@ namespace Outracks.Simulator.Protocol
 		public const string JavaScript = "js";
 		// How smoothly the app runs, measured over two seconds, and how many elements it has.
 		public const string Stats = "stats";
+		// Argument: an element's path, a property's name and its new value, one per line. The
+		// answer is the element as Inspect describes it.
+		public const string Set = "set";
 
 		public string Type { get { return MessageType; } }
 

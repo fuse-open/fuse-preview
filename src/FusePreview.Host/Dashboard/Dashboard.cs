@@ -420,6 +420,8 @@ namespace Fuse.Preview
 					case "/network/clear":
 						ClearRequests();
 						return NoContent;
+					case "/set":
+						return AskApp(query, AppQuery.Set, Text(query, "target") + "\n" + Text(query, "name") + "\n" + Text(query, "value"));
 				}
 				return NotFound;
 			}

@@ -11,8 +11,9 @@ namespace Outracks.Simulator.Client
 	using Protocol;
 
 	// Answers what fuse-preview asks about the running app, for debugging (AppQuery): its element
-	// tree, one element's properties and the data its bindings see, and JavaScript (PreviewConsole). Nodes
-	// are named by their path: the index of each among its parent's children, e.g. "0/2/1".
+	// tree, one element's properties and the data its bindings see, JavaScript (PreviewConsole),
+	// and changes to an element's properties (AppEdits). Nodes are named by their path: the index
+	// of each among its parent's children, e.g. "0/2/1".
 	static class AppQueries
 	{
 		const int MaxNodes = 5000;
@@ -33,6 +34,8 @@ namespace Outracks.Simulator.Client
 					PreviewConsole.Evaluate(query.Id, query.Argument);
 				else if (query.Kind == AppQuery.Stats)
 					new StatsSampler(query.Id).Start();
+				else if (query.Kind == AppQuery.Set)
+					AppEdits.Answer(query);
 				else
 					Send(query.Id, false, "This app cannot answer '" + query.Kind + "'; it was built by an older fuse-preview.");
 			}
@@ -215,7 +218,7 @@ namespace Outracks.Simulator.Client
 		}
 
 		// A path ("0/2/1"), or a UX file and line ("Pages/Home.ux:12"), the first element made from it.
-		static Node Find(string argument, out string path)
+		internal static Node Find(string argument, out string path)
 		{
 			path = "";
 			var colon = argument.LastIndexOf(':');
@@ -306,16 +309,16 @@ namespace Outracks.Simulator.Client
 			{
 				Add(p, "Value", text.Value ?? "");
 				Add(p, "FontSize", Number(text.FontSize));
-				Add(p, "Color", Vector(text.Color));
+				Add(p, "Color", ColorText(text.Color));
 				Add(p, "TextWrapping", text.TextWrapping == TextWrapping.Wrap ? "Wrap" : "NoWrap");
 				Add(p, "TextAlignment", text.TextAlignment == TextAlignment.Center ? "Center" : text.TextAlignment == TextAlignment.Right ? "Right" : "Left");
 			}
 			var panel = node as Panel;
 			if (panel != null)
-				Add(p, "Color", Vector(panel.Color));
+				Add(p, "Color", ColorText(panel.Color));
 			var shape = node as Shape;
 			if (shape != null)
-				Add(p, "Color", Vector(shape.Color));
+				Add(p, "Color", ColorText(shape.Color));
 			var rectangle = node as Rectangle;
 			if (rectangle != null)
 				Add(p, "CornerRadius", Vector(rectangle.CornerRadius));
@@ -323,7 +326,7 @@ namespace Outracks.Simulator.Client
 		}
 
 		// Enums print as numbers on device builds, so their names are spelled out here.
-		static string AlignmentText(Alignment alignment)
+		internal static string AlignmentText(Alignment alignment)
 		{
 			switch (alignment)
 			{
@@ -346,7 +349,7 @@ namespace Outracks.Simulator.Client
 			}
 		}
 
-		static string HitTestText(HitTestMode mode)
+		internal static string HitTestText(HitTestMode mode)
 		{
 			switch (mode)
 			{
@@ -566,6 +569,20 @@ namespace Outracks.Simulator.Client
 		static string Join(string path, int index)
 		{
 			return path.Length == 0 ? index.ToString() : path + "/" + index;
+		}
+
+		// As UX writes colors: "#rrggbb", or "#rrggbbaa" when it is not opaque.
+		static string ColorText(float4 color)
+		{
+			var text = "#" + Hex(color.X) + Hex(color.Y) + Hex(color.Z);
+			return color.W < 1 ? text + Hex(color.W) : text;
+		}
+
+		static string Hex(float channel)
+		{
+			const string digits = "0123456789abcdef";
+			var b = (int)Math.Floor(Math.Clamp(channel, 0, 1) * 255 + 0.5f);
+			return digits[b / 16].ToString() + digits[b % 16].ToString();
 		}
 
 		static string Vector(float4 v)

@@ -18,6 +18,11 @@
   fuselibs with `Fuse.WebSocket.WebSocketObserver`.
 - Apps whose uno or fuselibs lack those hooks still preview; the Network tab and the log
   say what cannot be shown.
+- The Elements tab's inspector can change an element's properties in the running app, to
+  try values out: lists for choices like alignment and true/false, a color picker, a field
+  per side for margins, padding and corners, and a unit for sizes. Changes last until the
+  app reloads, and colors show as UX writes them (`#22aa66`). Buttons and text inputs show their text in the tree, and icon-font
+  glyphs show as "icon U+EDFC".
 
 ## 1.0.0 (2026-11-28)
 
