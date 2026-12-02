@@ -13,6 +13,8 @@
   screenshots give them. Actions answer once the app has settled; `wait` waits for an
   element to show or go.
 - `tree --json` gives each element's place in the app (`x`, `y`, in points).
+- The MCP names something to tap by the words inside it rather than an icon-font glyph
+  before them, and shows a glyph alone as `icon U+E8B6`.
 
 ## 1.0.0 (2026-11-28)
 

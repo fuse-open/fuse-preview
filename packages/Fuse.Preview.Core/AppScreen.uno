@@ -115,14 +115,30 @@ namespace Outracks.Simulator.Client
 			return found;
 		}
 
-		// The first text inside, for something to tap that has none of its own.
+		// The first text inside, for something to tap that has none of its own. An icon (a glyph
+		// of an icon font) names it only when no words do, as menus often put one first.
 		static string InnerLabel(Visual visual)
+		{
+			string icon = null;
+			var label = InnerLabel(visual, ref icon);
+			return label ?? icon;
+		}
+
+		static string InnerLabel(Visual visual, ref string icon)
 		{
 			for (var child = visual.FirstChild<Visual>(); child != null; child = child.NextSibling<Visual>())
 			{
 				if (!child.IsVisible)
 					continue;
-				var label = AppQueries.LabelOf(child) ?? InnerLabel(child);
+				var label = AppQueries.LabelOf(child);
+				if (string.IsNullOrEmpty(label))
+					label = InnerLabel(child, ref icon);
+				else if (AppQueries.IsIcon(label))
+				{
+					if (icon == null)
+						icon = label;
+					label = null;
+				}
 				if (!string.IsNullOrEmpty(label))
 					return label;
 			}

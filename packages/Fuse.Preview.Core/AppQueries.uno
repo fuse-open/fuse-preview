@@ -288,6 +288,28 @@ namespace Outracks.Simulator.Client
 			return text != null ? text.Value : null;
 		}
 
+		// Whether text is only glyphs of Unicode's private use areas, which icon fonts draw
+		// pictures with, and spaces.
+		internal static bool IsIcon(string text)
+		{
+			var glyphs = 0;
+			for (var i = 0; i < text.Length; i++)
+			{
+				var c = (int)text[i];
+				if (c >= 0xE000 && c <= 0xF8FF)
+					glyphs++;
+				// Planes 15 and 16, as surrogate pairs.
+				else if (c >= 0xDB80 && c <= 0xDBFF && i + 1 < text.Length)
+				{
+					glyphs++;
+					i++;
+				}
+				else if (c != ' ')
+					return false;
+			}
+			return glyphs > 0;
+		}
+
 		sealed class Match
 		{
 			public readonly Element Element;

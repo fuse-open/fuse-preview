@@ -326,6 +326,16 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void IconsAreNamedByTheirCodePoints()
+		{
+			Assert.Equal("icon U+EDFC", McpServer.Label("\uEDFC"));
+			Assert.Equal("icon U+E8B6 U+F0001", McpServer.Label(" \uE8B6 \U000F0001"));
+			Assert.Equal("\"Presensi\"", McpServer.Label("Presensi"));
+			Assert.Equal("\"\\uEDFC Presensi\"", McpServer.Label("\uEDFC Presensi"));
+			Assert.Equal("\"\"", McpServer.Label(""));
+		}
+
+		[Fact]
 		public void MarksNameWhatTheTreeNumbered()
 		{
 			var before = Call("tap", new JsonObject { ["mark"] = 1 });

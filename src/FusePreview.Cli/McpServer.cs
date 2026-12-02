@@ -549,6 +549,22 @@ namespace FusePreview.Cli
 		// The app's {"w","h","items","hidden"} as lines, the things to act on numbered:
 		//   [3] tap     Panel #addOne "Add one"  at 20,122 362×44  MainView.ux:19  (1/0/0/1)
 		//       text    Text "Count: 0"  at 20,82 362×28.7  MainView.ux:18  (1/0/0/0)
+		// A label as JSON text, or "icon U+E8B6" for glyphs of an icon font, which show as nothing
+		// readable.
+		internal static string Label(string label)
+		{
+			var glyphs = new List<string>();
+			foreach (var rune in label.EnumerateRunes())
+			{
+				var c = rune.Value;
+				if (c >= 0xE000 && c <= 0xF8FF || c >= 0xF0000)
+					glyphs.Add("U+" + c.ToString("X4"));
+				else if (c != ' ')
+					return JsonSerializer.Serialize(label, Readable);
+			}
+			return glyphs.Count > 0 ? "icon " + string.Join(" ", glyphs) : JsonSerializer.Serialize(label, Readable);
+		}
+
 		internal string ScreenText(string json, out List<ScreenshotMarks.Mark> marks)
 		{
 			var screen = JsonNode.Parse(json);
@@ -575,7 +591,7 @@ namespace FusePreview.Cli
 				if (item["name"] != null)
 					text.Append(" #" + (string)item["name"]);
 				if (item["label"] != null)
-					text.Append(" " + JsonSerializer.Serialize((string)item["label"], Readable));
+					text.Append(" " + Label((string)item["label"]));
 				text.Append("  at " + Num(item["x"]) + "," + Num(item["y"]) + " " + Num(item["w"]) + "×" + Num(item["h"]));
 				if (item["file"] != null)
 					text.Append("  " + (string)item["file"] + ":" + (int)item["line"]);
