@@ -94,6 +94,13 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void TheDataNamesTheApp()
+		{
+			using var named = new Dashboard(0, _host, "Sticky Headers");
+			Assert.Contains("\"title\":\"Sticky Headers\"", _http.GetStringAsync(named.Url + "data").Result);
+		}
+
+		[Fact]
 		public void AskingForDataTurnsTheMetricsOn()
 		{
 			Assert.Empty(_metrics);

@@ -23,6 +23,21 @@ namespace FusePreview.Tests
 			Assert.Equal("sticky-headers (preview)", project.GetString("Title"));
 		}
 
+		static string Title(string json)
+		{
+			var path = Path.Combine(TempDir.Create(), "sticky-headers.unoproj");
+			File.WriteAllText(path, json);
+			return PreviewProject.Title(path);
+		}
+
+		[Fact]
+		public void TheDashboardShowsTheTitleOrTheProjectName()
+		{
+			Assert.Equal("Sticky Headers", Title("{ \"Title\": \" Sticky Headers \" }"));
+			Assert.Equal("sticky-headers", Title("{}"));
+			Assert.Equal("sticky-headers", Title("not json"));
+		}
+
 		[Fact]
 		public void TitleIsUsed()
 		{

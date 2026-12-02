@@ -13,6 +13,7 @@
 - The dashboard's Network tab: every request made with Fuse's HTTP client (`fetch`,
   `XMLHttpRequest`, `<Image Url>`...), with status, timing and size, and each one's
   headers and bodies. Needs a uno with `Uno.Net.Http.HttpObserver`.
+- The dashboard shows the app's name in its header and tab.
 
 ## 1.0.0 (2026-11-28)
 

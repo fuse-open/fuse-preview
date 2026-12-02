@@ -49,6 +49,7 @@ namespace Fuse.Preview
 
 		readonly TcpListener _listener;
 		readonly IDashboardHost _host;
+		readonly string _title;
 		readonly Stopwatch _clock = Stopwatch.StartNew();
 		readonly object _lock = new object();
 		readonly Dictionary<object, App> _apps = new Dictionary<object, App>();
@@ -93,9 +94,10 @@ namespace Fuse.Preview
 			}
 		}
 
-		public Dashboard(int port, IDashboardHost host)
+		public Dashboard(int port, IDashboardHost host, string title = null)
 		{
 			_host = host;
+			_title = title;
 			_listener = Listen(port);
 			Url = "http://127.0.0.1:" + ((IPEndPoint)_listener.LocalEndpoint).Port + "/";
 			new Thread(AcceptLoop) { IsBackground = true, Name = "fuse-preview dashboard" }.Start();
@@ -264,7 +266,7 @@ namespace Fuse.Preview
 				_events.Dequeue();
 		}
 
-		// {"now","design","selected":{"n","app","file","line"},"apps":[{"id","device","connected",
+		// {"title","now","design","selected":{"n","app","file","line"},"apps":[{"id","device","connected",
 		// "samples":[[t,memory,fps,longest,slow,elements]...]}],"events":[[t,kind,text]...],
 		// "log":{"next","lines"}}: what came after since (seconds), and the log from line log on.
 		internal string Data(double since, long log)
@@ -274,6 +276,7 @@ namespace Fuse.Preview
 			lock (_lock)
 				return JsonSerializer.Serialize(new
 				{
+					title = _title,
 					now = Now,
 					design = _host.DesignMode,
 					selected = _selection == 0 ? null : new { n = _selection, app = _selectedApp, file = _selectedFile, line = _selectedLine },

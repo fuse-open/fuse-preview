@@ -74,6 +74,22 @@ namespace Fuse.Preview
 					Set(project, l.label, PreviewName(l.value));
 		}
 
+		// The app's name as uno has it: Title, or the project's name; the file's name if it does
+		// not load.
+		public static string Title(string projectPath)
+		{
+			try
+			{
+				var project = Project.Load(projectPath);
+				var title = project.GetString("Title");
+				return string.IsNullOrWhiteSpace(title) ? project.Name : title.Trim();
+			}
+			catch (System.Exception)
+			{
+				return Path.GetFileNameWithoutExtension(projectPath);
+			}
+		}
+
 		// The name comes first, as home screens cut long names short.
 		public static string PreviewName(string name) => name.Trim() + " (preview)";
 

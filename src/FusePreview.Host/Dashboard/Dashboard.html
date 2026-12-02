@@ -42,6 +42,7 @@
 	.viz-root { min-height: 100vh; padding: 20px 24px 40px; max-width: 1280px; margin: 0 auto; }
 	header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
 	h1 { font-size: 18px; font-weight: 600; margin: 0; }
+	#title:not(:empty) + .product { color: var(--ink-2); font-weight: 400; margin-left: 8px; }
 	.status { color: var(--ink-2); font-size: 13px; }
 	.status::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; vertical-align: 1px; }
 	.status.live::before { background: var(--s3); }
@@ -150,7 +151,7 @@
 <body>
 <div class="viz-root">
 	<header>
-		<h1>fuse-preview dashboard</h1>
+		<h1><span id="title"></span><span class="product" id="product">fuse-preview dashboard</span></h1>
 		<span class="status" id="status">Connecting…</span>
 		<nav role="tablist">
 			<button role="tab" data-tab="performance" aria-selected="true">Performance</button>
@@ -240,6 +241,7 @@ async function poll() {
 }
 
 function merge(data) {
+	setTitle(data.title);
 	state.now = data.now;
 	setDesign(data.design);
 	// A tap in design mode: find it in the tree. One from before the page opened only shows
@@ -271,6 +273,15 @@ function merge(data) {
 	appendLog(data.log.lines);
 	if (!state.paused)
 		render();
+}
+
+// The app's name first, in the page and its tab, so dashboards of several previews can be told apart.
+function setTitle(title) {
+	if (!title || $("title").textContent === title)
+		return;
+	$("title").textContent = title;
+	$("product").textContent = "fuse-preview";
+	document.title = title + " · fuse-preview";
 }
 
 function setStatus(live) {
