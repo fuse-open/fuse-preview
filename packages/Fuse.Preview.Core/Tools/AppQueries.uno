@@ -10,10 +10,11 @@ namespace Outracks.Simulator.Client
 {
 	using Protocol;
 
-	// Answers what fuse-preview asks about the running app, for debugging (AppQuery): its element
-	// tree, one element's properties and the data its bindings see, JavaScript (PreviewConsole),
-	// and changes to an element's properties (AppEdits). Nodes are named by their path: the index
-	// of each among its parent's children, e.g. "0/2/1".
+	// Answers what fuse-preview asks about the running app (AppQuery): its element tree, one
+	// element's properties and the data its bindings see, JavaScript (PreviewConsole), and
+	// changes to an element's properties (AppEdits); taps, swipes, scrolling and typing go to
+	// AppInput, and what is on screen to AppScreen. Nodes are named by their path: the index of
+	// each among its parent's children, e.g. "0/2/1".
 	static class AppQueries
 	{
 		const int MaxNodes = 5000;
@@ -22,8 +23,12 @@ namespace Outracks.Simulator.Client
 		{
 			try
 			{
-				if (query.Kind == AppQuery.Tree)
+				if (query.Kind == AppQuery.Tree && query.Argument == "actionable")
+					Send(query.Id, true, AppScreen.Actionable());
+				else if (query.Kind == AppQuery.Tree)
 					Send(query.Id, true, Tree(query.Argument == "all"));
+				else if (query.Kind == AppQuery.Wait)
+					AppScreen.Wait(query.Id, query.Argument);
 				else if (query.Kind == AppQuery.Inspect)
 				{
 					string error;
@@ -42,6 +47,16 @@ namespace Outracks.Simulator.Client
 					Application.Instance.SetHighlightPath(parts[0], parts.Length > 1 ? parts[1] : null, parts.Length > 2 ? int.Parse(parts[2]) : 0);
 					Send(query.Id, true, "{}");
 				}
+				else if (query.Kind == AppQuery.Tap)
+					AppInput.Tap(query.Id, query.Argument);
+				else if (query.Kind == AppQuery.Swipe)
+					AppInput.Swipe(query.Id, query.Argument);
+				else if (query.Kind == AppQuery.Scroll)
+					AppInput.Scroll(query.Id, query.Argument);
+				else if (query.Kind == AppQuery.TypeText)
+					AppInput.TypeText(query.Id, query.Argument);
+				else if (query.Kind == AppQuery.Screenshot)
+					AppScreen.Screenshot(query.Id);
 				else
 					Send(query.Id, false, "This app cannot answer '" + query.Kind + "'; it was built by an older fuse-preview.");
 			}
@@ -162,7 +177,12 @@ namespace Outracks.Simulator.Client
 			}
 			var element = node as Element;
 			if (element != null)
+			{
+				// Where it is in the app, in points, as taps and screenshots have them.
+				var at = AppInput.ToApp(element, float2(0));
+				json.Append(",\"x\":" + Number(at.X) + ",\"y\":" + Number(at.Y));
 				json.Append(",\"w\":" + Number(element.ActualSize.X) + ",\"h\":" + Number(element.ActualSize.Y));
+			}
 			var visual = node as Visual;
 			if (visual != null)
 				json.Append(",\"visible\":" + (visual.IsVisible ? "true" : "false"));
@@ -175,7 +195,7 @@ namespace Outracks.Simulator.Client
 		}
 
 		// What the element shows: a text's value, a button's text or what is typed in an input.
-		static string TextOf(Node node)
+		internal static string TextOf(Node node)
 		{
 			var input = node as TextInput;
 			if (input != null)
@@ -187,7 +207,7 @@ namespace Outracks.Simulator.Client
 			return text != null ? text.Value : null;
 		}
 
-		static string Shorten(string text)
+		internal static string Shorten(string text)
 		{
 			return text.Length > 60 ? text.Substring(0, 60) + "…" : text;
 		}
@@ -195,16 +215,10 @@ namespace Outracks.Simulator.Client
 		// {summary..., "properties":[[name, value]...], "data":[{"from", "value"}...]}
 		static string Inspect(string argument, out string error)
 		{
-			error = null;
 			string path;
-			var node = Find(argument, out path);
+			var node = Find(argument, out path, out error);
 			if (node == null)
-			{
-				error = argument.IndexOf(':') >= 0
-					? "No element on screen was made from " + argument + "."
-					: "There is no element at " + argument + "; the tree may have changed, run 'fuse-preview tree' again.";
 				return null;
-			}
 
 			var json = new StringBuilder("{");
 			WriteSummary(json, node, path);
@@ -241,8 +255,192 @@ namespace Outracks.Simulator.Client
 			return path;
 		}
 
-		// A path ("0/2/1"), or a UX file and line ("Pages/Home.ux:12"), the first element made from it.
-		internal static Node Find(string argument, out string path)
+		// A path ("0/2/1"), a UX file and line ("Pages/Home.ux:12", the first element made from it),
+		// a ux:Name ("#menu"), or the text an element shows, in quotes ("\"Sign in\""). error says
+		// why nothing was found, or lists the elements when several show the text.
+		internal static Node Find(string argument, out string error)
+		{
+			string path;
+			return Find(argument, out path, out error);
+		}
+
+		internal static Node Find(string argument, out string path, out string error)
+		{
+			path = "";
+			error = null;
+			var text = argument.Trim();
+			if (text.Length > 1 && text[0] == '#')
+			{
+				var named = FindFirst(Root, "", text.Substring(1), null, 0, out path);
+				if (named == null)
+					error = "No element has ux:Name=\"" + text.Substring(1) + "\".";
+				return named;
+			}
+			if (IsLabel(text))
+				return FindLabel(text.Substring(1, text.Length - 2), out path, out error);
+
+			var node = FindPathOrSource(text, out path);
+			if (node == null)
+				error = text.IndexOf(':') >= 0
+					? "No element on screen was made from " + text + "."
+					: "There is no element at " + text + "; the tree may have changed, ask for it again.";
+			return node;
+		}
+
+		static bool IsLabel(string text)
+		{
+			return text.Length > 1 && text[0] == '"' && text[text.Length - 1] == '"';
+		}
+
+		// Whether a finger can reach an element named so; a text that several elements show counts.
+		internal static bool Shows(string argument, out Element shown)
+		{
+			shown = null;
+			var text = argument.Trim();
+			if (IsLabel(text))
+			{
+				foreach (var match in LabelMatches(text.Substring(1, text.Length - 2)))
+					if (AppInput.WhyNotShown(match.Element) == null)
+					{
+						shown = match.Element;
+						return true;
+					}
+				return false;
+			}
+
+			string error;
+			shown = Find(text, out error) as Element;
+			return shown != null && shown.IsVisible && AppInput.HasArea(shown) && AppInput.WhyNotShown(shown) == null;
+		}
+
+		// The text an element shows: a Text's value, a Button's text, or an empty TextInput's
+		// placeholder. Null for the rest.
+		internal static string LabelOf(Node node)
+		{
+			var input = node as TextInput;
+			return input != null && string.IsNullOrEmpty(input.Value) ? input.PlaceholderText : TextOf(node);
+		}
+
+		// Whether text is only glyphs of Unicode's private use areas, which icon fonts draw
+		// pictures with, and spaces.
+		internal static bool IsIcon(string text)
+		{
+			var glyphs = 0;
+			for (var i = 0; i < text.Length; i++)
+			{
+				var c = (int)text[i];
+				if (c >= 0xE000 && c <= 0xF8FF)
+					glyphs++;
+				// Planes 15 and 16, as surrogate pairs.
+				else if (c >= 0xDB80 && c <= 0xDBFF && i + 1 < text.Length)
+				{
+					glyphs++;
+					i++;
+				}
+				else if (c != ' ')
+					return false;
+			}
+			return glyphs > 0;
+		}
+
+		sealed class Match
+		{
+			public readonly Element Element;
+			public readonly string Path;
+
+			public Match(Element element, string path)
+			{
+				Element = element;
+				Path = path;
+			}
+		}
+
+		// The one element that shows label; of several, the one a finger can reach, if only one can.
+		static Node FindLabel(string label, out string path, out string error)
+		{
+			path = null;
+			error = null;
+			var matches = LabelMatches(label);
+			var only = matches.Count == 1 ? matches[0] : OnlyReachable(matches);
+			if (only != null)
+			{
+				path = only.Path;
+				return only.Element;
+			}
+
+			if (matches.Count == 0)
+			{
+				error = "No visible element shows \"" + label + "\".";
+				return null;
+			}
+			var list = new StringBuilder();
+			for (var i = 0; i < matches.Count && i < 6; i++)
+			{
+				var hidden = AppInput.WhyNotShown(matches[i].Element);
+				list.Append("\n  " + matches[i].Path + "  " + Describe(matches[i].Element) + "  \"" + LabelOf(matches[i].Element) + "\""
+					+ (hidden != null ? "  (" + hidden + ")" : ""));
+			}
+			if (matches.Count > 6)
+				list.Append("\n  ...");
+			error = matches.Count + " elements show \"" + label + "\"; name one by its path or #name:" + list.ToString();
+			return null;
+		}
+
+		static Match OnlyReachable(List<Match> matches)
+		{
+			Match only = null;
+			foreach (var match in matches)
+				if (AppInput.WhyNotShown(match.Element) == null)
+				{
+					if (only != null)
+						return null;
+					only = match;
+				}
+			return only;
+		}
+
+		// The visible elements that show exactly label (ignoring case and the spaces around it),
+		// else those whose text contains it. An element's own text counts before its children's,
+		// so a Button and the Text inside it are one match.
+		static List<Match> LabelMatches(string label)
+		{
+			var exact = new List<Match>();
+			var partial = new List<Match>();
+			var wanted = label.Trim().ToLower();
+			if (wanted.Length > 0)
+				CollectLabels(Root, "", wanted, exact, partial);
+			return exact.Count > 0 ? exact : partial;
+		}
+
+		static void CollectLabels(Node node, string path, string wanted, List<Match> exact, List<Match> partial)
+		{
+			var visual = node as Visual;
+			if (visual == null || !visual.IsVisible)
+				return;
+
+			var element = node as Element;
+			var label = element != null && AppInput.HasArea(element) ? LabelOf(node) : null;
+			if (label != null)
+			{
+				var shown = label.Trim().ToLower();
+				if (shown == wanted)
+				{
+					exact.Add(new Match(element, path));
+					return;
+				}
+				if (shown.IndexOf(wanted) >= 0)
+				{
+					partial.Add(new Match(element, path));
+					return;
+				}
+			}
+
+			var index = 0;
+			for (var child = visual.FirstChild<Node>(); child != null; child = child.NextSibling<Node>(), index++)
+				CollectLabels(child, Join(path, index), wanted, exact, partial);
+		}
+
+		static Node FindPathOrSource(string argument, out string path)
 		{
 			path = "";
 			var colon = argument.LastIndexOf(':');
@@ -250,7 +448,7 @@ namespace Outracks.Simulator.Client
 			{
 				var file = argument.Substring(0, colon).Replace('\\', '/');
 				var line = int.Parse(argument.Substring(colon + 1));
-				return FindSource(Root, "", file, line, out path);
+				return FindFirst(Root, "", null, file, line, out path);
 			}
 
 			var node = Root;
@@ -277,10 +475,13 @@ namespace Outracks.Simulator.Client
 			return node;
 		}
 
-		static Node FindSource(Node node, string path, string file, int line, out string found)
+		// The first node, depth first, with the ux:Name name, or, when name is null, made from file
+		// and line.
+		static Node FindFirst(Node node, string path, string name, string file, int line, out string found)
 		{
 			found = null;
-			if (node.SourceLineNumber == line && SourceFile(node) == file)
+			var isIt = name != null ? NameOf(node) == name : node.SourceLineNumber == line && SourceFile(node) == file;
+			if (isIt)
 			{
 				found = path;
 				return node;
@@ -291,7 +492,7 @@ namespace Outracks.Simulator.Client
 			var index = 0;
 			for (var child = visual.FirstChild<Node>(); child != null; child = child.NextSibling<Node>(), index++)
 			{
-				var match = FindSource(child, Join(path, index), file, line, out found);
+				var match = FindFirst(child, Join(path, index), name, file, line, out found);
 				if (match != null)
 					return match;
 			}
@@ -570,7 +771,7 @@ namespace Outracks.Simulator.Client
 		}
 
 		// With '/' separators, as the host names files.
-		static string SourceFile(Node node)
+		internal static string SourceFile(Node node)
 		{
 			return node.SourceFileName == null ? null : node.SourceFileName.Replace('\\', '/');
 		}
@@ -590,7 +791,7 @@ namespace Outracks.Simulator.Client
 			return string.IsNullOrEmpty(name) ? null : name;
 		}
 
-		static string Join(string path, int index)
+		internal static string Join(string path, int index)
 		{
 			return path.Length == 0 ? index.ToString() : path + "/" + index;
 		}

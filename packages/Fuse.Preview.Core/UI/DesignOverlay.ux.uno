@@ -212,9 +212,9 @@ namespace Outracks.Simulator
 
 		void FoundAt(string path)
 		{
-			string found;
+			string error;
 			Node node = null;
-			try { node = AppQueries.Find(path, out found); }
+			try { node = AppQueries.Find(path, out error); }
 			catch (Exception) { return; }
 			if (node == null || (_pathFile != null && (node.SourceLineNumber != _pathLine || !IsSameFile(node.SourceFileName, _pathFile))))
 				return;

@@ -305,6 +305,9 @@ namespace Fuse.Preview
 		// Error saying why not.
 		IBinaryMessage Ask(AppQuery query, AppSession to)
 		{
+			if (query.Kind == AppQuery.Log)
+				return new DebugLog("host", "host", LogSince(query.Argument));
+
 			AppSession app;
 			lock (_sessions)
 				app = to == null ? _sessions.FirstOrDefault() : _sessions.Contains(to) ? to : null;
@@ -314,8 +317,14 @@ namespace Fuse.Preview
 					: "That app is no longer connected.");
 
 			query = query.WithId(Interlocked.Increment(ref _lastQueryId));
-			if (query.Kind == AppQuery.Inspect)
-				query = query.WithArgument(SourceLocation(query.Argument));
+			if (NamesAnElement(query.Kind))
+			{
+				// The element is on the first line; what follows (text to type, options) is kept.
+				var newline = query.Argument.IndexOf('\n');
+				query = newline < 0
+					? query.WithArgument(SourceLocation(query.Argument))
+					: query.WithArgument(SourceLocation(query.Argument.Substring(0, newline)) + query.Argument.Substring(newline));
+			}
 
 			var answer = app.Ask(query);
 			if (!answer.Wait(TimeSpan.FromSeconds(15)))
@@ -324,6 +333,18 @@ namespace Fuse.Preview
 			return answer.Result.Succeeded
 				? new DebugLog("host", "host", answer.Result.Text)
 				: PreviewControl.Failed(answer.Result.Text);
+		}
+
+		static bool NamesAnElement(string kind) =>
+			kind == AppQuery.Inspect || kind == AppQuery.Tap || kind == AppQuery.TypeText
+			|| kind == AppQuery.Swipe || kind == AppQuery.Scroll || kind == AppQuery.Wait;
+
+		// AppQuery.Log: {"next":n,"lines":[...]}, the lines printed from the one numbered first.
+		internal static string LogSince(string first)
+		{
+			long.TryParse(first, out var from);
+			var (lines, next) = PreviewLog.Since(from);
+			return System.Text.Json.JsonSerializer.Serialize(new { next, lines });
 		}
 
 		// A full path and line ("/app/Pages/Home.ux:12") as the elements name their file

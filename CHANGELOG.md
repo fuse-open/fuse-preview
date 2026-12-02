@@ -26,6 +26,17 @@
 - What was changed in the inspector can be saved to the element's tag in its UX file
   (**Save to** `file.ux:line`), keeping the rest of the file as it is, or undone in the
   app. Values set by bindings are left to the file.
+- `fuse-preview mcp`: a Model Context Protocol server for AI agents, with tools to
+  take screenshots, read the element tree, inspect elements, tap and long-press,
+  swipe, scroll, type into a TextInput, run JavaScript, read the log and the
+  project's problems, measure the frame rate, and turn the debugging aids on and
+  off. Elements are named by the text they show, their `ux:Name`, their path in the
+  tree, their UX file and line, or the number `get_element_tree` and marked
+  screenshots give them. Actions answer once the app has settled; `wait` waits for an
+  element to show or go.
+- `tree --json` gives each element's place in the app (`x`, `y`, in points).
+- The MCP names something to tap by the words inside it rather than an icon-font glyph
+  before them, and shows a glyph alone as `icon U+E8B6`.
 
 ## 1.0.0 (2026-11-28)
 

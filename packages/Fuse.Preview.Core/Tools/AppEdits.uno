@@ -31,14 +31,14 @@ namespace Outracks.Simulator.Client
 			var target = argument.Substring(0, first);
 			var name = argument.Substring(first + 1, second - first - 1);
 			var value = argument.Substring(second + 1);
-			string path;
-			var node = AppQueries.Find(target, out path);
+			string path, error;
+			var node = AppQueries.Find(target, out path, out error);
 			if (node == null)
 			{
-				AppQueries.Send(query.Id, false, "There is no element at " + target + "; the tree may have changed.");
+				AppQueries.Send(query.Id, false, error);
 				return;
 			}
-			var error = Set(node, name, name == "Value" ? value : value.Trim());
+			error = Set(node, name, name == "Value" ? value : value.Trim());
 			if (error != null)
 			{
 				AppQueries.Send(query.Id, false, error);

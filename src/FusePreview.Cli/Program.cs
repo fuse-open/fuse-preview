@@ -62,6 +62,9 @@ namespace FusePreview.Cli
 			if (args.Length == 1 && args[0] == "lsp")
 				return LanguageServer.Run();
 
+			if (args[0] == "mcp" && args.Length <= 2)
+				return McpServer.Run(args, Version);
+
 			if (ControlOptions.IsControlCommand(args))
 				return RunControl(args);
 
@@ -210,6 +213,7 @@ namespace FusePreview.Cli
 			Console.WriteLine("       fuse-preview bounds|perf|triggers|network on|off [project]");
 			Console.WriteLine("       fuse-preview stats [project]");
 			Console.WriteLine("       fuse-preview lsp");
+			Console.WriteLine("       fuse-preview mcp [project]");
 			Console.WriteLine();
 			Console.WriteLine("Targets (give several to preview on all of them at once):");
 			Console.WriteLine("  android      preview on a device, or the only emulator attached");
@@ -272,6 +276,8 @@ namespace FusePreview.Cli
 			Console.WriteLine("  stats                    frame rate, slow frames and element count, over two seconds");
 			Console.WriteLine("  lsp                      a language server for editors: the outline follows the");
 			Console.WriteLine("                           cursor in UX files (see the README)");
+			Console.WriteLine("  mcp                      a Model Context Protocol server for AI agents: screenshots,");
+			Console.WriteLine("                           the element tree, taps, typing, JavaScript, the log and problems");
 			Console.WriteLine("Without project, the file's project is used, or the one in the current directory.");
 		}
 	}
