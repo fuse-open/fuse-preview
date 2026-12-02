@@ -10,6 +10,8 @@ external/
 !/.unoconfig
 .DS_Store
 build/
+# Source folders named Build, which build/ matches where names ignore case (macOS).
+!src/*/Build/
 .uno/
 node_modules/
 *.tgz
