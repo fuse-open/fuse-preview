@@ -307,6 +307,8 @@ namespace Fuse.Preview
 		{
 			if (query.Kind == AppQuery.Log)
 				return new DebugLog("host", "host", LogSince(query.Argument));
+			if (query.Kind == AppQuery.Network)
+				return new DebugLog("host", "host", Dashboard.Network(query.Argument));
 
 			AppSession app;
 			lock (_sessions)
@@ -336,7 +338,7 @@ namespace Fuse.Preview
 		}
 
 		static bool NamesAnElement(string kind) =>
-			kind == AppQuery.Inspect || kind == AppQuery.Tap || kind == AppQuery.TypeText
+			kind == AppQuery.Inspect || kind == AppQuery.Set || kind == AppQuery.Tap || kind == AppQuery.TypeText
 			|| kind == AppQuery.Swipe || kind == AppQuery.Scroll || kind == AppQuery.Wait;
 
 		// AppQuery.Log: {"next":n,"lines":[...]}, the lines printed from the one numbered first.

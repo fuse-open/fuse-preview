@@ -21,6 +21,8 @@ namespace FusePreview.Tests
 		readonly TcpListener _listener = new TcpListener(IPAddress.Loopback, 0);
 		readonly List<IBinaryMessage> _received = new List<IBinaryMessage>();
 		readonly McpServer _server;
+		// What the host's log has printed, numbered from 1.
+		readonly List<string> _log = new List<string> { "line 1", "line 2", "line 3", "line 4", "line 5" };
 
 		string Project => Path.Combine(_dir, "App.unoproj");
 
@@ -92,6 +94,15 @@ namespace FusePreview.Tests
 						var q = query.Value;
 						if (q.Kind == AppQuery.Log)
 							Reply(writer, new DebugLog("host", "host", SimulatorServerLog(q.Argument)));
+						else if (q.Kind == AppQuery.Set)
+							Reply(writer, new DebugLog("host", "host", new JsonObject { ["path"] = "1/0/0", ["type"] = "Text", ["file"] = "MainView.ux", ["line"] = 4,
+								["x"] = 20, ["y"] = 82, ["w"] = 362, ["h"] = 28.7, ["properties"] = new JsonArray(new JsonArray("FontSize", "20")) }.ToJsonString()));
+						else if (q.Kind == AppQuery.Network && q.Argument.StartsWith("id="))
+							Reply(writer, new DebugLog("host", "host", q.Argument == "id=1/2"
+								? "{\"app\":1,\"id\":\"2\",\"responseBody\":\"[]\"}"
+								: "{\"error\":\"No request " + q.Argument.Substring(3) + " is kept\"}"));
+						else if (q.Kind == AppQuery.Network)
+							Reply(writer, new DebugLog("host", "host", NetworkJson));
 						else if (q.Kind == AppQuery.Tap && q.Argument == "9/9")
 							Reply(writer, PreviewControl.Failed("There is no element at 9/9"));
 						else if (q.Kind == AppQuery.Inspect)
@@ -118,15 +129,31 @@ namespace FusePreview.Tests
 			+ "{\"path\":\"1/0/2\",\"does\":\"scroll\",\"type\":\"ScrollView\",\"x\":0,\"y\":18,\"w\":40,\"h\":12}"
 			+ "],\"hidden\":7}";
 
-		// Five lines, numbered 1 to 5, as the host's log answers.
-		static string SimulatorServerLog(string first)
+		// The log's lines from first on, as the host's log answers.
+		string SimulatorServerLog(string first)
 		{
 			long.TryParse(first, out var from);
 			var lines = new JsonArray();
-			for (var n = Math.Max(1, from); n <= 5; n++)
-				lines.Add("line " + n);
-			return new JsonObject { ["next"] = 6, ["lines"] = lines }.ToJsonString();
+			lock (_log)
+			{
+				for (var n = Math.Max(1, from); n <= _log.Count; n++)
+					lines.Add(_log[(int)n - 1]);
+				return new JsonObject { ["next"] = _log.Count + 1, ["lines"] = lines }.ToJsonString();
+			}
 		}
+
+		void Print(params string[] lines)
+		{
+			lock (_log)
+				_log.AddRange(lines);
+		}
+
+		// A request, a failed one and a WebSocket, as the host lists them; uno lacks its hook.
+		const string NetworkJson = "{\"change\":9,\"missing\":[{\"shows\":\"HTTP requests\",\"needs\":\"a uno with Uno.Net.Http.HttpObserver\"}],\"requests\":["
+			+ "{\"app\":1,\"id\":\"2\",\"method\":\"GET\",\"url\":\"https://api.test/items\",\"status\":200,\"statusText\":\"OK\",\"duration\":134,\"size\":2150},"
+			+ "{\"app\":1,\"id\":\"3\",\"method\":\"POST\",\"url\":\"https://api.test/save\",\"failed\":true,\"statusText\":\"timed out\"},"
+			+ "{\"app\":1,\"id\":\"4\",\"kind\":\"websocket\",\"method\":\"GET\",\"url\":\"wss://api.test/live\",\"status\":101,\"messages\":14,\"size\":800}"
+			+ "]}";
 
 		static void Reply(BinaryWriter writer, IBinaryMessage message)
 		{
@@ -150,11 +177,12 @@ namespace FusePreview.Tests
 
 		static string TextOf(JsonObject result) => (string)result["content"][0]["text"];
 
+		// The last question a tool asked; not where the log ends, which every call asks after it.
 		AppQuery LastQuery()
 		{
 			lock (_received)
 				return _received.Select(m => m.TryParse(AppQuery.MessageType, AppQuery.ReadDataFrom))
-					.Where(q => q.HasValue).Select(q => q.Value).Last();
+					.Where(q => q.HasValue && q.Value.Kind != AppQuery.Log).Select(q => q.Value).Last();
 		}
 
 		[Fact]
@@ -414,6 +442,64 @@ namespace FusePreview.Tests
 			var result = server.Handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"screenshot\"}}")["result"];
 			Assert.True((bool)result["isError"]);
 			Assert.Contains("No preview is running", (string)result["content"][0]["text"]);
+		}
+
+		[Fact]
+		public void ReloadsAreReadFromTheLog()
+		{
+			Assert.Equal(McpServer.Reload.Updated, McpServer.ReloadOf("Preview updated"));
+			Assert.Equal(McpServer.Reload.Failed, McpServer.ReloadOf("The UX did not compile:"));
+			Assert.Equal(McpServer.Reload.Failed, McpServer.ReloadOf("The app did not build, so the apps keep running the previous build."));
+			Assert.Equal(McpServer.Reload.Rebuilding, McpServer.ReloadOf("MainView.uno changed, rebuilding the app"));
+			Assert.Equal(McpServer.Reload.None, McpServer.ReloadOf("App: hello"));
+		}
+
+		[Fact]
+		public void WaitingForAReloadReadsTheLogSinceTheLastCall()
+		{
+			Call("get_stats");
+			Print("MainView.ux changed", "App: Error: x is not defined", "Preview updated");
+			var reloaded = Call("wait_for_reload", new JsonObject { ["seconds"] = 2 });
+			Assert.False((bool)reloaded["isError"]);
+			Assert.Equal("Reloaded and settled.\nThe app logged meanwhile:\nApp: Error: x is not defined", TextOf(reloaded));
+			Assert.Equal("wait(\nseconds=3)", LastQuery().Kind + "(" + LastQuery().Argument + ")");
+
+			Print("The UX did not compile:", "  MainView.ux:3: error: Unknown tag 'Txt'");
+			var failed = Call("wait_for_reload", new JsonObject { ["seconds"] = 2 });
+			Assert.True((bool)failed["isError"]);
+			Assert.Equal("The UX did not compile:\n  MainView.ux:3: error: Unknown tag 'Txt'", TextOf(failed));
+
+			var nothing = Call("wait_for_reload", new JsonObject { ["seconds"] = 0.3 });
+			Assert.True((bool)nothing["isError"]);
+			Assert.StartsWith("No reload in 0 s", TextOf(nothing));
+		}
+
+		[Fact]
+		public void APropertyIsSetOnAnElementUntilTheAppReloads()
+		{
+			var result = Call("set_property", new JsonObject { ["label"] = "Count", ["name"] = "FontSize", ["value"] = "20" });
+			Assert.False((bool)result["isError"]);
+			Assert.Equal("FontSize of Text (MainView.ux:4) is now 20 in the app, until it reloads; it is 362×28.7 at 20,82."
+				+ " To keep it, write FontSize=\"...\" on the tag at MainView.ux:4.", TextOf(result));
+			Assert.Equal("\"Count\"\nFontSize\n20", LastQuery().Argument);
+		}
+
+		[Fact]
+		public void TheNetworkIsListedThenOneRequestInFull()
+		{
+			var list = TextOf(Call("get_network"));
+			Assert.Equal("Not shown: HTTP requests, which needs a uno with Uno.Net.Http.HttpObserver.\n"
+				+ "[1/2] GET 200 OK  134 ms  2.1 KB  https://api.test/items\n"
+				+ "[1/3] POST failed (timed out)  https://api.test/save\n"
+				+ "[1/4] WebSocket open  14 messages  800 B  wss://api.test/live", list);
+			Assert.Equal("since=0", LastQuery().Argument);
+			Call("get_network");
+			Assert.Equal("since=9", LastQuery().Argument);
+			Assert.Equal("(no requests yet; they are recorded from now on)", McpServer.NetworkText(JsonNode.Parse("{\"requests\":[]}"), true));
+			Assert.Equal("(no new requests)", McpServer.NetworkText(JsonNode.Parse("{\"requests\":[]}"), false));
+
+			Assert.Equal("{\"app\":1,\"id\":\"2\",\"responseBody\":\"[]\"}", TextOf(Call("get_network", new JsonObject { ["id"] = "1/2" })));
+			Assert.True((bool)Call("get_network", new JsonObject { ["id"] = "1/99" })["isError"]);
 		}
 
 		[Fact]

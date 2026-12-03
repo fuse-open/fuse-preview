@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
 using Fuse.Preview;
 using Outracks;
 using Outracks.Simulator.Protocol;
@@ -31,6 +32,19 @@ namespace FusePreview.Cli
 		readonly string _version;
 		PreviewControlClient _client;
 		long? _nextLogLine;
+		// Where the log ended after the last tool call: wait_for_reload reads what came after it,
+		// so a reload that happened before it was called still counts.
+		long? _logAtLastCall;
+		// The requests' change get_network last answered up to; null before the first call.
+		int? _networkChange;
+
+		// The properties set_property can change in the app (AppEdits).
+		static readonly string[] Properties =
+		{
+			"Width", "Height", "MinWidth", "MinHeight", "MaxWidth", "MaxHeight", "Margin", "Padding", "Alignment",
+			"Visibility", "Opacity", "ClipToBounds", "HitTestMode", "IsEnabled", "Layer", "Color", "CornerRadius",
+			"Value", "FontSize", "TextWrapping", "TextAlignment",
+		};
 
 		// The elements numbered by the last get_element_tree or marked screenshot, by number,
 		// as paths: what a tool's mark names.
@@ -140,8 +154,9 @@ namespace FusePreview.Cli
 					+ "The preview must be running (fuse-preview <target>); saved .ux, JavaScript and TypeScript "
 					+ "changes show in the app within a second, and .uno or native code changes rebuild the app. "
 					+ "Look with get_element_tree (a compact list of what you can act on, numbered) and screenshot (marks: true "
-					+ "draws the numbers), act with tap, swipe, scroll and type_text, then check get_log and get_problems after "
-					+ "a change. Name elements by mark (the number), label (the text they show), target (a #name, tree path or "
+					+ "draws the numbers), act with tap, swipe, scroll and type_text. After saving a change, call wait_for_reload, "
+					+ "which says whether it compiled and ran; get_log and get_problems tell more. set_property tries a value "
+					+ "out in the app before you write it in the UX, and get_network shows the requests the app makes. Name elements by mark (the number), label (the text they show), target (a #name, tree path or "
 					+ "UX file:line), or x and y; points are the screenshot's pixels. Actions answer once the app has settled; "
 					+ "use wait for what takes longer, such as a page that loads.",
 			};
@@ -212,6 +227,8 @@ namespace FusePreview.Cli
 
 		// The host gives up on an answer after 15 seconds.
 		const int MaxWaitSeconds = 12;
+		// A rebuild of the app's code can take minutes.
+		const int MaxReloadSeconds = 300;
 
 		static readonly Tool[] Tools =
 		{
@@ -234,6 +251,17 @@ namespace FusePreview.Cli
 				"One element as JSON: its layout and look (size, margins, alignment, colors, text...) and the data its bindings see.",
 				(s, a) => s.Json(s.Ask(AppQuery.Inspect, s.Where(a, "inspect_element"))))
 				.Element(),
+
+			new Tool("set_property",
+				"Changes a property of an element in the running app, to try a value out before writing it in the UX: "
+				+ "the app shows it at once, and it lasts until the app reloads. To keep it, write it on the element's tag "
+				+ "at the UX file and line the answer gives. Values as in UX: \"100\", \"50%\", \"auto\", \"8, 0, 8, 0\", "
+				+ "\"#22aa66\", \"Center\", \"true\". Answers with the element as inspect_element describes it.",
+				(s, a) => s.SetProperty(a))
+				.Element()
+				.Param("name", Choice("The property", Properties), required: true)
+				.Param("value", Text("Its value, as written in UX"), required: true)
+				.Acts(),
 
 			new Tool("tap",
 				"Taps the app as a finger would (pressed, then released 50 ms later), so Clicked, Tapped and WhilePressed respond; "
@@ -298,6 +326,14 @@ namespace FusePreview.Cli
 				(s, a) => s.Log(a["since"]?.GetValue<long>()))
 				.Param("since", Integer("The number of the first line wanted; 0 for all the preview kept")),
 
+			new Tool("wait_for_reload",
+				"Call right after saving project files: waits until the app runs them, then says whether it worked. .ux, "
+				+ "JavaScript and TypeScript changes reload in about a second; .uno and native code rebuild the app, which "
+				+ "takes longer. Answers with the UX or build errors when it did not work, and otherwise once the app has "
+				+ "settled, with any errors the app logged meanwhile. Counts a reload that happened since the last tool call.",
+				(s, a) => s.WaitForReload(Math.Min(MaxReloadSeconds, a["seconds"]?.GetValue<double>() ?? 60)))
+				.Param("seconds", Number("How long to wait at most. Default 60, at most " + MaxReloadSeconds)),
+
 			new Tool("get_problems",
 				"The errors and warnings the preview knows of in the project's files: UX that does not compile, "
 				+ "Uno code that does not build, and errors the app reported while running, such as a broken binding.",
@@ -306,6 +342,16 @@ namespace FusePreview.Cli
 			new Tool("get_stats",
 				"How smoothly the app runs, measured over two seconds: frame rate, frame times, slow frames, and element count.",
 				(s, a) => Plain(s.Ask(AppQuery.Stats, ""))),
+
+			new Tool("get_network",
+				"The HTTP requests and WebSockets the app made: JavaScript's fetch and XMLHttpRequest, and what Fuse loads "
+				+ "itself, such as an <Image Url>; one line each, with status, time and size. Requests are recorded from the "
+				+ "first call on (or while the dashboard is open), so call it once before what you want to watch. Without id, "
+				+ "the requests new or changed since the last call; with id, one request in full: its headers and bodies, or a "
+				+ "WebSocket's messages.",
+				(s, a) => s.Network(a))
+				.Param("id", Text("A request's id from an earlier answer, e.g. \"1/12\""))
+				.Param("all", Bool("Every request kept, not only those since the last call")),
 
 			new Tool("set_debug_aid",
 				"Turns a debugging aid on or off in every app: bounds (outlines every element), perf (a frame rate counter), "
@@ -353,6 +399,11 @@ namespace FusePreview.Cli
 			catch (Exception e) when (e is InvalidOperationException || e is FormatException || e is JsonException)
 			{
 				return Result("Bad arguments for " + name + ": " + e.Message, true);
+			}
+			finally
+			{
+				if (name != "wait_for_reload")
+					_logAtLastCall = LogEnd();
 			}
 		}
 
@@ -470,6 +521,151 @@ namespace FusePreview.Cli
 			var node = JsonNode.Parse(json);
 			return (node["lines"].AsArray().Select(l => (string)l).ToList(), (long)node["next"]);
 		}
+
+		// The number of the next line the preview will print; null if it cannot be reached.
+		long? LogEnd()
+		{
+			try
+			{
+				var end = Send(new AppQuery(0, AppQuery.Log, long.MaxValue.ToString()));
+				return end.Succeeded ? ParseLog(end.Message).Next : null;
+			}
+			catch (PreviewControlException)
+			{
+				return null;
+			}
+		}
+
+		JsonObject SetProperty(JsonObject args)
+		{
+			var name = (string)args["name"];
+			var reply = Ask(AppQuery.Set, Where(args, "set_property") + "\n" + name + "\n" + ((string)args["value"] ?? ""));
+			if (!reply.Succeeded)
+				return Result(reply.Message, true);
+			// What the property is now, and where the element is, rather than all inspect_element says.
+			var element = JsonNode.Parse(reply.Message);
+			var file = (string)element?["file"];
+			var where = string.IsNullOrEmpty(file) ? "" : " (" + file + ":" + element["line"] + ")";
+			var now = element?["properties"]?.AsArray().FirstOrDefault(p => (string)p?[0] == name)?[1];
+			return Result(name + " of " + element?["type"] + where + " is now " + (now != null ? (string)now : (string)args["value"])
+				+ " in the app, until it reloads; it is " + element?["w"] + "×" + element?["h"] + " at " + element?["x"] + "," + element?["y"] + "."
+				+ (where.Length > 0 ? " To keep it, write " + name + "=\"...\" on the tag at " + file + ":" + element["line"] + "." : ""), false);
+		}
+
+		// What a log line says of a reload: the new UX or code runs, it failed, or a rebuild started.
+		internal enum Reload { None, Updated, Failed, Rebuilding }
+
+		internal static Reload ReloadOf(string line) =>
+			line.StartsWith("Preview updated") ? Reload.Updated
+			: line.StartsWith("The UX did not compile") || line.StartsWith("The app did not build")
+				|| line.StartsWith("Rebuilding failed") ? Reload.Failed
+			: line.StartsWith("Rebuilding the app") || line.EndsWith(", rebuilding the app") ? Reload.Rebuilding
+			: Reload.None;
+
+		// Reads the log from the end of the last tool call until the last reload in it is
+		// over: the app updated (and then settled), or the UX or build failed.
+		JsonObject WaitForReload(double seconds)
+		{
+			var from = _logAtLastCall ?? LogEnd();
+			if (from == null)
+				return Result("No preview is running for " + _project + "; start it with fuse-preview <target>.", true);
+
+			var lines = new List<string>();
+			var next = from.Value;
+			var outcome = Reload.None;
+			var watch = System.Diagnostics.Stopwatch.StartNew();
+			while (true)
+			{
+				var reply = Send(new AppQuery(0, AppQuery.Log, next.ToString()));
+				if (!reply.Succeeded)
+					return Result(reply.Message, true);
+				var (read, after) = ParseLog(reply.Message);
+				next = after;
+				foreach (var line in read)
+				{
+					lines.Add(line);
+					var reload = ReloadOf(line);
+					if (reload != Reload.None)
+						outcome = reload;
+				}
+				if (outcome == Reload.Updated || outcome == Reload.Failed || watch.Elapsed.TotalSeconds >= seconds)
+					break;
+				Thread.Sleep(200);
+			}
+			_logAtLastCall = next;
+
+			if (outcome == Reload.Failed)
+			{
+				// The failure and the lines after it, which say why.
+				var start = lines.FindLastIndex(l => ReloadOf(l) == Reload.Failed);
+				return Result(string.Join("\n", lines.Skip(start).Where(l => !IsBuildNoise(l))), true);
+			}
+			if (outcome != Reload.Updated)
+				return Result(outcome == Reload.Rebuilding
+					? "The app is still rebuilding after " + Math.Round(seconds) + " s; call wait_for_reload again."
+					: "No reload in " + Math.Round(seconds) + " s. The preview reloads when a file of the project is saved; "
+						+ "was it saved, and is it in the project (" + Path.GetDirectoryName(_project) + ")?", true);
+
+			var settled = Ask(AppQuery.Wait, "\nseconds=3");
+			var errors = lines.Where(l => l.StartsWith("App: ") && (l.Contains("rror") || l.Contains("xception"))).ToList();
+			return Result("Reloaded" + (settled.Succeeded ? " and settled." : "; " + settled.Message)
+				+ (errors.Count > 0 ? "\nThe app logged meanwhile:\n" + string.Join("\n", errors) : ""), false);
+		}
+
+		JsonObject Network(JsonObject args)
+		{
+			var id = ((string)args["id"])?.Trim();
+			if (!string.IsNullOrEmpty(id))
+			{
+				var one = Ask(AppQuery.Network, "id=" + id);
+				return one.Succeeded && JsonNode.Parse(one.Message)?["error"] is JsonNode error
+					? Result((string)error, true)
+					: Plain(one);
+			}
+
+			var first = _networkChange == null;
+			var reply = Ask(AppQuery.Network, "since=" + (Flag(args, "all") ? 0 : _networkChange ?? 0));
+			if (!reply.Succeeded)
+				return Result(reply.Message, true);
+			var answer = JsonNode.Parse(reply.Message);
+			_networkChange = (int)answer["change"];
+			return Result(NetworkText(answer, first), false);
+		}
+
+		//   [1/12] GET 200 OK  134 ms  2.1 KB  https://api.example.com/items
+		//   [1/13] WebSocket open  14 messages  wss://example.com/live
+		internal static string NetworkText(JsonNode answer, bool first)
+		{
+			var text = new StringBuilder();
+			foreach (var missing in answer["missing"]?.AsArray() ?? new JsonArray())
+				text.Append("Not shown: " + missing?["shows"] + ", which needs " + missing?["needs"] + ".\n");
+			var requests = answer["requests"].AsArray();
+			foreach (var r in requests)
+			{
+				var socket = (string)r["kind"] == "websocket";
+				var status = (bool?)r["failed"] == true ? "failed" + (r["statusText"] != null ? " (" + r["statusText"] + ")" : "")
+					: socket ? ((bool?)r["closed"] == true ? "closed" : (int?)r["status"] == 101 ? "open" : "connecting")
+					: r["status"] == null ? "pending"
+					: r["status"] + (string.IsNullOrEmpty((string)r["statusText"]) ? "" : " " + r["statusText"]);
+				text.Append("[" + r["app"] + "/" + r["id"] + "] " + (socket ? "WebSocket" : (string)r["method"]) + " " + status);
+				if (socket)
+					text.Append("  " + ((int?)r["messages"] ?? 0) + " messages");
+				else if (r["duration"] != null)
+					text.Append("  " + r["duration"] + " ms");
+				if (r["size"] != null)
+					text.Append("  " + Bytes((long)r["size"]));
+				text.Append("  " + r["url"] + "\n");
+			}
+			if (requests.Count == 0)
+				text.Append(first
+					? "(no requests yet; they are recorded from now on)\n"
+					: "(no new requests)\n");
+			return text.ToString().TrimEnd('\n');
+		}
+
+		static string Bytes(long size) =>
+			size < 1024 ? size + " B" : size < 1024 * 1024 ? Invariant(Math.Round(size / 1024.0, 1)) + " KB"
+			: Invariant(Math.Round(size / 1048576.0, 1)) + " MB";
 
 		// A connection that subscribes gets the current problems first.
 		JsonObject Problems()

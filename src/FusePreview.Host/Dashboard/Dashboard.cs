@@ -56,6 +56,8 @@ namespace Fuse.Preview
 		// A WebSocket's latest messages; the counts cover all of them.
 		const int KeptMessages = 200;
 		static readonly TimeSpan Idle = TimeSpan.FromSeconds(10);
+		// An agent asks for the requests now and then, so the apps keep reporting them for longer.
+		static readonly TimeSpan AgentIdle = TimeSpan.FromMinutes(10);
 
 		readonly TcpListener _listener;
 		readonly IDashboardHost _host;
@@ -214,6 +216,38 @@ namespace Fuse.Preview
 			}
 		}
 
+		// AppQuery.Network, for agents ('fuse-preview mcp'): "since=<change>", the requests changed
+		// after it, without headers and bodies, as {"change","missing","requests"}; or
+		// "id=<app>/<id>", that request in full, or {"error"}.
+		internal string Network(string argument)
+		{
+			StartMetrics(AgentIdle);
+			lock (_lock)
+			{
+				if (argument.StartsWith("id="))
+				{
+					var id = argument.Substring(3);
+					var request = _requests.FirstOrDefault(r => r["app"] + "/" + r["id"] == id);
+					if (request == null)
+						return JsonSerializer.Serialize(new { error = "No request " + id + " is kept; the dashboard keeps the last " + KeptRequests + "." });
+					var full = request.DeepClone().AsObject();
+					full.Remove("change");
+					return full.ToJsonString();
+				}
+
+				int.TryParse(argument.StartsWith("since=") ? argument.Substring(6) : "", out var since);
+				var brief = new[] { "app", "id", "kind", "method", "url", "status", "statusText", "failed", "closed", "duration", "size", "messages", "started" };
+				return new JsonObject
+				{
+					["change"] = _requestChange,
+					["missing"] = _missingHooks.DeepClone(),
+					["requests"] = new JsonArray(_requests.Where(r => (int)r["change"] > since)
+						.Select(r => (JsonNode)new JsonObject(brief.Where(f => r[f] != null).Select(f => KeyValuePair.Create(f, r[f].DeepClone()))))
+						.ToArray()),
+				}.ToJsonString();
+			}
+		}
+
 		void ClearRequests()
 		{
 			lock (_lock)
@@ -329,11 +363,13 @@ namespace Fuse.Preview
 
 		static double Round(double value) => Math.Round(value, 2);
 
-		void StartMetrics()
+		void StartMetrics(TimeSpan keep = default)
 		{
 			lock (_lock)
 			{
-				_lastRequest = DateTime.UtcNow;
+				var last = DateTime.UtcNow + keep;
+				if (last > _lastRequest)
+					_lastRequest = last;
 				if (_metricsOn)
 					return;
 				_metricsOn = true;

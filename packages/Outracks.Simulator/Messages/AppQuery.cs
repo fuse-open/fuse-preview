@@ -55,6 +55,11 @@ namespace Outracks.Simulator.Protocol
 		// {"next":n,"lines":[...]}. Argument: the number of the first line wanted ("" or "0" for
 		// all it kept); pass the answer's next to get only the lines after it.
 		public const string Log = "log";
+		// Answered by the host, not an app: the requests the apps made, as the dashboard's Network
+		// tab shows them, without headers and bodies: JSON {"change","missing","requests":[...]}.
+		// Argument: "since=<change>" for those changed after an answer's change, or
+		// "id=<app>/<id>" for one request in full. Asking keeps the apps reporting requests.
+		public const string Network = "network";
 
 		public string Type { get { return MessageType; } }
 

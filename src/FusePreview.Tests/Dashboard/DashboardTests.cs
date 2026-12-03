@@ -278,6 +278,27 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void AgentsGetTheRequestsBrieflyThenOneInFull()
+		{
+			var phone = new Session("phone");
+			_dashboard.Report(phone, new AppNetwork("{\"id\":\"a-1\",\"method\":\"GET\",\"url\":\"https://example.com/a\",\"requestHeaders\":[\"Accept\",\"*/*\"]}"));
+			_dashboard.Report(phone, new AppNetwork("{\"id\":\"a-1\",\"status\":200,\"duration\":52,\"responseBody\":\"{}\"}"));
+
+			var brief = JsonNode.Parse(_dashboard.Network("since=0"));
+			var request = Assert.Single(brief["requests"].AsArray());
+			Assert.Equal(("a-1", 200, 52), ((string)request["id"], (int)request["status"], (int)request["duration"]));
+			Assert.Null(request["requestHeaders"]);
+			Assert.Null(request["responseBody"]);
+			Assert.Empty(JsonNode.Parse(_dashboard.Network("since=" + brief["change"]))["requests"].AsArray());
+
+			var full = JsonNode.Parse(_dashboard.Network("id=1/a-1"));
+			Assert.Equal("{}", (string)full["responseBody"]);
+			Assert.Contains("No request 1/a-9", (string)JsonNode.Parse(_dashboard.Network("id=1/a-9"))["error"]);
+			// Asking turns the apps' reporting on, as the page does.
+			Assert.Equal(new[] { true }, _metrics);
+		}
+
+		[Fact]
 		public void TheNetworkTabSaysWhatTheLibrariesCannotReport()
 		{
 			Assert.Empty(JsonNode.Parse(Get("network"))["missing"].AsArray());

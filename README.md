@@ -305,12 +305,15 @@ preview as the commands above do, so start the preview first (it may also start 
 | `screenshot` | the app as a PNG, one pixel a point; with `marks`, a numbered box on each element to act on |
 | `get_element_tree` | what can be acted on (numbered) or read, with label, place and size, and UX file and line; `full` for every node |
 | `inspect_element` | one element's layout, look and binding data |
+| `set_property` | changes a property in the app to try a value out, until it reloads, and says which tag to write it on |
 | `tap` | taps an element (its middle) or a point, as a finger would; `hold_seconds` for a long press |
 | `swipe` | drags a finger up, down, left or right, for swipe gestures and pages |
 | `scroll` | scrolls a ScrollView a way, or until an element is in view |
 | `type_text` | sets a TextInput's value |
 | `wait` | until an element shows or goes, e.g. while a page loads, or until the app settles |
 | `run_javascript` | runs JavaScript in the app |
+| `wait_for_reload` | after saving files, waits until the app runs them: says it reloaded, or gives the UX or build errors |
+| `get_network` | the HTTP requests and WebSockets the app made, one line each; one in full, with headers and bodies, by its id |
 | `get_log` | what the preview printed since the last call: `console.log`, errors, rebuilds |
 | `get_problems` | the project's errors and warnings, by file and line |
 | `get_stats` | frame rate and frame times over two seconds |

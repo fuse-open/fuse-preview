@@ -34,6 +34,10 @@
   tree, their UX file and line, or the number `get_element_tree` and marked
   screenshots give them. Actions answer once the app has settled; `wait` waits for an
   element to show or go.
+- More MCP tools: `set_property` tries a value out in the running app, `wait_for_reload`
+  waits after saving files until the app runs them and says whether the UX or build
+  failed, and `get_network` lists the requests and WebSockets the app made, or one in
+  full.
 - `tree --json` gives each element's place in the app (`x`, `y`, in points).
 - The MCP names something to tap by the words inside it rather than an icon-font glyph
   before them, and shows a glyph alone as `icon U+E8B6`.
