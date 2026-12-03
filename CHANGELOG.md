@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (2026-12-03)
 
 ### Features
 
@@ -21,11 +21,14 @@
 - The Elements tab's inspector can change an element's properties in the running app, to
   try values out: lists for choices like alignment and true/false, a color picker, a field
   per side for margins, padding and corners, and a unit for sizes. Changes last until the
-  app reloads, and colors show as UX writes them (`#22aa66`). Buttons and text inputs show their text in the tree, and icon-font
-  glyphs show as "icon U+EDFC".
+  app reloads, and colors show as UX writes them (`#22aa66`). Buttons and text inputs
+  show their text in the tree, and icon-font glyphs show as "icon U+EDFC".
+- The inspector shows an element's size, place, margin and padding as a box model, as a
+  browser's inspector does; clicking a margin or padding edits it.
 - What was changed in the inspector can be saved to the element's tag in its UX file
   (**Save to** `file.ux:line`), keeping the rest of the file as it is, or undone in the
-  app. Values set by bindings are left to the file.
+  app. Values set by bindings are left to the file. On a line with several tags, the
+  element's own tag is changed.
 - `fuse-preview mcp`: a Model Context Protocol server for AI agents, with tools to
   take screenshots, read the element tree, inspect elements, tap and long-press,
   swipe, scroll, type into a TextInput, run JavaScript, read the log and the
@@ -41,6 +44,13 @@
 - `tree --json` gives each element's place in the app (`x`, `y`, in points).
 - The MCP names something to tap by the words inside it rather than an icon-font glyph
   before them, and shows a glyph alone as `icon U+E8B6`.
+
+### Fixes
+
+- Design mode outlines only the element selected, in the dashboard or by a tap, not
+  everything its UX line made (each item of an `Each`, or the same element on a page kept
+  behind). The outline stays after the app reloads or restarts, after design mode is
+  turned off and on, and when an editor's language server highlights the element's line.
 
 ## 1.0.0 (2026-11-28)
 
