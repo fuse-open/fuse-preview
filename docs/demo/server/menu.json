@@ -1,0 +1,7 @@
+[
+	{ "id": 1, "name": "Oat Latte", "note": "Espresso, steamed oat milk", "price": 4.5, "image": "latte" },
+	{ "id": 2, "name": "Flat White", "note": "Double ristretto, velvet milk", "price": 4.2, "image": "flatwhite" },
+	{ "id": 3, "name": "Cold Brew", "note": "Steeped 18 hours, over ice", "price": 3.8, "image": "coldbrew" },
+	{ "id": 4, "name": "Matcha", "note": "Ceremonial grade, whisked", "price": 4.9, "image": "matcha" },
+	{ "id": 5, "name": "Mocha", "note": "Dark chocolate, espresso, milk", "price": 4.7, "image": "mocha" }
+]

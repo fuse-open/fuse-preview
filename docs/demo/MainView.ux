@@ -1,0 +1,65 @@
+<App Background="#F6F1EA">
+	<JavaScript File="Cafe.js" />
+
+	<Panel ux:Class="Chip" HitTestMode="LocalBounds">
+		<string ux:Property="Label" />
+		<bool ux:Property="Selected" />
+		<Text Value="{Property this.Label}" FontSize="14" Color="#5B4636" Margin="16,8" ux:Name="label" />
+		<Rectangle CornerRadius="18" Color="#EBE1D5" ux:Name="back" />
+		<WhileTrue Value="{Property this.Selected}">
+			<Change back.Color="#3B2A20" />
+			<Change label.Color="#FFFFFF" />
+		</WhileTrue>
+	</Panel>
+
+	<ClientPanel>
+		<DockPanel>
+			<StackPanel Dock="Top" Margin="24,16,24,8" ItemSpacing="4">
+				<DockPanel>
+					<Circle Dock="Right" Width="40" Height="40" Color="#3B2A20">
+						<Text Value="AL" FontSize="14" Color="#FFFFFF" Alignment="Center" />
+					</Circle>
+					<Text Value="Good morning" FontSize="15" Color="#8A7666" />
+				</DockPanel>
+				<Text Value="What would you like?" FontSize="28" Color="#2A1D15" Font="Bold" />
+			</StackPanel>
+
+			<ScrollView Dock="Top" AllowedScrollDirections="Horizontal" Margin="0,8,0,4">
+				<StackPanel Orientation="Horizontal" ItemSpacing="8" Margin="24,0">
+					<Each Items="{categories}">
+						<Chip Label="{name}" Selected="{selected}" Clicked="{choose}" />
+					</Each>
+				</StackPanel>
+			</ScrollView>
+
+			<Panel Dock="Bottom" Margin="24,8,24,12" Height="56" ux:Name="orderBar">
+				<DockPanel Margin="20,0">
+					<Text Dock="Right" Value="{total}" FontSize="16" Color="#FFFFFF" Font="Bold" Alignment="CenterRight" />
+					<Text Value="{orderText}" FontSize="16" Color="#FFFFFF" Alignment="CenterLeft" />
+				</DockPanel>
+				<Rectangle CornerRadius="28" Color="#3B2A20" />
+			</Panel>
+
+			<ScrollView>
+				<StackPanel Margin="24,12,24,24" ItemSpacing="12">
+					<Text Value="{status}" FontSize="14" Color="#8A7666" Visibility="{statusVisibility}" />
+					<Each Items="{menu}">
+						<DockPanel Padding="12" ux:Name="card">
+							<Image Dock="Left" Url="{image}" Width="72" Height="72" Margin="0,0,14,0" />
+							<Panel Dock="Right" Width="36" Height="36" Alignment="Center" Clicked="{add}">
+								<Text Value="+" FontSize="22" Color="#FFFFFF" Alignment="Center" Margin="0,0,0,2" />
+								<Circle Color="#3B2A20" />
+							</Panel>
+							<StackPanel Alignment="VerticalCenter" ItemSpacing="3">
+								<Text Value="{name}" FontSize="17" Color="#2A1D15" Font="Bold" />
+								<Text Value="{note}" FontSize="13" Color="#8A7666" />
+								<Text Value="{priceText}" FontSize="15" Color="#3B2A20" Margin="0,4,0,0" />
+							</StackPanel>
+							<Rectangle Layer="Background" CornerRadius="18" Color="#FFFFFF" />
+						</DockPanel>
+					</Each>
+				</StackPanel>
+			</ScrollView>
+		</DockPanel>
+	</ClientPanel>
+</App>

@@ -1,0 +1,6 @@
+{
+	"Title": "Cafe",
+	"RootNamespace": "",
+	"Packages": ["Fuse", "FuseJS"],
+	"Includes": ["*.ux:UX", "*.js:Bundle"]
+}

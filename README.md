@@ -2,7 +2,17 @@
 
 Live preview for Fuse apps. fuse-preview builds your app, installs it on an
 Android or iOS device, emulator or simulator, and updates it as you edit: save a
-`.ux` file and the running app changes.
+`.ux` file and the running app changes in about a second.
+
+<p align="center">
+  <img src="docs/images/live-reload.gif" alt="Editing MainView.ux: each save changes the running app at once" width="800">
+</p>
+
+Around that it gives you what you need to build the app: a dashboard in the browser
+with an element inspector, the app's network requests and its performance; a design
+mode that takes you from what you see to the line that made it; an editor extension;
+and an [MCP](https://modelcontextprotocol.io) server, so an AI agent can see and drive
+the app while it edits it.
 
 It is the live preview from fuse X Studio as a command line tool; Studio is not
 needed. It runs on macOS (Android and iOS, natively on Apple Silicon), Windows
@@ -13,6 +23,95 @@ cd my-app                        # the folder with your .unoproj
 npm install --save-dev @fuse-open/uno@beta @fuse-open/fuselibs@beta @fuse-open/fuse-preview
 npx fuse-preview android-emu     # or: android; on a Mac also ios-sim, ios
 ```
+
+## What it does
+
+### Live reload
+
+Save a `.ux`, JavaScript or TypeScript file and the app updates in place, on every
+device you preview on at once. Change `.uno` or native code and the app is rebuilt and
+reinstalled in the background while it keeps running. A mistake shows in the app and
+the terminal with its file and line, and the app keeps running the last UX that
+worked. [More](#while-it-runs)
+
+### Design mode: from the screen to the source
+
+Press `d` and tap anything in the app: it is outlined with its type and size, the
+terminal names its line (`Tapped MainView.ux:47 (DockPanel)`), the dashboard selects
+it, and an editor with the extension opens it. It works the other way too: move the
+cursor in the editor, or select an element in the dashboard, and the app outlines it.
+[More](#design-mode-and-highlighting)
+
+<p align="center">
+  <img src="docs/images/design-mode.png" alt="Design mode outlining a menu card with its type and size" width="300">
+</p>
+
+The [language server](#working-from-an-editor) adds completion, hover, go to definition
+and live problems for `.ux` files, in VS Code, Zed and other editors.
+
+### Dashboard
+
+Press `w` to open it in the browser.
+
+**Elements** is an inspector, as in a browser: the app's element tree, and for the
+element selected its box model, its properties and the data its bindings see. Change a
+property to try a value out and the app shows it at once; **Save to** writes it into the
+element's tag in its UX file. [More](#dashboard-1)
+
+<p align="center">
+  <img src="docs/images/dashboard-elements.png" alt="The Elements tab: the element tree, and a menu card's box model and properties, with its padding changed and ready to save" width="900">
+</p>
+
+**Network** lists the requests the app makes: `fetch`, `XMLHttpRequest`, images and
+WebSockets, with their headers, bodies and messages. It needs a uno and fuselibs with
+the hooks for them; with older ones the app still previews. [More](#dashboard-1)
+
+<p align="center">
+  <img src="docs/images/dashboard-network.png" alt="The Network tab: the menu's JSON and its images, with the JSON response laid out" width="900">
+</p>
+
+**Performance** charts each app's memory, frame rate, longest frame and element count
+over time, with reloads and errors marked, so you can see what a change costs.
+
+<p align="center">
+  <img src="docs/images/dashboard-performance.png" alt="The Performance tab: memory, frame rate, longest frame and element count over five minutes" width="900">
+</p>
+
+### AI agents
+
+`fuse-preview mcp` lets an AI coding agent such as Claude Code work on the app the way
+you do: it saves a change, waits until the app runs it or reads the errors, looks at
+the screen, taps through the app, and checks the requests and the log. Its screenshots
+number what can be tapped, and elements are named by the text they show:
+
+```
+wait_for_reload  → The UX did not compile:
+                     MainView.ux:22: error: Could not resolve type 'Txt'
+wait_for_reload  → Reloaded and settled.
+tap "Tea"        → Tapped Panel MainView.ux:30 at 134.8,188.2 (settled after 0.1 s)
+get_network      → [1/551459-9] GET 200 OK  22 ms  536 B  http://127.0.0.1:8099/menu.json
+set_property     → FontSize of Text (MainView.ux:24) is now 32 in the app, until it
+                   reloads; it is 354×38.3 at 24,122. To keep it, write FontSize="..."
+                   on the tag at MainView.ux:24.
+```
+
+<p align="center">
+  <img src="docs/images/mcp-marks.png" alt="A screenshot as an agent gets it, with a numbered box on each element it can act on" width="300">
+</p>
+
+Taps, swipes and typing go through Fuse itself, so it needs no other tools such as idb,
+adb or Maestro. [More](#ai-agents-mcp)
+
+### And more
+
+- **Several devices at once**: `fuse-preview android-emu ios-sim` updates both on every save.
+- **Developer menu** in the app (shake, or `m`): restart, the element tree, a JavaScript
+  console and debugging aids, with no second terminal.
+- **Commands** to look inside the running app: `tree`, `inspect`, `js`, `stats`.
+- **Breakpoints** in JavaScript and TypeScript on iOS, with Safari's Web Inspector.
+- **Installed apps** connect by QR code, also over Wi-Fi.
+
+The screenshots are of [docs/demo](docs/demo), a small app you can preview yourself.
 
 ---
 
