@@ -253,8 +253,11 @@ namespace Fuse.Preview
 			}
 		}
 
-		static bool IsTimeout(Exception e) =>
-			(e.InnerException as SocketException)?.SocketErrorCode == SocketError.TimedOut;
+		static bool IsTimeout(Exception e)
+		{
+			var code = (e.InnerException as SocketException)?.SocketErrorCode;
+			return code == SocketError.TimedOut || code == SocketError.WouldBlock;
+		}
 
 		void Write(IBinaryMessage message)
 		{
