@@ -36,6 +36,15 @@ cat > "$WORK/Runtime.unoproj" <<'JSON'
 JSON
 echo "public class App : Uno.Application {}" > "$WORK/App.uno"
 
+UNO_NATIVE_URL=https://www.nuget.org/api/v2/package/uno-asset-importer-macOS/1.0.0
+UNO_NATIVE_DIR=$(cd "$(dirname "$UNO")/.." 2>/dev/null && pwd)/lib/Uno.Graphics.Utils/dotnet/Uno.Native
+if [ "$(uname -s)" = Linux ] && [ -d "$(dirname "$UNO_NATIVE_DIR")" ] && [ ! -f "$UNO_NATIVE_DIR/Uno.Native.dll" ]; then
+    echo "Fetching Uno.Native.dll, which uno only downloads for Windows and macOS"
+    curl -fsSL -o "$WORK/uno-native.nupkg" "$UNO_NATIVE_URL"
+    mkdir -p "$UNO_NATIVE_DIR"
+    unzip -p "$WORK/uno-native.nupkg" Uno.Native.dll > "$UNO_NATIVE_DIR/Uno.Native.dll"
+fi
+
 echo "Building the Uno runtime with $UNO"
 (cd "$WORK" && "$UNO" build dotnet --no-strip)
 

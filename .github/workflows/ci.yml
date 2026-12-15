@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, ubuntu-latest, windows-latest]
+        os: [macos-15-intel, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -111,8 +111,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-14, target: android }
-          - { os: macos-14, target: ios-sim }
+          - { os: macos-15-intel, target: android }
+          - { os: macos-15-intel, target: ios-sim }
           - { os: ubuntu-latest, target: android }
           - { os: windows-latest, target: android }
     runs-on: ${{ matrix.os }}
