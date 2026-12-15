@@ -10,7 +10,7 @@ namespace FusePreview.Tests
     [Collection("Console")]
 	public class AppOutputTests
 	{
-		static string Printed(Action<AppOutput.FromApp> report)
+		static string Printed(Action<AppOutput.FromApp> report, string waitFor = null)
 		{
 			var previous = Console.Out;
 			var output = new StringWriter();
@@ -18,7 +18,14 @@ namespace FusePreview.Tests
 			try
 			{
 				report(new AppOutput.FromApp());
-				Thread.Sleep(1500);
+				if (waitFor == null)
+					Thread.Sleep(1500);
+				else
+				{
+					var until = DateTime.UtcNow.AddSeconds(15);
+					while (DateTime.UtcNow < until && !output.ToString().Contains(waitFor))
+						Thread.Sleep(50);
+				}
 				return output.ToString();
 			}
 			finally
@@ -78,8 +85,9 @@ namespace FusePreview.Tests
 		[Fact]
 		public void AWarningThatStaysIsPrinted()
 		{
-			var printed = Printed(app => app.Report(Warning(8)));
-			Assert.Contains("App: Warning: {events} not found in data context", printed);
+			var text = "App: Warning: {events} not found in data context";
+			var printed = Printed(app => app.Report(Warning(8)), text);
+			Assert.Contains(text, printed);
 		}
 
 		[Fact]
