@@ -26,6 +26,7 @@ namespace FusePreview.Cli
 		public bool BuildOnly;
 		public bool Lan;
 		public bool Tablet;
+		public bool Headless;
 		public bool Rebuild = true;
 		public bool Qr;
 		public bool QrInvert;
@@ -40,10 +41,10 @@ namespace FusePreview.Cli
 		}
 
 		public static Options Parse(string[] args) =>
-			Parse(args, OperatingSystem.IsMacOS(), OperatingSystem.IsLinux() && RuntimeInformation.OSArchitecture == Architecture.Arm64);
+			Parse(args, OperatingSystem.IsMacOS(), OperatingSystem.IsLinux() && RuntimeInformation.OSArchitecture == Architecture.Arm64, OperatingSystem.IsWindows());
 
 		// The host is given as parameters so the checks for other systems can be tested on a Mac.
-		internal static Options Parse(string[] args, bool isMacOS, bool isLinuxArm64 = false)
+		internal static Options Parse(string[] args, bool isMacOS, bool isLinuxArm64 = false, bool isWindows = false)
 		{
 			var options = new Options();
 
@@ -59,12 +60,12 @@ namespace FusePreview.Cli
 			}
 
 			if (options.Targets.Count == 0)
-				throw new UsageException("Unknown preview target '" + (args.Length > 0 ? args[0] : "") + "', expected one of: " + string.Join(", ", PreviewRunner.TargetsOn(isMacOS)) + ".");
+				throw new UsageException("Unknown preview target '" + (args.Length > 0 ? args[0] : "") + "', expected one of: " + string.Join(", ", PreviewRunner.TargetsOn(isMacOS, isWindows)) + ".");
 
-			// iOS targets are recognised off macOS too, so the error says what they need rather
-			// than calling them unknown.
-			if (!isMacOS && options.Targets.Any(PreviewRunner.IsIos))
-				throw new UsageException(PreviewRunner.Unsupported(options.Targets, isMacOS, isLinuxArm64));
+			// Recognise platform-specific targets everywhere so the error explains what they need.
+			var unsupported = PreviewRunner.Unsupported(options.Targets, isMacOS, isLinuxArm64, isWindows);
+			if (unsupported != null)
+				throw new UsageException(unsupported);
 
 			string plainDevice = null;
 
@@ -112,6 +113,9 @@ namespace FusePreview.Cli
 					case "--tablet":
 						options.Tablet = true;
 						break;
+					case "--headless":
+						options.Headless = true;
+						break;
 					case "--no-rebuild":
 						options.Rebuild = false;
 						break;
@@ -147,12 +151,27 @@ namespace FusePreview.Cli
 					? "--tablet picks an iPad simulator or a tablet emulator, so it needs ios-sim or android-emu."
 					: "--tablet picks a tablet emulator, so it needs android-emu.");
 
+			if (options.Headless && !options.Targets.Contains("desktop"))
+				throw new UsageException("--headless hides the desktop preview window, so it needs the desktop target.");
+
+			if (options.Headless && !options.Launch)
+				throw new UsageException("--headless needs a running desktop app. Omit --no-launch, --build-only or --qr.");
+
+			if (options.Targets.Contains("desktop") && options.Qr)
+				throw new UsageException("--qr needs a mobile preview app and cannot be used with desktop.");
+
+			if (options.Targets.Count == 1 && options.Targets[0] == "desktop" && options.Avd != null)
+				throw new UsageException("--avd selects an Android emulator and cannot be used with desktop alone.");
+
 			if (plainDevice != null)
 			{
 				if (options.Targets.Count > 1)
 					throw new UsageException("With several targets, say which one a device is for: --device <target>=" + plainDevice + ".");
 				options._devices[options.Targets[0]] = plainDevice;
 			}
+
+			if (options.DeviceFor("desktop") != null)
+				throw new UsageException("--device cannot select a desktop. The desktop preview runs on this machine.");
 
 			return options;
 		}

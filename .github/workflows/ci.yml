@@ -77,6 +77,12 @@ jobs:
         run: |
           dotnet build fuse-preview.sln
           dotnet test fuse-preview.sln --no-build
+          node --test src/FusePreview.Tests/launcher.test.js
+
+      - name: Build a Windows desktop preview
+        if: runner.os == 'Windows'
+        working-directory: fuse-preview
+        run: dotnet src/FusePreview.Cli/bin/Debug/net10.0/fuse-preview.dll desktop testapp --build-only
 
       # uno runs inside fuse-preview, so fuse-preview must ship the Windows builds of the
       # packages uno uses (their portable builds throw on Windows), and must run on any .NET from 10 on.

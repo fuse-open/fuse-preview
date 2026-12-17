@@ -6,6 +6,8 @@ using Outracks;
 using Outracks.Simulator.Parser;
 using Uno;
 using Uno.Build;
+using Uno.Build.Targets;
+using Uno.Configuration;
 using Uno.Logging;
 using Uno.UX.Markup.Reflection;
 
@@ -45,6 +47,7 @@ namespace Fuse.Preview
 				try
 				{
 					var project = PreviewProject.Load(projectPath, defines, outputDir, _connection, out var options);
+					ConfigureDesktopOptions(_target, project.Config, options);
 					options.NativeBuild = _nativeBuild;
 					var result = new ProjectBuilder(log, _target, options).Build(project);
 					if (result.ErrorCount == 0)
@@ -64,6 +67,42 @@ namespace Fuse.Preview
 				}
 				return Optional.None();
 			}
+		}
+
+		// UnoCore/cil/app.cil.uxl skips AppLoader generation under PREVIEW unless APPTEST is
+		// defined, and source checkouts only declare uno.command (not appLoader.*) in
+		// fuse-preview/.unoconfig. Populate both for DotNetBuild so *.exe.dll is emitted.
+		internal static void ConfigureDesktopOptions(BuildTarget target, UnoConfig config, BuildOptions options)
+		{
+			if (!(target is DotNetBuild))
+				return;
+
+			// UX bytecode can reference types and members only known at run time.
+			options.Strip = false;
+			if (!options.Defines.Contains("APPTEST"))
+				options.Defines.Add("APPTEST");
+
+			var command = config?.GetFullPath("uno.command", false);
+			var windows = config?.GetFullPath("appLoader.windows", false);
+			ConfigureAppLoaderSettings(command, windows, config?.GetString("appLoader.assembly"), options.Settings);
+		}
+
+		internal static void ConfigureAppLoaderSettings(string command, string windows, string assembly,
+			IDictionary<string, string> settings)
+		{
+			if (string.IsNullOrEmpty(windows))
+			{
+				if (string.IsNullOrEmpty(command))
+					return;
+				windows = Path.Combine(Path.GetDirectoryName(command), "win");
+				if (!Directory.Exists(windows))
+					return;
+				settings["config.appLoader.windows"] = windows;
+			}
+
+			var loader = Path.Combine(windows, "uno-app.dll");
+			if (string.IsNullOrEmpty(assembly) && File.Exists(loader))
+				settings["config.appLoader.assembly"] = loader;
 		}
 
 		// For editors (UxCatalog); a preview works without it.

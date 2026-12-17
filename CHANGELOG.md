@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Preview a project on Windows with `fuse-preview desktop`. Use
+  `--headless` for a hidden app with screenshots, input and performance metrics.
+  A failed Uno rebuild leaves the previous app running.
+- Report JavaScript and bundle reloads to the dashboard and `wait_for_reload`.
+  Verbose logging no longer includes the contents of previous log replies.
+
 ## 1.1.0 (2026-12-03)
 
 ### Features

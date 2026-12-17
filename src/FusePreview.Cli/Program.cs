@@ -80,13 +80,6 @@ namespace FusePreview.Cli
 				return 1;
 			}
 
-			var unsupported = PreviewRunner.Unsupported(options.Targets);
-			if (unsupported != null)
-			{
-				Console.Error.WriteLine(unsupported);
-				return 1;
-			}
-
 			if (options.Verbose)
 				PreviewLog.Verbose = true;
 
@@ -100,7 +93,7 @@ namespace FusePreview.Cli
 			Console.WriteLine("fuse-preview " + string.Join(" ", options.Targets));
 			Console.WriteLine("  project : " + project);
 			Console.WriteLine("  port    : " + options.Port);
-			Console.WriteLine("  launch  : " + (options.BuildOnly ? "no (build only)" : options.Launch ? "yes" : "no"));
+			Console.WriteLine("  launch  : " + (options.BuildOnly ? "no (build only)" : options.Launch ? (options.Headless ? "yes (headless desktop)" : "yes") : "no"));
 			if (options.Defines.Count > 0)
 				Console.WriteLine("  defines : " + string.Join(" ", options.Defines));
 			Console.WriteLine("  rebuild : " + (options.Rebuild ? "when code changes (b to rebuild now)" : "no (b to rebuild)"));
@@ -111,12 +104,15 @@ namespace FusePreview.Cli
 
 			UnoVersionCheck.WarnIfDifferent(Path.GetDirectoryName(project));
 
+			using var desktop = new Fuse.Preview.Launch.Desktop();
 			Action<string, string> launch = null;
 			if (options.Launch)
 				launch = (target, artifact) =>
 				{
 					var device = options.DeviceFor(target);
-					if (PreviewRunner.IsAndroid(target))
+					if (PreviewRunner.IsDesktop(target))
+						desktop.Launch(artifact, options.Headless);
+					else if (PreviewRunner.IsAndroid(target))
 						Fuse.Preview.Launch.Android.Launch(
 							project, artifact, options.Port, device, target == "android-emu", options.Avd,
 							hardwareOnly: target == "android" && options.Targets.Contains("android-emu"),
@@ -216,6 +212,7 @@ namespace FusePreview.Cli
 			Console.WriteLine("       fuse-preview mcp [project]");
 			Console.WriteLine();
 			Console.WriteLine("Targets (give several to preview on all of them at once):");
+			Console.WriteLine("  desktop      preview in a local window (Windows only, .NET Desktop Runtime)");
 			Console.WriteLine("  android      preview on a device, or the only emulator attached");
 			Console.WriteLine("  android-emu  preview on an emulator, starting one if none is running");
 			Console.WriteLine("  ios          preview on an iOS device (macOS only; needs --device)");
@@ -224,6 +221,8 @@ namespace FusePreview.Cli
 			Console.WriteLine("project is a .unoproj or its directory. Without it, the .unoproj in the");
 			Console.WriteLine("current directory or the closest parent directory is used.");
 			Console.WriteLine();
+			if (OperatingSystem.IsWindows())
+				Console.WriteLine("Example: fuse-preview desktop");
 			Console.WriteLine("Example: fuse-preview android " + (mac ? "ios-sim" : "android-emu"));
 			Console.WriteLine();
 			Console.WriteLine("Options:");
@@ -231,7 +230,8 @@ namespace FusePreview.Cli
 			Console.WriteLine("  --device <serial|name>  install on this device or simulator (default: the only one)");
 			Console.WriteLine("  --device <target>=<id>  the same for one of several targets; repeat for others");
 			Console.WriteLine("  --avd <name>            emulator to start for android-emu (default: the first AVD)");
-			Console.WriteLine("  --no-launch             build and host, but do not install the app");
+			Console.WriteLine("  --headless              hide the desktop preview window (with desktop)");
+			Console.WriteLine("  --no-launch             build and host, but do not install or launch the app");
 			if (mac)
 			{
 				Console.WriteLine("  --tablet                preview on an iPad simulator (ios-sim) or a tablet emulator");
