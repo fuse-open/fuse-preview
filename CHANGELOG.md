@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- Detach UX reflection metadata from Uno's compiler after each preview build so
+  the compiler IL/AST is garbage-collected instead of keeping hundreds of
+  megabytes pinned in the idle `fuse-preview` host process.
+
 ## 1.1.0 (2026-12-03)
 
 ### Features
