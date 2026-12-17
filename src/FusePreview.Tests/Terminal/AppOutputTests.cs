@@ -10,6 +10,14 @@ namespace FusePreview.Tests
     [Collection("Console")]
 	public class AppOutputTests
 	{
+		[Fact]
+		public void VerboseOutputDoesNotFeedLogRepliesBackIntoTheLog()
+		{
+			var reply = new DebugLog("host", "host", "{\"next\":2,\"lines\":[\"first line\"]}");
+			Assert.Equal(DebugLog.MessageType, AppOutput.Describe(reply, fromHost: true));
+			Assert.Equal("app message", AppOutput.Describe(new DebugLog("app", "app", "app message\n")));
+		}
+
 		static string Printed(Action<AppOutput.FromApp> report, string waitFor = null)
 		{
 			var previous = Console.Out;
