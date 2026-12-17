@@ -49,7 +49,7 @@ namespace Outracks.Simulator.Client
 
 	public extern(!(Android || iOS)) static class DeviceInfo
 	{
-		public static readonly string Name = "";
+		public static readonly string Name = defined(DOTNET) ? "Windows desktop" : "";
 		public static readonly string GUID = "00000000-0000-0000-0000-000000000000";
 	}
 }

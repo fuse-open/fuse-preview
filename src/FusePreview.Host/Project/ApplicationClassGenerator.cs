@@ -50,6 +50,8 @@ namespace " + generatedClassName.ContainingType.Value.FullName + @"
 			"+"Runtime.Bundle.Initialize(" + Literal(projectName) + ");\n" + @"
 			if defined(CPLUSPLUS)
 				Reflection = new NativeReflection(new SimpleTypeMap());
+			else if defined(DOTNET)
+				Reflection = new DotNetReflection();
 		}
 	}
 }";

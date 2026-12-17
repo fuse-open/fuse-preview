@@ -59,7 +59,11 @@ namespace Fuse.Preview
 					Name = g.Key,
 					Targets = g.ToList(),
 					Uno = new UnoBuild(PreviewRunner.TargetFor(g.First()), connection, nativeBuild),
-					OutputDir = Path.Combine(previewDir, g.Key),
+					// Windows locks loaded assemblies. Compile separately, then launch a
+					// copy one level up only after every target has built successfully.
+					OutputDir = PreviewRunner.IsDesktop(g.Key)
+						? Path.Combine(previewDir, g.Key, "obj")
+						: Path.Combine(previewDir, g.Key),
 				})
 				.ToList();
 		}

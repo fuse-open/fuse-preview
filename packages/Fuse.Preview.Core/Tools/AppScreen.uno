@@ -334,8 +334,10 @@ namespace Outracks.Simulator.Client
 					ScreenshotAndroid(Done);
 				else if defined(iOS)
 					Done(ScreenshotIOS());
+				else if defined(DOTNET)
+					ScreenshotDesktop(Done);
 				else
-					AppQueries.Send(_id, false, "Screenshots are taken on Android and iOS only.");
+					AppQueries.Send(_id, false, "Screenshots are taken on Android, iOS and desktop only.");
 			}
 
 			// Any thread.
@@ -424,6 +426,69 @@ namespace Outracks.Simulator.Client
 				}
 			}, new android.os.Handler(android.os.Looper.getMainLooper()));
 		@}
+
+		// Reads the rendered OpenGL backbuffer on desktop after the app has drawn its frame,
+		// flips Y, and scales to logical points (1px = 1pt) to match mobile screenshots and AppInput.
+		static extern(DOTNET) void ScreenshotDesktop(Action<string> done)
+		{
+			var root = Application.Instance != null ? Application.Instance.RootViewport : null;
+			if (root == null)
+			{
+				done(null);
+				return;
+			}
+
+			var visual = new DesktopCaptureVisual(root, done);
+			root.Children.Add(visual);
+			root.InvalidateVisual();
+		}
+
+		// Sits in Layer.Overlay with high ZOffset on RootViewport so DesktopRootViewport.Draw
+		// draws the entire app (RootPanel, Layer.Layout) before calling our Draw(dc).
+		extern(DOTNET) sealed class DesktopCaptureVisual : Visual
+		{
+			readonly RootViewport _root;
+			readonly Action<string> _done;
+			bool _captured;
+
+			public DesktopCaptureVisual(RootViewport root, Action<string> done)
+			{
+				_root = root;
+				_done = done;
+				Layer = Layer.Overlay;
+				ZOffset = 1000000f;
+			}
+
+			public override void Draw(DrawContext dc)
+			{
+				if (_captured)
+					return;
+				_captured = true;
+
+				string base64 = null;
+				try
+				{
+					var size = dc.GLViewportPixelSize;
+					base64 = DesktopPng.Capture(size.X, size.Y, dc.Viewport.PixelsPerPoint);
+				}
+				catch (Exception)
+				{
+					base64 = null;
+				}
+				finally
+				{
+					UpdateManager.PostAction(Detach);
+				}
+
+				_done(base64);
+			}
+
+			void Detach()
+			{
+				if (_root.Children.Contains(this))
+					_root.Children.Remove(this);
+			}
+		}
 
 		// A number that changes when anything on screen moves, resizes, fades, scrolls, shows or
 		// hides, or changes its text.

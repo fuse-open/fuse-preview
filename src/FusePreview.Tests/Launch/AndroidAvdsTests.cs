@@ -4,7 +4,9 @@ using Xunit;
 
 namespace FusePreview.Tests
 {
-    public class AndroidAvdsTests : IDisposable
+	// CreateTablet logs to the same console and history that the terminal tests inspect.
+	[Collection("Console")]
+	public class AndroidAvdsTests : IDisposable
 	{
 		readonly string _dir = TempDir.Create();
 		string Home => Path.Combine(_dir, "avd");

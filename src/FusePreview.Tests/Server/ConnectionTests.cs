@@ -156,6 +156,21 @@ namespace FusePreview.Tests
 		}
 
 		[Fact]
+		public void ApplicationClassConfiguresDotNetReflection()
+		{
+			var connection = new PreviewConnection(12124, lan: false, token: "tok");
+			var code = ApplicationClassGenerator.CreateApplicationClass(
+				"DemoApp.unoproj",
+				new[] { "Designer" },
+				"DemoApp",
+				Outracks.Simulator.Bytecode.TypeName.Parse("Outracks.Simulator.GeneratedApplication"),
+				connection);
+			Assert.Contains("if defined(CPLUSPLUS)", code);
+			Assert.Contains("else if defined(DOTNET)", code);
+			Assert.Contains("Reflection = new DotNetReflection();", code);
+		}
+
+		[Fact]
 		public void HelloRoundTrip()
 		{
 			using (var stream = new MemoryStream())

@@ -42,7 +42,7 @@ namespace Outracks.Simulator.Client
 			var fakeApp = new FakeApp(this);
 			UserAppState.Default = UserAppState.Save(fakeApp);
 
-			if defined(CPLUSPLUS)
+			if defined(CPLUSPLUS || DOTNET)
 			{
 				// The overlay sits in front of the app. On iOS and Android it becomes a native view,
 				// which would take every touch meant for the app (scrolling, buttons) unless it
