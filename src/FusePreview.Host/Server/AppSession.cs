@@ -405,9 +405,17 @@ namespace Fuse.Preview
 				return;
 			}
 
+			// As for UX changes, tell the dashboard and wait_for_reload when we have
+			// sent the new files. A save of an unchanged file sends nothing.
+			var sent = false;
 			lock (assets)
 				foreach (var update in assets.Changed())
+				{
 					Send(update);
+					sent = true;
+				}
+			if (sent)
+				PreviewLog.Info("Preview updated");
 		}
 
 		// An app installed again starts over with the UX as it is; one that was not, because the
