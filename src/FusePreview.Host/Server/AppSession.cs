@@ -102,7 +102,7 @@ namespace Fuse.Preview
 				{
 					message.WriteTo(_writer);
 					_writer.Flush();
-					PreviewLog.Debug("host message: " + AppOutput.Describe(message));
+					PreviewLog.Debug("host message: " + AppOutput.Describe(message, fromHost: true));
 				}
 				catch (Exception e)
 				{
