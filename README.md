@@ -1,8 +1,8 @@
 # fuse-preview
 
-Live preview for Fuse apps. fuse-preview builds your app, installs it on an
-Android or iOS device, emulator or simulator, and updates it as you edit: save a
-`.ux` file and the running app changes in about a second.
+Live preview for Fuse apps. Run your app on the Windows desktop or on an
+Android or iOS device, emulator or simulator. Save a `.ux` file and the running
+app changes in about a second.
 
 <p align="center">
   <img src="docs/images/live-reload.gif" alt="Editing MainView.ux: each save changes the running app at once" width="800">
@@ -10,19 +10,20 @@ Android or iOS device, emulator or simulator, and updates it as you edit: save a
 
 It is the live preview from fuse X Studio as a command line tool; Studio is not
 needed. It runs on macOS (Android and iOS, natively on Apple Silicon), Windows
-and Linux (Android).
+(desktop and Android) and Linux (Android).
 
 ```
 cd my-app                        # the folder with your .unoproj
 npm install --save-dev @fuse-open/uno@beta @fuse-open/fuselibs@beta @fuse-open/fuse-preview
-npx fuse-preview android-emu     # or: android; on a Mac also ios-sim, ios
+npx fuse-preview desktop         # Windows, no emulator needed
+# Or try npx fuse-preview android-emu, android, ios-sim or ios on a supported host
 ```
 
 ## What it does
 
 - **Live reload.** Save a `.ux`, JavaScript or TypeScript file and the app updates in
   place, on every device you preview on at once. `.uno` and native code changes rebuild
-  and reinstall the app in the background. Mistakes show in the app with their file and
+  and restart the app in the background. Mistakes show in the app with their file and
   line. [More](#while-it-runs)
 - **Design mode.** Tap anything in the app to find the UX line that made it, in the
   terminal, the dashboard and your editor; or point at a line to outline what it made.
@@ -49,12 +50,16 @@ The screenshots are of [docs/demo](docs/demo), a small app you can preview yours
 
 |                    | macOS                                   | Windows 10/11 (x64)   | Linux (x64)           |
 |--------------------|-----------------------------------------|-----------------------|-----------------------|
-| Targets            | `android`, `android-emu`, `ios`, `ios-sim` | `android`, `android-emu` | `android`, `android-emu` |
+| Targets            | `android`, `android-emu`, `ios`, `ios-sim` | `desktop`, `android`, `android-emu` | `android`, `android-emu` |
 | Node.js 18+ with npm | yes                                   | yes                   | yes                   |
 | .NET runtime 10+   | `brew install dotnet` or the [installer](https://dotnet.microsoft.com/download) | `winget install Microsoft.DotNet.Runtime.10` | `sudo apt-get install -y dotnet-runtime-10.0`, `sudo dnf install dotnet-runtime-10.0`, or [without root](#installing-net-without-root) |
 | Android emulator   | nothing more                            | Windows Hypervisor Platform, or the Android Emulator hypervisor driver | a usable `/dev/kvm`: `sudo usermod -aG kvm $USER`, then log in again |
 | Android device (USB) | nothing more                          | the phone maker's USB driver, if `adb devices` does not list it | udev rules (`sudo apt-get install android-sdk-platform-tools-common`) and the `plugdev` group |
 | iOS                | Xcode                                   | not supported         | not supported         |
+
+**Windows desktop.** Use the .NET 10 Desktop Runtime or the .NET 10 SDK.
+`dotnet --list-runtimes` should list `Microsoft.WindowsDesktop.App 10.0.x`.
+You can skip the Android and iOS setup for this target.
 
 **Android.** Install [Android Studio](https://developer.android.com/studio), and
 in its SDK Manager:
@@ -97,6 +102,7 @@ fuse-preview <target>... [project] [options]
 
 | Target        | Previews on                                                         |
 |---------------|---------------------------------------------------------------------|
+| `desktop`     | a local window using Uno's .NET app loader on Windows               |
 | `android`     | the connected Android device, or the only running emulator          |
 | `android-emu` | an Android emulator; starts the first AVD if none is running        |
 | `ios`         | an iOS device on USB (needs `--device <udid>`, see [iOS devices](#ios-devices)) |
@@ -114,18 +120,36 @@ current folder and then its parents, so you can run it from anywhere in the app.
 | `--device <target>=<id>`  | the same for one of several targets, e.g. `--device ios=<udid>` |
 | `--avd <name>`            | the emulator `android-emu` starts                              |
 | `--tablet`                | use an iPad simulator, or a tablet emulator (created if none exists) |
+| `--headless`              | hide the desktop window while continuing to render and accept input |
 | `--port <n>`              | use ports n and n+1 (default 12124 and 12125)                  |
 | `--lan`                   | let apps connect over the network, e.g. an Android device on Wi-Fi |
 | `--qr`, `--qr-invert`     | connect an already installed app by [QR code](#connecting-an-installed-app-with-a-qr-code) |
-| `--no-launch`             | build and serve the preview, but do not install the app        |
+| `--no-launch`             | build and serve the preview without launching the app         |
 | `--no-rebuild`            | do not rebuild the app when its code changes; press `b` instead |
 | `--build-only`            | build every target, then exit (non-zero if a build failed)     |
 | `-D<NAME>`                | build with a define, as `uno build -D` does                    |
 | `-v`, `--verbose`         | show tool commands, messages between host and app, and stack traces |
 | `--version`, `-h`         | show the version, or help                                      |
 
-The preview app is installed as *Name (preview)*, with the app's icon and a play
-badge. Stop fuse-preview with Ctrl+C.
+On mobile, the preview app is installed as *Name (preview)*, with the app's icon
+and a play badge. Stop fuse-preview with Ctrl+C.
+
+For a local Windows session, run `fuse-preview desktop` from the project folder.
+Use `fuse-preview desktop --headless` for the same app with a hidden window.
+In another terminal in that folder, run `fuse-preview tree`, `fuse-preview stats`
+or [connect an MCP client](#ai-agents-mcp). Screenshots use one pixel per UI
+point. Both modes need a Windows session with a working OpenGL context.
+
+The desktop app runs from `build/preview/desktop`. Save UX or JavaScript to
+reload in place. Saving Uno or the project file builds a new app in `obj/`
+under that folder. A failed build leaves the running app available for
+inspection. A successful build replaces it and keeps its local data. Stop
+the host with Ctrl+C to close the app and remove temporary files. If the
+host is killed, Windows closes the app, but its temporary files may remain
+in the project's `build/preview/desktop/obj/` directory.
+
+Desktop runs the .NET implementations of Fuse controls and APIs. Test mobile
+native views, permissions and device services on their respective targets.
 
 - **Security.** fuse-preview only accepts connections from this machine
   (Android reaches it through `adb reverse`), unless `ios`, `--lan` or `--qr`
@@ -135,7 +159,7 @@ badge. Stop fuse-preview with Ctrl+C.
   start it with `winpty fuse-preview`, or Ctrl+C and the keys do not work. After
   Ctrl+C, wait a moment before closing the window. With `--lan`, allow `dotnet`
   through the firewall on private networks.
-- **OpenGL rendering.** The preview renders with native views, as fuselibs 3
+- **OpenGL rendering.** The mobile preview renders with native views, as fuselibs 3
   apps do. For an app built with `-DENABLE_IMPLICIT_GRAPHICSVIEW`, pass the same
   define.
 
@@ -144,7 +168,7 @@ badge. Stop fuse-preview with Ctrl+C.
 | Key | Does                                                                 |
 |-----|----------------------------------------------------------------------|
 | `r` | restart every app from a clean state, without rebuilding             |
-| `b` | rebuild and reinstall the app                                        |
+| `b` | rebuild and restart the app                                          |
 | `m` | open the developer menu in every app                                 |
 | `d` | turn [design mode](#design-mode-and-highlighting) on or off          |
 | `l`, `p`, `t`, `n` | toggle layout bounds, frame rate counter, trigger log, network log ([debugging aids](#debugging-aids)) |
@@ -470,12 +494,11 @@ java.jdk.directory: "C:/Program Files/Android/Android Studio/jbr"
 Put uno, fuselibs and fuse-preview checkouts side by side (`Fuse/uno`,
 `Fuse/fuselibs`, `Fuse/fuse-preview`), then:
 
-Until the uno and fuselibs changes fuse-preview needs are merged, their `master`
-branches are not enough; [#1](https://github.com/fuse-open/fuse-preview/issues/1)
-lists the pull requests.
+For the mobile targets, [#1](https://github.com/fuse-open/fuse-preview/issues/1)
+lists the related changes in uno and fuselibs.
 
-1. **Tools.** The .NET 10 SDK (see `global.json`), the Android tools, and Xcode on
-   macOS. Without root, use
+1. **Tools.** The .NET 10 SDK (see `global.json`). For mobile targets, also set up
+   the Android tools or Xcode on macOS. Without root, use
    `curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 10.0` and
    put `~/.dotnet` first on `PATH`. On Windows, run the scripts from Git Bash.
 2. **uno.** `make` in `uno/` (or `bash scripts/build.sh`).
@@ -498,17 +521,30 @@ lists the pull requests.
 fuse-preview. fuse-preview carries its own copy of uno's compiler, and a stale
 copy builds with a different uno than the libraries.
 
-Try changes with `fuse-preview ios-sim testapp` (or `android`).
+Try changes with `fuse-preview desktop testapp` on Windows or with a mobile target.
 
 ### Tests and CI
 
 ```
-npm test                                            # or: dotnet test fuse-preview.sln
+npm test                                            # runs the .NET suite
+node --test src/FusePreview.Tests/launcher.test.js   # checks Ctrl+C in the launcher
+fuse-preview desktop testapp --build-only           # Windows, no graphics session needed
 fuse-preview android ios-sim testapp --build-only   # checks that preview apps still build
 ```
 
+To exercise a real hidden app, run the following in PowerShell on Windows.
+The test creates a temporary project, checks rendering and input through MCP,
+edits UX, JavaScript and Uno, recovers from a broken build, and verifies that
+the app exits with the host.
+
+```powershell
+$env:FUSE_PREVIEW_DESKTOP_TESTS = '1'
+dotnet test fuse-preview.sln --filter FullyQualifiedName~DesktopIntegrationTests
+```
+
 `.github/workflows/ci.yml` builds everything and runs the tests on macOS, Linux and
-Windows, and packs the npm package. The `smoke` job (test app builds) is off
+Windows, builds a desktop preview on Windows, and packs the npm package.
+The `smoke` job (mobile app builds) is off
 until `SMOKE_BUILDS` is `true`.
 
 ### Configuration (`.unoconfig`)
@@ -534,7 +570,8 @@ fuse-preview ──► proxy (port)       ◄── the app asks where the host 
 1. **Build.** The host builds a preview version of the app with uno, adding the
    preview client (`Fuse.Preview.Core`) and replacing the main class, so the app
    starts empty and connects back.
-2. **Install.** fuse-preview installs and starts it (`adb`, `simctl`, `devicectl`).
+2. **Launch.** fuse-preview starts a local process on Windows or uses `adb`,
+   `simctl` or `devicectl` to install and run a mobile app.
 3. **Run.** The host compiles the UX to bytecode and sends it; the app runs it in
    a small virtual machine, which is why updates are fast.
 4. **Update.** On each change the host sends new bytecode or the changed file.
@@ -564,7 +601,7 @@ src/FusePreview.Host/           the host
                                   when code changes, the uno version check, transpiling
   Project/                        the preview's project: app class, icon, watched files
   Ux/                             compiles UX to bytecode; UX types, completion, hover
-  Launch/                         installing and starting the app (Android, iOS)
+  Launch/                         starting the app (Windows, Android, iOS)
   Dashboard/                      the dashboard page and what it serves
   Terminal/                       what the terminal prints: the log, app output, QR code
 src/FusePreview.Simulator/      the UX compiler: parser, UXIL, code generation
