@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Outracks;
 using Outracks.Simulator.Parser;
@@ -33,6 +35,17 @@ namespace Fuse.Preview
 		public Optional<ProjectBuild> Build(string projectPath, IReadOnlyList<string> defines, string outputDir,
 			Action<BuildIssueDetected> onIssue)
 		{
+			var built = BuildOnce(projectPath, defines, outputDir, onIssue);
+			ReleaseCompilerMemory();
+			return built;
+		}
+
+		// Kept in its own non-inlined frame so ProjectBuilder, BuildResult, ICompiler and
+		// CompilerDataTypeProvider leave the stack completely before ReleaseCompilerMemory runs.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		Optional<ProjectBuild> BuildOnce(string projectPath, IReadOnlyList<string> defines, string outputDir,
+			Action<BuildIssueDetected> onIssue)
+		{
 			// uno only animates its steps when it writes to Console.Out itself, so it is told to.
 			// Some of uno writes to Log.Default instead, e.g. Xcode signing warnings; sharing its
 			// state (which Log exposes as Lock) ends the animated line before those, as in 'uno build'.
@@ -49,8 +62,7 @@ namespace Fuse.Preview
 					var result = new ProjectBuilder(log, _target, options).Build(project);
 					if (result.ErrorCount == 0)
 					{
-						var types = new CompilerDataTypeProvider(result.Compiler);
-						SaveCatalog(projectPath, result.Compiler, types);
+						var types = SnapshotAndSaveCatalog(projectPath, result.Compiler);
 						return new ProjectBuild(projectPath, types);
 					}
 				}
@@ -79,6 +91,25 @@ namespace Fuse.Preview
 			{
 				PreviewLog.Debug("Could not write the UX catalog: " + e);
 			}
+		}
+
+		// Kept in its own non-inlined frame so CompilerDataTypeProvider and Uno's compiler
+		// references leave the stack before ReleaseCompilerMemory reclaims them.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static IDataTypeProvider SnapshotAndSaveCatalog(string projectPath, Uno.Compiler.API.ICompiler compiler)
+		{
+			var types = new CompilerDataTypeProvider(compiler);
+			SaveCatalog(projectPath, compiler, types);
+			var time = System.Diagnostics.Stopwatch.StartNew();
+			var detached = DetachedDataTypeProvider.Snapshot(types, compiler);
+			PreviewLog.Debug("Detached UX type metadata in " + time.ElapsedMilliseconds + " ms");
+			return detached;
+		}
+
+		static void ReleaseCompilerMemory()
+		{
+			GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+			GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
 		}
 
 		sealed class IssueList : IErrorList
