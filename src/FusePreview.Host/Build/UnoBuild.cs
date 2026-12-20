@@ -8,6 +8,8 @@ using Outracks;
 using Outracks.Simulator.Parser;
 using Uno;
 using Uno.Build;
+using Uno.Compiler.API.Domain.IL;
+using Uno.Compiler.API.Domain.IL.Types;
 using Uno.Logging;
 using Uno.UX.Markup.Reflection;
 
@@ -106,8 +108,18 @@ namespace Fuse.Preview
 			return detached;
 		}
 
+		internal static void ClearStaticTags()
+		{
+			DataType.Null.Tag = null;
+			DataType.Void.Tag = null;
+			DataType.Invalid.Tag = null;
+			DataType.MethodGroup.Tag = null;
+			Function.Null.Tag = null;
+		}
+
 		static void ReleaseCompilerMemory()
 		{
+			ClearStaticTags();
 			GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
 			GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
 		}
