@@ -8,6 +8,9 @@ namespace Outracks.Simulator.Runtime
 	{
 		readonly Action<object, object, object> _setter;
 		readonly Func<object, object> _getter;
+		// Weak, as in compiled UX: the object keeps its bindings, which keep this property, and Uno
+		// counts references, so a strong reference here would keep a bound element forever.
+		[WeakReference]
 		readonly Uno.UX.PropertyObject _obj;
 		readonly bool _supportsOriginSetter;
 

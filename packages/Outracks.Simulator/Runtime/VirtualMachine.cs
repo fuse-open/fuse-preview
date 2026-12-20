@@ -206,50 +206,62 @@ namespace Outracks.Simulator.Runtime
 			return null;
 		}
 
+		// A lambda that reads no outer variable gets an empty scope rather than this one: it would
+		// otherwise keep every object in this scope for as long as the delegate lives. Uno counts
+		// references, and an object that keeps such a delegate (a bound element's property) would
+		// then keep itself.
+		Func<Lambda, object[], object> ExecuteFor(Lambda p)
+		{
+			if (!p.IsClosed)
+				return Execute;
+			return new ScopeClosure(new Environment(Optional.None<Environment>()), _reflection).Execute;
+		}
+
 		object Evaluate(Lambda p)
 		{
+			var execute = ExecuteFor(p);
 			if (p.Signature.ReturnType.HasValue)
 			{
 				switch (p.Signature.Parameters.Count)
 				{
-					case 0: return (Func<object>)new LambdaClosure(p, Execute).Func;
-					case 1: return (Func<object, object>)new LambdaClosure(p, Execute).Func;
-					case 2: return (Func<object, object, object>)new LambdaClosure(p, Execute).Func;
-					case 3: return (Func<object, object, object, object>)new LambdaClosure(p, Execute).Func;
-					case 4: return (Func<object, object, object, object, object>)new LambdaClosure(p, Execute).Func;
-					case 5: return (Func<object, object, object, object, object, object>)new LambdaClosure(p, Execute).Func;
-					case 6: return (Func<object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Func;
-					case 7: return (Func<object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Func;
-					case 8: return (Func<object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Func;
-					case 9: return (Func<object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Func;
-					case 10: return (Func<object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Func;
-					case 11: return (Func<object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Func;
-					case 12: return (Func<object, object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Func;
-					case 13: return (Func<object, object, object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Func;
-					case 14: return (Func<object, object, object, object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Func;
-					case 15: return (Func<object, object, object, object, object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Func;
+					case 0: return (Func<object>)new LambdaClosure(p, execute).Func;
+					case 1: return (Func<object, object>)new LambdaClosure(p, execute).Func;
+					case 2: return (Func<object, object, object>)new LambdaClosure(p, execute).Func;
+					case 3: return (Func<object, object, object, object>)new LambdaClosure(p, execute).Func;
+					case 4: return (Func<object, object, object, object, object>)new LambdaClosure(p, execute).Func;
+					case 5: return (Func<object, object, object, object, object, object>)new LambdaClosure(p, execute).Func;
+					case 6: return (Func<object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Func;
+					case 7: return (Func<object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Func;
+					case 8: return (Func<object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Func;
+					case 9: return (Func<object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Func;
+					case 10: return (Func<object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Func;
+					case 11: return (Func<object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Func;
+					case 12: return (Func<object, object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Func;
+					case 13: return (Func<object, object, object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Func;
+					case 14: return (Func<object, object, object, object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Func;
+					case 15: return (Func<object, object, object, object, object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Func;
 				}
 			}
 			else
 			{
 				switch (p.Signature.Parameters.Count)
 				{
-					case 0: return (Action)new LambdaClosure(p, Execute).Action;
-					case 1: return (Action<object>)new LambdaClosure(p, Execute).Action;
-					case 2: return (Action<object, object>)new LambdaClosure(p, Execute).Action;
-					case 3: return (Action<object, object, object>)new LambdaClosure(p, Execute).Action;
-					case 4: return (Action<object, object, object, object>)new LambdaClosure(p, Execute).Action;
-					case 5: return (Action<object, object, object, object, object>)new LambdaClosure(p, Execute).Action;
-					case 6: return (Action<object, object, object, object, object, object>)new LambdaClosure(p, Execute).Action;
-					case 7: return (Action<object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Action;
-					case 8: return (Action<object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Action;
-					case 9: return (Action<object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Action;
-					case 10: return (Action<object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Action;
-					case 11: return (Action<object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Action;
-					case 12: return (Action<object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Action;
-					case 13: return (Action<object, object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Action;
-					case 14: return (Action<object, object, object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Action;
-					case 15: return (Action<object, object, object, object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, Execute).Action;
+					case 0: return (Action)new LambdaClosure(p, execute).Action;
+					case 1: return (Action<object>)new LambdaClosure(p, execute).Action;
+					case 2: return (Action<object, object>)new LambdaClosure(p, execute).Action;
+					case 3: return (Action<object, object, object>)new LambdaClosure(p, execute).Action;
+					case 4: return (Action<object, object, object, object>)new LambdaClosure(p, execute).Action;
+					case 5: return (Action<object, object, object, object, object>)new LambdaClosure(p, execute).Action;
+					case 6: return (Action<object, object, object, object, object, object>)new LambdaClosure(p, execute).Action;
+					case 7: return (Action<object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Action;
+					case 8: return (Action<object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Action;
+					case 9: return (Action<object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Action;
+					case 10: return (Action<object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Action;
+					case 11: return (Action<object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Action;
+					case 12: return (Action<object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Action;
+					case 13: return (Action<object, object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Action;
+					case 14: return (Action<object, object, object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Action;
+					case 15: return (Action<object, object, object, object, object, object, object, object, object, object, object, object, object, object, object>)new LambdaClosure(p, execute).Action;
 				}
 			}
 			throw new Exception("Illegal parameter count");

@@ -50,6 +50,20 @@ namespace Outracks.Simulator.Bytecode
 
 		public override char ExpressionId { get { return ExpressionIdRegistry.Lambda; } }
 
+		// 0: not known yet, 1: reads no variable from outside itself, 2: does.
+		int _closed;
+
+		/** Whether the lambda reads no variable from an enclosing scope, so it needs none. */
+		public bool IsClosed
+		{
+			get
+			{
+				if (_closed == 0)
+					_closed = FreeVariables.Any(this, new List<string>()) ? 2 : 1;
+				return _closed == 1;
+			}
+		}
+
 		public Lambda(
 			Signature signature,
 			IEnumerable<BindVariable> localVariables,
