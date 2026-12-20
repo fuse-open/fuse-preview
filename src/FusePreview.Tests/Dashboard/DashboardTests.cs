@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json.Nodes;
@@ -160,6 +161,34 @@ namespace FusePreview.Tests
 			Get("data");
 			Get("data");
 			Assert.Equal(new[] { true }, _metrics);
+		}
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		WeakReference ConnectAndDisconnect(int count)
+		{
+			WeakReference first = null;
+			for (var i = 0; i < count; i++)
+			{
+				var session = new Session("app " + i);
+				first = first ?? new WeakReference(session);
+				_dashboard.Add(session, new AppMetrics("Device " + i, 100, 60, 16, 0, 10));
+				_dashboard.Disconnected(session);
+			}
+			return first;
+		}
+
+		[Fact]
+		public void DisconnectedAppsAreKeptFewAndDoNotKeepTheirSessions()
+		{
+			var first = ConnectAndDisconnect(50);
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+			GC.Collect();
+
+			Assert.False(first.IsAlive);
+			var apps = JsonNode.Parse(Get("data?since=-1&log=0"))["apps"].AsArray();
+			Assert.Equal(8, apps.Count);
+			Assert.Equal("Device 49", (string)apps[7]["device"]);
 		}
 
 		[Fact]

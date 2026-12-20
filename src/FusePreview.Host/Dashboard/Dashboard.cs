@@ -53,6 +53,8 @@ namespace Fuse.Preview
 		const int KeptSamples = 900;
 		const int KeptEvents = 300;
 		const int KeptRequests = 500;
+		// Apps that disconnected, whose charts stay for a while.
+		const int KeptGone = 8;
 		// A WebSocket's latest messages; the counts cover all of them.
 		const int KeptMessages = 200;
 		static readonly TimeSpan Idle = TimeSpan.FromSeconds(10);
@@ -66,6 +68,7 @@ namespace Fuse.Preview
 		readonly Stopwatch _clock = Stopwatch.StartNew();
 		readonly object _lock = new object();
 		readonly Dictionary<object, App> _apps = new Dictionary<object, App>();
+		readonly List<App> _gone = new List<App>();
 		readonly Queue<Event> _events = new Queue<Event>();
 		readonly Timer _idleCheck;
 		DateTime _lastRequest = DateTime.MinValue;
@@ -310,6 +313,10 @@ namespace Fuse.Preview
 				{
 					app.Connected = false;
 					AddEvent("connect", app.Name + " disconnected");
+					_apps.Remove(session);
+					_gone.Add(app);
+					while (_gone.Count > KeptGone)
+						_gone.RemoveAt(0);
 				}
 			}
 		}
@@ -349,7 +356,7 @@ namespace Fuse.Preview
 					now = Now,
 					design = _host.DesignMode,
 					selected = _selection == 0 ? null : new { n = _selection, app = _selectedApp, file = _selectedFile, line = _selectedLine, path = _selectedPath },
-					apps = _apps.Values.Where(a => a.Device.Length > 0 || a.Samples.Count > 0).Select(a => new
+					apps = _gone.Concat(_apps.Values).OrderBy(a => a.Id).Where(a => a.Device.Length > 0 || a.Samples.Count > 0).Select(a => new
 					{
 						id = a.Id,
 						device = a.Device,
