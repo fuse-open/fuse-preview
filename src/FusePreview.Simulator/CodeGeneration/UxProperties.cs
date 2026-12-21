@@ -52,7 +52,9 @@ namespace Outracks.Simulator.CodeGeneration
 			}
 			else
 			{
-				var obj = maybeObj.Or((Expression)new ReadVariable(propObj));
+				// Through the parameter (the property's object), never the object's variable: a
+				// lambda that reads an outer variable keeps its scope, and with it the object.
+				var obj = new ReadVariable(propObj);
 				setValue = property.SetValueStatement(obj, new ReadVariable(value), new ReadVariable(origin));
 				getValue = property.ReadValueExpression(obj);
 			}

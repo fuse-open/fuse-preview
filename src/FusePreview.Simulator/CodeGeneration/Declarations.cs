@@ -47,19 +47,28 @@ namespace Outracks.Simulator.CodeGeneration
 
 		static Expression GetDeclarationExpression(this NameTableNode ntn, Context ctx)
 		{
-			return new Instantiate(
-				NameTable,
-				new Expression[]
-				{
-					ntn.ParentTable == null
-						? new StringLiteral(null)
-						: ntn.ParentTable.GetExpression(ctx),
+			var args = new List<Expression>
+			{
+				ntn.ParentTable == null
+					? new StringLiteral(null)
+					: ntn.ParentTable.GetExpression(ctx),
 
-					CreateArray(
-						TypeName.Parse("Uno.String"),
-						ctx.Names,
-						ntn.Entries.Select(e => new StringLiteral(e.Name)))
-				});
+				CreateArray(
+					TypeName.Parse("Uno.String"),
+					ctx.Names,
+					ntn.Entries.Select(e => new StringLiteral(e.Name)))
+			};
+
+			// Entries in the visual tree are held weakly, as in compiled apps: a JavaScript in the
+			// tree keeps the table, so strong entries would keep the removed tree alive.
+			var weak = ntn.WeakEntries;
+			if (weak.Any(x => x))
+				args.Add(CreateArray(
+					TypeName.Parse("Uno.Bool"),
+					ctx.Names,
+					weak.Select(x => (Expression)new BooleanLiteral(x))));
+
+			return new Instantiate(NameTable, args.ToArray());
 		}
 
 		static Expression CreateArray(TypeName elementType, UniqueNames names, IEnumerable<Expression> elements)
