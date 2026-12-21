@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changes
+
+- Depends on uno exactly 3.0.0-beta.13 (the package bundles uno's compiler) and
+  fuselibs 3.0.0-beta.13 or later.
+
 ### Fixes
 
 - Detach UX reflection metadata from Uno's compiler after each preview build so

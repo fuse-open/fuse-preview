@@ -84,7 +84,7 @@ When `dotnet` is not on `PATH`, fuse-preview also looks in `$DOTNET_ROOT`,
 ### Install
 
 Install it in your app with uno and fuselibs, as above, and run `npx fuse-preview`.
-fuse-preview needs uno 3.0.0-beta.13 and fuselibs 3.0.0-beta.12 or later, which
+fuse-preview needs exactly uno 3.0.0-beta.13 and fuselibs 3.0.0-beta.13 or later, which
 npm has under the `beta` tag; without `@beta`, npm installs Fuse 2.
 A global install (`npm install -g @fuse-open/fuse-preview`) works too; uno and
 fuselibs still come from the app's `node_modules`. No other setup is needed.
