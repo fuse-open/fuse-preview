@@ -379,6 +379,7 @@ namespace Fuse.Preview
 
 					Send(new BytecodeGenerated(bytecode.Value));
 					PreviewLog.Info("Preview updated");
+					IdleMemory.ReleaseSoon();
 				}
 
 				_events.SetIssues("ux", issues);
