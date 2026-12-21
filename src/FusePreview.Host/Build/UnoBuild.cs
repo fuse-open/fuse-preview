@@ -39,6 +39,7 @@ namespace Fuse.Preview
 		{
 			var built = BuildOnce(projectPath, defines, outputDir, onIssue);
 			ReleaseCompilerMemory();
+			IdleMemory.ReleaseSoon();
 			return built;
 		}
 
