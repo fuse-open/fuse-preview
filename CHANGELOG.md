@@ -18,6 +18,9 @@
 - Detach UX reflection metadata from Uno's compiler after each preview build so
   the compiler IL/AST is garbage-collected instead of keeping hundreds of
   megabytes pinned in the idle `fuse-preview` host process.
+- `require("./other")` works in a script loaded with `<JavaScript File="App/Main.js" />`.
+  Files were named from the folder above the project, so the preview looked for the module
+  in the wrong place and said "module not found", while a normal build found it.
 - Report JavaScript and bundle reloads to the dashboard and `wait_for_reload`.
   Verbose logging no longer includes the contents of previous log replies.
 - On a busy machine, editors, the MCP server and commands like `highlight` could
