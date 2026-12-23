@@ -15,6 +15,9 @@
 
 ### Fixes
 
+- When the first build fails, saving any file of the project builds again. Only code did, so
+  after an error in a `.ux` file or an asset the preview had to be restarted. The same goes for
+  a later build that fails because of a `.ux` file.
 - Detach UX reflection metadata from Uno's compiler after each preview build so
   the compiler IL/AST is garbage-collected instead of keeping hundreds of
   megabytes pinned in the idle `fuse-preview` host process.
