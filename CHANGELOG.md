@@ -6,7 +6,8 @@
 
 - Preview a project on Windows with `fuse-preview desktop`. Use
   `--headless` for a hidden app with screenshots, input and performance metrics.
-  A failed Uno rebuild leaves the previous app running.
+  A failed Uno rebuild leaves the previous app running, and a rebuilt app also
+  starts when the previous one takes long to exit.
 
 ### Changes
 
