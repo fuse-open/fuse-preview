@@ -172,13 +172,15 @@ namespace Fuse.Preview
 		}
 
 		// A message in a line or a few, for the terminal and -v.
-		public static string Describe(IBinaryMessage message)
+		public static string Describe(IBinaryMessage message, bool fromHost = false)
 		{
 			if (message is UnhandledException unhandled)
 				return unhandled.ExceptionType + ": " + unhandled.Message
 					+ Environment.NewLine + unhandled.StackTrace;
 
-			if (message is DebugLog log)
+			// The host also uses DebugLog to carry tool replies, including the log itself.
+			// Printing that payload would recursively include each reply in the next one.
+			if (!fromHost && message is DebugLog log)
 				return log.Message.Trim();
 
 			return message.Type;

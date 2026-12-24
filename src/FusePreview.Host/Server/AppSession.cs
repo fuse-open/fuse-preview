@@ -102,7 +102,7 @@ namespace Fuse.Preview
 				{
 					message.WriteTo(_writer);
 					_writer.Flush();
-					PreviewLog.Debug("host message: " + AppOutput.Describe(message));
+					PreviewLog.Debug("host message: " + AppOutput.Describe(message, fromHost: true));
 				}
 				catch (Exception e)
 				{
@@ -405,9 +405,17 @@ namespace Fuse.Preview
 				return;
 			}
 
+			// As for UX changes, tell the dashboard and wait_for_reload when we have
+			// sent the new files. A save of an unchanged file sends nothing.
+			var sent = false;
 			lock (assets)
 				foreach (var update in assets.Changed())
+				{
 					Send(update);
+					sent = true;
+				}
+			if (sent)
+				PreviewLog.Info("Preview updated");
 		}
 
 		// An app installed again starts over with the UX as it is; one that was not, because the

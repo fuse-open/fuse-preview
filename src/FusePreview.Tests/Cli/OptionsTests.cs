@@ -6,7 +6,7 @@ namespace FusePreview.Tests
 {
     public class OptionsTests
 	{
-		// As on a Mac, where every target can be previewed, whatever runs the tests.
+		// As on a Mac, where every mobile target can be previewed, whatever runs the tests.
 		static Options Parse(params string[] args) => Options.Parse(args, isMacOS: true);
 
 		static string ParseError(params string[] args) =>

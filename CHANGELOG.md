@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Features
+
+- Preview a project on Windows with `fuse-preview desktop`. Use
+  `--headless` for a hidden app with screenshots, input and performance metrics.
+  A failed Uno rebuild leaves the previous app running.
+
 ### Changes
 
 - Depends on uno exactly 3.0.0-beta.13 (the package bundles uno's compiler) and
@@ -12,6 +18,8 @@
 - Detach UX reflection metadata from Uno's compiler after each preview build so
   the compiler IL/AST is garbage-collected instead of keeping hundreds of
   megabytes pinned in the idle `fuse-preview` host process.
+- Report JavaScript and bundle reloads to the dashboard and `wait_for_reload`.
+  Verbose logging no longer includes the contents of previous log replies.
 
 ## 1.1.0 (2026-12-03)
 

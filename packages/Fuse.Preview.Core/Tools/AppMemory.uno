@@ -4,7 +4,7 @@ using Uno.Compiler.ExportTargetInterop;
 namespace Outracks.Simulator.Client
 {
 	// How much memory the app uses, in megabytes, -1 where the platform does not tell: on iOS
-	// its footprint (what Xcode's memory gauge shows), on Android its resident memory.
+	// its footprint (what Xcode's memory gauge shows), on Android and Windows its resident memory.
 	static class AppMemory
 	{
 		public static double Megabytes
@@ -15,6 +15,8 @@ namespace Outracks.Simulator.Client
 					return AppMemoryIOS.Footprint();
 				else if defined(Android)
 					return Resident();
+				else if defined(DOTNET)
+					return DotNetEnvironment.WorkingSet / 1048576.0;
 				else
 					return -1;
 			}
@@ -34,6 +36,12 @@ namespace Outracks.Simulator.Client
 				return -1;
 			}
 		@}
+	}
+
+	[DotNetType("System.Environment")]
+	extern(DOTNET) static class DotNetEnvironment
+	{
+		public static extern long WorkingSet { get; }
 	}
 
 	[Require("source.include", "mach/mach.h")]

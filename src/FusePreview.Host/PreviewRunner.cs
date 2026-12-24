@@ -14,7 +14,7 @@ namespace Fuse.Preview
 	// hands each successful build to the caller, which installs it.
 	public static class PreviewRunner
 	{
-		public static readonly string[] Targets = { "android", "android-emu", "ios", "ios-sim" };
+		public static readonly string[] Targets = { "desktop", "android", "android-emu", "ios", "ios-sim" };
 
 		// Starts the proxy the preview apps connect to and the host, builds for each target
 		// (which the caller has checked this machine supports), and waits for Ctrl+C. onBuilt gets each target and its app. With
@@ -333,21 +333,31 @@ namespace Fuse.Preview
 				Launch.Ios.EnsureEnvironment();
 		}
 
+		public static bool IsDesktop(string target) => target == "desktop";
 		public static bool IsAndroid(string target) => target == "android" || target == "android-emu";
 		public static bool IsIos(string target) => target == "ios" || target == "ios-sim";
 
-		// The targets that can be previewed from this kind of machine: iOS needs Xcode.
-		public static IEnumerable<string> TargetsOn(bool isMacOS) => Targets.Where(t => isMacOS || !IsIos(t));
+		// iOS needs Xcode. The .NET desktop target uses the Windows app loader.
+		public static IEnumerable<string> TargetsOn(bool isMacOS) => TargetsOn(isMacOS, !isMacOS && OperatingSystem.IsWindows());
+
+		public static IEnumerable<string> TargetsOn(bool isMacOS, bool isWindows) =>
+			Targets.Where(t => (isMacOS || !IsIos(t)) && (isWindows || !IsDesktop(t)));
 
 		// Why this machine cannot preview the targets, or null if it can.
 		public static string Unsupported(IEnumerable<string> targets) =>
 			Unsupported(targets, OperatingSystem.IsMacOS(),
-				OperatingSystem.IsLinux() && RuntimeInformation.OSArchitecture == Architecture.Arm64);
+				OperatingSystem.IsLinux() && RuntimeInformation.OSArchitecture == Architecture.Arm64, OperatingSystem.IsWindows());
 
 		// iOS builds need Xcode. The Android NDK has toolchains for macOS, Windows and Linux on
 		// x86_64 only, so on Linux on ARM64 the build would fail deep inside Gradle.
-		public static string Unsupported(IEnumerable<string> targets, bool isMacOS, bool isLinuxArm64)
+		public static string Unsupported(IEnumerable<string> targets, bool isMacOS, bool isLinuxArm64) =>
+			Unsupported(targets, isMacOS, isLinuxArm64, !isMacOS && !isLinuxArm64 && OperatingSystem.IsWindows());
+
+		public static string Unsupported(IEnumerable<string> targets, bool isMacOS, bool isLinuxArm64, bool isWindows)
 		{
+			if (!isWindows && targets.Any(IsDesktop))
+				return "The desktop preview needs Windows and the .NET Desktop Runtime.";
+
 			var ios = targets.Where(IsIos).ToList();
 			if (!isMacOS && ios.Count > 0)
 				return string.Join(" and ", ios) + (ios.Count == 1 ? " needs" : " need") + " macOS with Xcode"
@@ -373,6 +383,7 @@ namespace Fuse.Preview
 		{
 			switch (target)
 			{
+				case "desktop": return PreviewTarget.Desktop;
 				// android-emu differs only in which device it installs to: uno's emulator
 				// target pins the APK to x86_64, which is wrong on ARM hosts, and Fuse
 				// does not use the ANDROID_EMU define.
@@ -389,6 +400,22 @@ namespace Fuse.Preview
 		{
 			if (!Directory.Exists(root))
 				return null;
+
+			// Use Uno's product, which respects the project name override. Another
+			// .exe.dll in the output directory can be left over from an older build.
+			if (IsDesktop(target))
+			{
+				var build = new Uno.Build.BuildFile(root);
+				if (!build.Exists)
+					return null;
+				build.Load();
+				var product = build.Product;
+				if (string.IsNullOrEmpty(product) || Path.GetFileName(product) != product
+					|| !product.EndsWith(".exe.dll", StringComparison.OrdinalIgnoreCase))
+					return null;
+				var path = Path.Combine(root, product);
+				return File.Exists(path) ? path : null;
+			}
 
 			if (IsIos(target))
 			{
