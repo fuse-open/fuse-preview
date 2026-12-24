@@ -5,6 +5,8 @@ using Xunit;
 
 namespace FusePreview.Tests
 {
+	// Other tests build and close sessions, and each of them puts the release off.
+	[Collection("Alone")]
 	public class IdleMemoryTests
 	{
 		[Fact]
@@ -21,7 +23,8 @@ namespace FusePreview.Tests
 				IdleMemory.ReleaseSoon();
 				Assert.Equal(before, IdleMemory.Releases);
 
-				Thread.Sleep(600);
+				Assert.True(SpinWait.SpinUntil(() => IdleMemory.Releases > before, TimeSpan.FromSeconds(10)));
+				Thread.Sleep(400);
 				Assert.Equal(before + 1, IdleMemory.Releases);
 			}
 			finally
