@@ -186,6 +186,9 @@ native views, permissions and device services on their respective targets.
 During a rebuild (about 15-30 s for a small change) the app keeps running and
 shows *Rebuilding the app*. UX saved meanwhile loads once the new app starts. If
 the code does not build, the errors show in the app and the next save tries again.
+When the first build fails there is no app yet, and saving any file of the project,
+also a `.ux` file, builds again. So it does after a rebuild that failed because of a
+`.ux` file, e.g. for a class whose file was not saved yet.
 
 **Errors** show in the app and the terminal. UX that does not compile shows its
 file and line (`MainView.ux:3: error: ...`), and the app keeps running the last UX
