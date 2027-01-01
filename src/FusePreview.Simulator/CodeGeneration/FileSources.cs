@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Outracks.Simulator.Bytecode;
 using Outracks.Simulator.Runtime;
@@ -47,7 +48,14 @@ namespace Outracks.Simulator.CodeGeneration
 
 		static string GetDescriptor(this BundleFileSource bs, string projectDirectory)
 		{
-			return bs.Path.RelativeTo(projectDirectory).Replace('\\', '/');
+			return Descriptor(bs.Path, projectDirectory);
+		}
+
+		// What the app calls a file: its path from the project folder, the same as in the app's
+		// bundle. A script's require("./other") is looked up in the bundle, next to that name.
+		public static string Descriptor(string path, string projectDirectory)
+		{
+			return Path.GetRelativePath(projectDirectory, path).Replace('\\', '/');
 		}
 
 		public static Statement UpdateFile(string descriptor, byte[] data)
