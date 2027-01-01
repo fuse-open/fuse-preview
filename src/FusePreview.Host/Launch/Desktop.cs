@@ -12,7 +12,7 @@ namespace Fuse.Preview.Launch
 		Process _running;
 		SafeFileHandle _job;
 		DirectoryInfo _temp;
-		bool _disposed;
+		volatile bool _disposed;
 
 		public void Launch(string artifact, bool headless)
 		{
@@ -25,6 +25,10 @@ namespace Fuse.Preview.Launch
 					throw new FileNotFoundException("No desktop preview app to launch.", artifact);
 
 				Stop();
+				// The preview ended while the old app was exiting.
+				if (_disposed)
+					return;
+
 				var app = Install(artifact);
 				var info = StartInfo(app, headless);
 				PreviewLog.Info("Launching desktop preview" + (headless ? " (headless)" : "") + ": " + Path.GetFileName(app));
@@ -119,7 +123,7 @@ namespace Fuse.Preview.Launch
 			}
 		}
 
-		static void WaitForExit(Process process)
+		void WaitForExit(Process process)
 		{
 			if (process == null)
 				return;
@@ -130,8 +134,13 @@ namespace Fuse.Preview.Launch
 					// Also handle a failure to assign the job after starting the process.
 					if (!process.HasExited && !process.WaitForExit(500))
 						process.Kill(entireProcessTree: true);
-					if (!process.WaitForExit(5000))
-						throw new TimeoutException("The previous desktop preview is still running.");
+					// It is being ended, which can take long on a busy PC. Its DLLs stay locked
+					// until it has exited, so the next app has to wait, unless the preview ends.
+					if (!process.WaitForExit(5000) && !_disposed)
+					{
+						PreviewLog.Info("Waiting for the previous desktop preview to exit");
+						while (!_disposed && !process.WaitForExit(500)) { }
+					}
 				}
 				catch (InvalidOperationException) { } // Process.Start failed or it exited during Kill.
 			}
@@ -139,11 +148,10 @@ namespace Fuse.Preview.Launch
 
 		public void Dispose()
 		{
+			// Before the lock, which Launch holds while it waits for an app to exit.
+			_disposed = true;
 			lock (_lock)
-			{
-				_disposed = true;
 				Stop();
-			}
 		}
 	}
 }
