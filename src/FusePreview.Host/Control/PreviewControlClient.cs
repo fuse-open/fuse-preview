@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading;
 using Outracks;
 using Outracks.Simulator.Protocol;
 
@@ -81,18 +82,21 @@ namespace Fuse.Preview
 			var client = new TcpClient(AddressFamily.InterNetwork);
 			try
 			{
-				bool connected;
-				try
+				// Not with ConnectAsync: its end is reported on the thread pool, which can be busy for longer than we wait.
+				Exception failure = null;
+				var connecting = new Thread(() =>
 				{
-					connected = client.ConnectAsync(IPAddress.Loopback, port.Value).Wait(wait);
-				}
-				catch (AggregateException e) when (e.InnerException is SocketException)
-				{
-					// Refused: the preview was stopped without removing its file, e.g. killed.
-					throw NotRunning(projectPath);
-				}
-				if (!connected)
+					try { client.Connect(IPAddress.Loopback, port.Value); }
+					catch (Exception e) { failure = e; }
+				}) { IsBackground = true, Name = "Connect to preview" };
+				connecting.Start();
+				if (!connecting.Join(wait))
 					throw new PreviewControlException("The preview of " + projectPath + " (port " + port + ") did not answer.");
+				// Refused: the preview was stopped without removing its file, e.g. killed.
+				if (failure is SocketException)
+					throw NotRunning(projectPath);
+				if (failure != null)
+					throw failure;
 
 				client.ReceiveTimeout = (int)wait.TotalMilliseconds;
 				client.SendTimeout = (int)wait.TotalMilliseconds;

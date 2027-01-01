@@ -20,6 +20,8 @@
   megabytes pinned in the idle `fuse-preview` host process.
 - Report JavaScript and bundle reloads to the dashboard and `wait_for_reload`.
   Verbose logging no longer includes the contents of previous log replies.
+- On a busy machine, editors, the MCP server and commands like `highlight` could
+  say that a running preview did not answer.
 
 ## 1.1.0 (2026-12-03)
 
