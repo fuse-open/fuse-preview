@@ -126,7 +126,7 @@ namespace Outracks.Simulator
 			{
 				Show(_rebuildLines.Length == 1 ? "The app does not build" : "The app does not build (" + _rebuildLines.Length + " errors)",
 					Join(_rebuildLines, MaxLines), "",
-					"The app keeps running the previous build. Fix the code and save to build it again.");
+					"The app keeps running the previous build. Fix it and save to build again.");
 			}
 			else if (_crashMessage != null)
 			{

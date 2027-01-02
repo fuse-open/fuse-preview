@@ -10,13 +10,21 @@ using Outracks.Simulator.Protocol;
 
 namespace Fuse.Preview
 {
+	// What CodeRebuilds needs to know of the builds (TargetBuilds).
+	interface IAppBuilds
+	{
+		bool NoneSucceeded { get; }
+		bool Launches { get; }
+		bool Rebuild(Action<BuildIssueDetected> onIssue, Action onAllBuilt);
+	}
+
 	// Rebuilds the app when code the UX cannot reload changes, e.g. a .uno file, and installs it
 	// again, which restarts the apps. Files saved during a rebuild make one more rebuild once it
 	// is done. The apps are told what is going on (AppRebuild), and so are apps that connect
 	// meanwhile.
 	sealed class CodeRebuilds : IDisposable
 	{
-		readonly TargetBuilds _builds;
+		readonly IAppBuilds _builds;
 		readonly AppOutput _output;
 		readonly string _projectDir;
 		readonly Action<IBinaryMessage> _broadcast;
@@ -25,11 +33,16 @@ namespace Fuse.Preview
 
 		// The files changed since the last rebuild started, or null when there is none to do.
 		List<string> _pending;
+		// Whether the user asked for the pending one, so that it is done whatever has changed.
+		bool _asked;
 		bool _rebuilding;
+		// Whether the last rebuild failed for UX, which is built into the app too, e.g. for a class
+		// whose file was not there yet.
+		bool _failedForUx;
 		volatile bool _disposed;
 		volatile AppRebuild _status;
 
-		public CodeRebuilds(TargetBuilds builds, AppOutput output, string projectPath, Action<IBinaryMessage> broadcast)
+		public CodeRebuilds(IAppBuilds builds, AppOutput output, string projectPath, Action<IBinaryMessage> broadcast)
 		{
 			_builds = builds;
 			_output = output;
@@ -42,6 +55,13 @@ namespace Fuse.Preview
 		public bool IsRebuilding
 		{
 			get { lock (_lock) return _rebuilding || _pending != null; }
+		}
+
+		// Whether any saved file may be the fix for the last build, or for the one running, and not
+		// only code.
+		public bool AnyFileCounts
+		{
+			get { lock (_lock) return _rebuilding || _failedForUx || _builds.NoneSucceeded; }
 		}
 
 		// What the apps were last told: Building, or Failed until the next rebuild. Null otherwise.
@@ -59,6 +79,7 @@ namespace Fuse.Preview
 					return;
 
 				_pending = _pending ?? new List<string>();
+				_asked |= !files.Any();
 				_pending.AddRange(files.Where(f => !_pending.Contains(f)));
 
 				if (_rebuilding)
@@ -79,6 +100,10 @@ namespace Fuse.Preview
 				{
 					files = _pending;
 					_pending = null;
+					// Saved during a build that did not need them: the apps get them without another.
+					if (!_asked && !_failedForUx && !_builds.NoneSucceeded && files != null && !files.Any(ProjectChanges.IsCode))
+						files = null;
+					_asked = false;
 					if (files == null || _disposed)
 					{
 						_rebuilding = false;
@@ -110,11 +135,15 @@ namespace Fuse.Preview
 			Tell(new AppRebuild(AppRebuild.Building, names));
 
 			var errors = new List<string>();
+			var inUx = false;
 			var built = _builds.Rebuild(issue =>
 			{
 				if (issue.Severity == BuildIssueType.Error || issue.Severity == BuildIssueType.FatalError)
 					lock (errors)
+					{
 						errors.Add(_output.FormatIssue(issue));
+						inUx |= issue.Source.HasValue && IsFromUx(issue.Source.Value.File);
+					}
 			},
 			// The apps that connect from now on run the new build.
 			() =>
@@ -125,13 +154,18 @@ namespace Fuse.Preview
 				Tell(new AppRebuild(AppRebuild.Done, new string[0]));
 			});
 
+			lock (_lock)
+				_failedForUx = !built && inUx;
+
 			if (_disposed)
 				return false;
 
 			if (!built)
 			{
 				var lines = errors.Distinct().ToArray();
-				PreviewLog.Error("The app did not build, so the apps keep running the previous build. Fix the code and save to try again.");
+				PreviewLog.Error(_builds.NoneSucceeded
+					? "The app did not build. Fix it and save to try again."
+					: "The app did not build, so the apps keep running the previous build. Fix it and save to try again.");
 				Tell(new AppRebuild(AppRebuild.Failed, lines.Length > 0
 					? lines
 					: new[] { "The build failed; the fuse-preview terminal says why." }));
@@ -140,6 +174,10 @@ namespace Fuse.Preview
 
 			return true;
 		}
+
+		// Some mistakes in UX, e.g. a handler that is not there, only show in the code made of it.
+		static bool IsFromUx(string file)
+			=> ProjectChanges.IsUx(file) || file.EndsWith(".g.uno", StringComparison.OrdinalIgnoreCase);
 
 		void Tell(AppRebuild status)
 		{

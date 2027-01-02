@@ -35,9 +35,12 @@ namespace Fuse.Preview
 		// .ux files and the .unoproj, which need the UX compiled again; other files are assets.
 		public static bool IsMarkup(string path)
 		{
-			var ext = Path.GetExtension(path);
-			return string.Equals(ext, ".ux", StringComparison.OrdinalIgnoreCase)
-				|| string.Equals(ext, ".unoproj", StringComparison.OrdinalIgnoreCase);
+			return IsUx(path) || string.Equals(Path.GetExtension(path), ".unoproj", StringComparison.OrdinalIgnoreCase);
+		}
+
+		public static bool IsUx(string path)
+		{
+			return string.Equals(Path.GetExtension(path), ".ux", StringComparison.OrdinalIgnoreCase);
 		}
 
 		static readonly string[] CodeExtensions =

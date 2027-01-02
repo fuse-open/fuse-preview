@@ -14,7 +14,7 @@ namespace Fuse.Preview
 {
 	// Builds the preview app for each target, one after the other in the order given, so the
 	// first app is ready as soon as possible; each app is installed while the next one builds.
-	sealed class TargetBuilds : IDisposable
+	sealed class TargetBuilds : IAppBuilds, IDisposable
 	{
 		// One build serves every target that installs the same app: android and android-emu.
 		sealed class TargetBuild
@@ -74,6 +74,10 @@ namespace Fuse.Preview
 
 		// Completes when every target has been built or given up on: true if all succeeded.
 		public Task<bool> AllBuilt => _allBuilt.Task;
+
+		// Whether every build so far failed, so there is no app yet. Its UX and assets are built
+		// into it too, so any file of the project may be the one that stops it.
+		public bool NoneSucceeded => _allBuilt.Task.IsCompleted && !_hasUxBuild && _builds.Any(b => b.Locked);
 
 		// The bundle files as they were when building started, which the apps have already.
 		public IReadOnlyDictionary<string, string> BundleBaseline { get; private set; } = new Dictionary<string, string>();

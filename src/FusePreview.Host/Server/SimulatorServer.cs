@@ -30,6 +30,8 @@ namespace Fuse.Preview
 		readonly IObservable<IList<string>> _changes;
 		readonly IDisposable _watching;
 		readonly List<AppSession> _sessions = new List<AppSession>();
+		// The files other than code saved while the first builds ran, for OnFirstBuilds.
+		readonly List<string> _savedEarly = new List<string>();
 		readonly string _hostFile;
 		volatile bool _running = true;
 
@@ -80,6 +82,8 @@ namespace Fuse.Preview
 			new Thread(AcceptLoop) { IsBackground = true }.Start();
 
 			_builds.Start();
+			if (rebuild)
+				_builds.AllBuilt.ContinueWith(_ => OnFirstBuilds());
 		}
 
 		public Dashboard Dashboard { get; }
@@ -93,10 +97,29 @@ namespace Fuse.Preview
 		void OnChanged(IList<string> paths)
 		{
 			var code = paths.Where(ProjectChanges.IsCode).ToList();
+			if (_rebuilds.IsRebuilding && code.Count == 0 && paths.Any(ProjectChanges.IsMarkup))
+				PreviewLog.Info("UX changed; it is compiled once the app is rebuilt");
+
+			lock (_savedEarly)
+				if (!_builds.AllBuilt.IsCompleted)
+					_savedEarly.AddRange(paths.Except(code));
+				else if (_rebuilds.AnyFileCounts)
+					code = paths.ToList();
+
 			if (code.Count > 0)
 				_rebuilds.Request(code);
-			else if (_rebuilds.IsRebuilding && paths.Any(ProjectChanges.IsMarkup))
-				PreviewLog.Info("UX changed; it is compiled once the app is rebuilt");
+		}
+
+		// When there is no app, what was saved meanwhile may be the fix.
+		void OnFirstBuilds()
+		{
+			if (!_builds.NoneSucceeded)
+				return;
+			lock (_savedEarly)
+				if (_savedEarly.Count > 0)
+					_rebuilds.Request(_savedEarly);
+				else
+					PreviewLog.Info("Fix it and save to try again.");
 		}
 
 		public bool DesignMode
